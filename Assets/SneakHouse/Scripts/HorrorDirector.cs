@@ -146,7 +146,8 @@ namespace SneakHouse
             float stutter = flickering || haunted ? (Mathf.PerlinNoise(now * 23, 4.1f) > .45f ? 1 : .08f) : 1;
             if (torch != null)
             {
-                torch.enabled = FlashlightOn && blend > .5f && (live || game.Phase == GameSession.ScreenState.Paused);
+                bool charged = game.Expedition == null || game.Expedition.Charge > 0f;
+                torch.enabled = charged && FlashlightOn && blend > .5f && (live || game.Phase == GameSession.ScreenState.Paused);
                 torch.intensity = flashlightIntensity * stutter * (.96f + .04f * Mathf.PerlinNoise(now * 4, 1.7f));
             }
             for (int i = 0; i < lamps.Length; i++)

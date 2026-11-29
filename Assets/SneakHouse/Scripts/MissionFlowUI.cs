@@ -9,6 +9,7 @@ namespace SneakHouse
         private bool showGuide, showCredits, showRecords, speedBoard;
         private int boardLevel = 1;
         private LevelSelectionUI levelMenu;
+        private ExpeditionUI expeditionUI;
         private GUIStyle heading, body, small, number, action, secondary, row, selectedRow, left;
         private GUIStyle tab, selectedTab, cell, cellRight, header, headerRight, badge;
         private readonly Color ink = LowPolyUI.Ink;
@@ -80,6 +81,12 @@ namespace SneakHouse
         private static string Split(float seconds) => seconds > 0 ? FormatSplit(seconds) : "-";
         private void OnGUI()
         {
+            if (game.Expedition != null)
+            {
+                if (expeditionUI == null) expeditionUI = new ExpeditionUI(game);
+                expeditionUI.Draw(game.Expedition);
+                return;
+            }
             if (game.Phase == GameSession.ScreenState.Playing || game.Phase == GameSession.ScreenState.Paused) return;
             Styles();
             Fill(new Rect(0, 0, UnityEngine.Screen.width, UnityEngine.Screen.height), new Color(0, 0, 0, .45f));
@@ -117,7 +124,8 @@ namespace SneakHouse
             if (Button(new Rect(200, 472, 380, 62), "Select Level", false)) OpenLevels();
             if (Button(new Rect(200, 552, 380, 62), "Leaderboard", false)) OpenRecords();
             if (Button(new Rect(200, 632, 380, 62), "How to Play", false)) showGuide = true;
-            if (Button(new Rect(200, 712, 380, 62), "Quit", false)) Quit();
+            if (Button(new Rect(200, 704, 380, 48), "Endless Expedition")) game.StartExpedition();
+            if (Button(new Rect(200, 762, 380, 42), "Quit", false)) Quit();
             RecordPreview(new Rect(650, 236, 620, 584));
             LowPolyUI.Ornament(new Rect(372, 52, 120, 120), 0, -14);
             LowPolyUI.Ornament(new Rect(950, 58, 124, 124), 1, 12);

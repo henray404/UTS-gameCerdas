@@ -29,6 +29,7 @@ namespace SneakHouse
         }
         private void Awake()
         {
+            if (!GameSession.LoadingCampaign) return;
             GetComponent<GameSession>().ApplyLevelConfiguration();
             geometry = GetComponent<RuntimeNavigation>().geometry;
             foreach (Transform child in geometry)

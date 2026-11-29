@@ -29,6 +29,7 @@ namespace SneakHouse
         private Quaternion originalHideRotation;
         private void Awake()
         {
+            if (!GameSession.LoadingCampaign) return;
             originalTargets = new Vector3[rooms.Length]; originalRotations = new Quaternion[rooms.Length];
             for (int i = 0; i < rooms.Length; i++)
             { originalTargets[i] = rooms[i].target.transform.position; originalRotations[i] = rooms[i].target.transform.rotation; }

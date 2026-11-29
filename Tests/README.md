@@ -136,3 +136,74 @@ The user subsequently reported that the original editor still showed missing pre
 - Patrol coordinates were chosen from NavMesh dumps of each fixed level seed. If a layout changes, `GuardEncounter` falls back to the authored room routes and the validation fails on `UsingBeats`.
 - Guards do not idle at peek waypoints, so each pickup keeps its safe windows.
 - Manual playtesting of all six levels is still required. Detection times, idle durations, and patrol windows are design estimates.
+
+## Modular grid
+
+`Tests/run-campaign-rules.sh` compiles and runs `ModularGridTests.cs` and
+`AdaptivePcgRulesTests.cs`. Grid tests cover deterministic connected maps,
+matching openings, signatures, reserved exit lane, weighted growth/room roles,
+dead-end loot, resource/enemy candidates, entrance safety, and at least 4 m
+item-to-patrol candidate clearance across ten 12-room seeds. If no non-item
+patrol room exists beyond the safe zone, one farthest reachable item room gets
+a fallback patrol point while preserving that clearance. Adaptive tests cover
+normalized L/C/H/T scoring, hiding/line-of-sight soft metrics, low/high-D layout
+selection, invalid candidates, and seeded weighted selection. Pure tests do
+not measure campaign NavMesh metrics.
+On Windows, compile and run the grid test with Unity's Mono:
+
+```powershell
+$mono = "C:\Program Files\Unity\Hub\Editor\6000.6.0f1\Editor\Data\MonoBleedingEdge"
+& "$mono\bin\mono.exe" "$mono\lib\mono\4.5\mcs.exe" -langversion:latest "-out:$env:TEMP\hollow-grid-tests.exe" Assets/SneakHouse/Scripts/Adaptive/Pcg/ModularGrid.cs Assets/SneakHouse/Scripts/Adaptive/Pcg/WeightedPicker.cs Assets/SneakHouse/Scripts/Adaptive/Pcg/GridSpawnPlan.cs Tests/ModularGridTests.cs
+& "$mono\bin\mono.exe" "$env:TEMP\hollow-grid-tests.exe"
+```
+
+Compile and run the adaptive rules test:
+
+```powershell
+& "$mono\bin\mono.exe" "$mono\lib\mono\4.5\mcs.exe" -langversion:latest "-out:$env:TEMP\hollow-adaptive-pcg-tests.exe" Assets/SneakHouse/Scripts/Adaptive/Pcg/LevelMetrics.cs Assets/SneakHouse/Scripts/Adaptive/Pcg/WeightedPicker.cs Tests/AdaptivePcgRulesTests.cs
+& "$mono\bin\mono.exe" "$env:TEMP\hollow-adaptive-pcg-tests.exe"
+```
+
+In Unity, use **Sneak House > PCG > Open Modular Grid Preview**, select the
+preview object, and use its component menu to generate a grid or a different
+grid. Inspector direction weights control growth preference; room-role weights
+control Standard, LootCache, ResourceCache, and EnemyNest candidate distribution.
+The generated seed and signature identify the exact result. `Generate Different
+Grid` compares topology-only signatures; a role-only change does not count as
+a new map. Enemy candidates must be beyond the configured entrance safe-zone
+depth. Selected previews show loot (cyan), resource (amber), patrol (blue), and
+enemy (red ring) candidate points. These are locations for integration, not
+spawned gameplay objects or an enemy timer.
+The optional `RenderBatch` uses a dark concrete schematic with cyan loot,
+amber resources, blue patrols, red enemy markers, and a cream exit disc. It is
+a graybox diagnostic, not production art or runtime spawning.
+
+To check the preview's generated geometry, select its root object and choose
+**Sneak House > PCG > Validate Selected Grid Navigation**. This builds a
+temporary NavMesh and checks the exterior entrance route, every room center,
+and every loot/resource/patrol/enemy candidate for NavMesh coverage and
+collision clearance against Architecture-layer colliders in the scene. NavMesh
+sources come only from the preview root, but external blockers can reject a spawn.
+Validation refuses to run while other NavMesh data or active links are present.
+
+The Unity batch check `SneakHouse.EditorTools.ModularGridPreview.ValidateBatch`
+uses a disposable scene only when loaded scenes are clean and empty. Mixed
+saved/unsaved or multiple unsaved scenes are refused. Saved scene order and active
+scene are restored; one original unsaved scene is recreated. Ten seeded 12-room
+grids must pass; blocked-spawn, doorway, floor, porch, and exit cases are rejected.
+The isolated batch also measures `LevelMetricsSampler`: L is the NavMesh route
+from entrance through loot candidates in stable order and back; C-Los is the
+fraction of 1 m route samples with an unobstructed line to a patrol candidate;
+this geometry-only proxy does not model guard facing, field of view, or vision
+range. H counts supplied, deduplicated hiding approaches within 5 m of that
+route; soft-hide counts loot candidates with a hiding approach within 5 m;
+route-los-gap reports whether any route sample lacks line of sight. T is the
+closest loot-to-patrol candidate distance, not route proximity. Metrics are
+soft candidate metrics, not playtest measurements or live campaign adaptation.
+The modular preview has no authored hiding fixtures, so H and soft-hide are 0.
+
+## Endless Expedition & Multi-Seed Unity Validation
+
+- **Pure rules (Mono):** `ModularGridTests.cs` covers 250+ seeds across 12/16/24 rooms, stealth loop generation, 200 spawn-plan seeds, and 50 retry chains (`101238` assertions). `AdaptivePcgRulesTests.cs` also validates `ExpeditionRules` scaling and day resets (`229` assertions).
+- **Unity multi-seed batch (`SneakHouse.EditorTools.ExpeditionValidation.RunMultiSeedBatch`):** Tests 30 diverse seeds across Days 1, 3, and 5 through `ModularLayout.TryGenerate` (real `ModularHouseArt`, NavMesh, hiding/spawn/quota validation, retry topology change, low-D vs high-D score comparison, and impossible-quota rejection).
+- **Unity Play Mode batch (`SneakHouse.EditorTools.ExpeditionValidation.RunPlayModeBatch`):** Verifies Main Menu displays `Menu PCG Showcase` with authored house hidden, runs Endless Expedition (4-slot limit, drop/re-pickup, exit below quota resets to Day 1 with new topology, exit >= quota advances to Day 2), verifies returning to Main Menu restores the PCG showcase, and confirms Campaign Level 1 remains intact (`43` assertions). Captures saved under `Tests/screenshots/menu-pcg-showcase.png`, `expedition-briefing.png`, `expedition-entrance.png`, and `expedition-room.png`.

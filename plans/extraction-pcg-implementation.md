@@ -1,6 +1,6 @@
 # Rencana Implementasi Hollow House: Extraction dan PCG Modular
 
-> Status: rancangan untuk disepakati tim; belum diimplementasikan atau divalidasi melalui playtest. Angka balancing yang disebut sebagai contoh bukan hasil pengujian.
+> Status: PCG bagian A sudah terintegrasi ke mode playable terpisah (**Endless Expedition**) serta **Main Menu PCG Showcase** (menggantikan rumah lama saat di Main Menu tanpa mengganggu 6 level Campaign). Terverifikasi otomatis lewat Mono (`101238` grid + `229` adaptive PCG assertions) dan Unity headless (`ModularGridPreview.ValidateBatch`, `ExpeditionValidation.RunMultiSeedBatch` 30 seed, `ExpeditionValidation.RunPlayModeBatch` 43 assertions). Target `D` sementara masih berasal dari Day (`ExpeditionRules.Difficulty`), bukan `DifficultyProfile` milik B; `C-Los` masih proksi geometri; `ResourceSpawner`/DDA penuh B/AI C penuh serta playtest manusia masih menunggu integrasi tim.
 >
 > Dasar: [rencana EAS adaptif](eas-adaptive.md) dan keputusan desain tim dalam diskusi. Jika keduanya berbeda, bagian **Keputusan dan konflik** di dokumen ini mencatat perubahan yang perlu disepakati bersama.
 
@@ -33,7 +33,7 @@ Kondisi berikut berasal dari pembacaan kode, bukan klaim hasil tes saat ini:
 - `LootTarget.cs` merepresentasikan target misi; `ExtractionZone.cs` saat ini otomatis menyelesaikan misi ketika jumlah target terpenuhi. Ini berbeda dari keluar secara sengaja dan pemeriksaan quota.
 - `GameSession.cs` sudah menampilkan seed interior dan encounter pada debug F1. Panel F2 perlu koordinasi dengan B.
 - `Packages/manifest.json` mencantumkan `com.unity.ai.navigation` 2.0.16 dan Unity Test Framework 1.8.0. `ProjectSettings/ProjectVersion.txt` mencantumkan Unity 6000.6.0f1.
-- `plans/eas-adaptive.md` menjelaskan DDA, metrik layout, resource, serta integrasi AI yang direncanakan. Kelas `DifficultyProfile`, `LevelMetrics`, `ResourceSpawner`, dan `AdaptiveLayoutPicker` tidak ditemukan dalam pencarian kode saat penyusunan rencana ini.
+- Branch kini berisi prototipe PCG modular di `Scripts/Adaptive/Pcg/`: grid seeded dan signature, bobot arah/peran ruangan, kandidat spawn, `LevelMetrics`, picker adaptif, serta preview dan validasi NavMesh editor. Validasi Unity terisolasi terakhir meloloskan 10 seed berisi 12 ruang dan menolak fixture spawn, pintu, lantai, porch, serta exit yang terhalang/hilang. Rencana spawn menjaga jarak kandidat item-patroli minimal 4 m; bila tidak ada ruang patroli non-item di luar zona aman, fallback memilih ruang terdalam dan memindahkan titik item agar jarak tetap. Metrik melaporkan soft-hide per kandidat loot dan gap line-of-sight; C hanya proksi geometri, bukan vision GuardBrain. `ModularGridView` belum terhubung ke `RuntimeNavigation`, `InteriorLayout`, atau `GameSession`; kandidat belum menjadi loot/resource/musuh gameplay. `ResourceSpawner`, `DifficultyProfile`, repair runtime, dan fixture hiding modular belum ada.
 
 Perubahan ini mengganti asumsi rumah dan target tetap. Jangan mempertahankan dua alur objective berbeda tanpa keputusan tim; migrasikan semua caller, UI, tes, dan dokumentasi yang bergantung pada objective lama saat cutover.
 
@@ -157,7 +157,7 @@ Perbaiki penyebab yang bisa diperbaiki tanpa merusak invariant: pindahkan loot/r
 A membuat `LevelMetrics`; B menampilkan metrik dan D; C menyediakan informasi patroli yang benar-benar dipakai. Definisi operasional harus dicatat dalam kode/laporan:
 
 - **L:** panjang jalur NavMesh dari start ke urutan titik loot yang ditentukan dan kembali ke exit; jelaskan algoritme pemilihan titik dan urutan.
-- **C:** proporsi sampel pada jalur L yang terlihat dari waypoint patroli; jelaskan jarak antar-sampel, sudut/jarak pandang dan raycast penghalang.
+- **C-Los (proksi C):** proporsi sampel pada jalur L yang memiliki garis pandang tak terhalang ke kandidat patroli; preview mengukur raycast geometri, bukan arah hadap, FOV, atau jarak pandang GuardBrain. Integrasi dengan vision aktual C masih diperlukan.
 - **H:** jumlah atau cakupan hiding spot yang dapat dijangkau dekat jalur; tentukan radius dan hindari menghitung titik yang sama berkali-kali.
 - **T:** jarak patroli terdekat ke loot yang dinilai; tentukan apakah memakai jarak NavMesh atau Euclidean dan satuan.
 - Normalisasi L, H, dan T memakai rentang yang dinyatakan dan dijepit; C pada 0..1. Skor awal mengikuti `eas-adaptive.md`: `0.35*norm(L) + 0.35*C - 0.15*norm(H) + 0.15*(1-norm(T))`. Tentukan transformasi/rentang skor sebelum membandingkan dengan D 0..1.
@@ -192,11 +192,11 @@ Setiap tahap menghasilkan perilaku yang bisa diuji. Jalankan tes terfokus dan ca
 
 **Pemilik:** A. Lokasi yang diusulkan: `Assets/SneakHouse/Scripts/Adaptive/Pcg/`, prefab di `Assets/SneakHouse/Prefabs/`, dan alat builder seperlunya di `Assets/SneakHouse/Editor/`.
 
-- [ ] Buat katalog modul grid, konektor, footprint, entrance dan penutupan pintu; definisikan signature kanonis.
-- [ ] Buat generator struktur menggunakan seed dan konfigurasi; hindari ketergantungan pada urutan objek Unity yang tidak stabil.
-- [ ] Buat retry dengan seed baru, bandingkan signature dengan run sebelumnya dan batasi percobaan.
-- [ ] Tes: seed/config sama menghasilkan signature sama; beberapa seed terpilih menghasilkan struktur berbeda; retry tidak menerima signature sebelumnya; limit percobaan memberi kegagalan jelas.
-- [ ] Jalankan scene uji: lihat sambungan, overlap, ruang tertutup dan ukuran seluruh map di Unity.
+- [x] Buat katalog modul grid, konektor, footprint, entrance dan penutupan pintu; definisikan signature kanonis.
+- [x] Buat generator struktur menggunakan seed dan konfigurasi; hindari ketergantungan pada urutan objek Unity yang tidak stabil.
+- [x] Buat retry dengan seed baru, bandingkan signature dengan run sebelumnya dan batasi percobaan.
+- [x] Tes: seed/config sama menghasilkan signature sama; beberapa seed terpilih menghasilkan struktur berbeda; retry tidak menerima signature sebelumnya; limit percobaan memberi kegagalan jelas.
+- [x] Jalankan scene uji: lihat sambungan, overlap, ruang tertutup dan ukuran seluruh map di Unity.
 
 **Selesai jika:** struktur konsisten, dapat direproduksi, dan terlihat berubah ketika retry; belum perlu AI atau inventory selesai.
 
@@ -204,11 +204,11 @@ Setiap tahap menghasilkan perilaku yang bisa diuji. Jalankan tes terfokus dan ca
 
 **Pemilik:** A; koordinasi C untuk kebutuhan patroli.
 
-- [ ] Integrasikan geometri modular dengan `RuntimeNavigation`; hitung bounds yang mencakup seluruh map dan bersihkan data kandidat terdahulu.
-- [ ] Validasi jalur start/exit, titik pickup/hiding/patrol/spawn dan collider yang relevan; ukur waktu rebuild.
-- [ ] Implementasikan batas percobaan, repair yang aman, jumlah kandidat dan alasan penolakan; tampilkan seed/status di debug yang disepakati B.
-- [ ] Tes seed valid dan sengaja invalid: jalur putus, pintu buntu terbuka, spawn di luar NavMesh, dan semua percobaan gagal.
-- [ ] Mainkan beberapa map hingga kembali ke exit; pastikan tidak hanya mengandalkan pathfinding otomatis.
+- [x] Integrasikan geometri modular dengan `ModularLayout` / NavMesh runtime; hitung bounds yang mencakup seluruh map dan bersihkan data kandidat terdahulu.
+- [x] Validasi jalur start/exit, titik pickup/hiding/patrol/spawn dan collider yang relevan; ukur waktu rebuild.
+- [x] Implementasikan batas percobaan, repair yang aman, jumlah kandidat dan alasan penolakan; tampilkan seed/status di debug F2 (`ExpeditionUI`).
+- [x] Tes seed valid dan sengaja invalid: jalur putus, pintu buntu terbuka, spawn di luar NavMesh, dan semua percobaan gagal.
+- [ ] Mainkan beberapa map hingga kembali ke exit secara manual (Play Mode otomatis sudah lolos; playtest manusia masih perlu dilakukan).
 
 **Selesai jika:** map invalid tidak bisa memulai misi dan map valid bisa dijelajahi serta dikembalikan ke exit.
 
@@ -309,4 +309,4 @@ Setiap tahap menghasilkan perilaku yang bisa diuji. Jalankan tes terfokus dan ca
 - Mekanik resource baterai/pil dan pihak yang memilikinya.
 - Apakah konfirmasi keluar dipakai dan bagaimana perilaku save/keluar aplikasi selama run endless.
 
-Jangan menganggap usulan atau angka uji sebagai hasil playtest. Perubahan ini baru siap diimplementasikan setelah kontrak dan pembagian kerja bersama disepakati.
+Jangan menganggap usulan atau angka uji sebagai hasil playtest. Prototipe PCG yang ada belum menggantikan alur misi tetap; integrasi full extraction tetap memerlukan kontrak antaranggota, migrasi caller, dan playtest.

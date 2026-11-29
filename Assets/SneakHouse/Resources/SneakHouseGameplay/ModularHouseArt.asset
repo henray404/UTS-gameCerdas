@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 073f4c2fe59a4da49f72bd80f0da4468, type: 3}
+  m_Name: ModularHouseArt
+  m_EditorClassIdentifier: Assembly-CSharp::SneakHouse.Pcg.ModularHouseArt
+  plaster: {fileID: 2100000, guid: 66cece0a71db10940b92c612e0f8db53, type: 2}
+  floor: {fileID: 2100000, guid: a82c4ce937a40f24c9b93a03fb1c4d4b, type: 2}
+  timber: {fileID: 2100000, guid: be84a0fa80874e74aab5ef9c3ae8968a, type: 2}
+  warmWood: {fileID: 2100000, guid: 5ec20890581feda45ab09e56c9e53518, type: 2}
+  stone: {fileID: 2100000, guid: 669527b78d3398845a840c9964426a20, type: 2}
+  teal: {fileID: 2100000, guid: 8a68a0ec8d2e4624c812fafff5a6fa4b, type: 2}
+  amber: {fileID: 2100000, guid: 9f1f19d841ab71942aa0c8ab54943fda, type: 2}
+  desk: {fileID: 919132149155446097, guid: 3198c8148ed4f404eb8052bbd21543ab, type: 3}
+  sofa: {fileID: 919132149155446097, guid: 6833106cbe611fe43b239ffa2798ea1e, type: 3}
+  cabinet: {fileID: 919132149155446097, guid: f9acb094451866847b296c7b62cc0e00, type: 3}
+  clock: {fileID: 919132149155446097, guid: 5c06e35bd1bde1c448df8387bd043533, type: 3}
+  rug: {fileID: 919132149155446097, guid: 2933472cd2dab9f40a1a152cb8f67a7e, type: 3}
+  tableLamp: {fileID: 919132149155446097, guid: 0a49ee6db92498145837640e26ecf799, type: 3}
+  lantern: {fileID: 919132149155446097, guid: 1743c50796da9fc8b8364345bdacd0ae, type: 3}
+  cross: {fileID: 919132149155446097, guid: ee30fdcc079d0067b95a51a9ecbf0ba8, type: 3}
+  coffin: {fileID: 919132149155446097, guid: 17e244973aeb09f30ab86a8dfa080b49, type: 3}
+  candleMultiple: {fileID: 919132149155446097, guid: baad8b5a7f5bd3ba2937b4cb112ca4a1, type: 3}
+  bookcaseOpen: {fileID: 919132149155446097, guid: 758ba1e94f1127643a3bc78e958d1c0e, type: 3}
+  books: {fileID: 919132149155446097, guid: f33af66489dd6994d9b7f3e1c9d6f0e5, type: 3}
+  chairDesk: {fileID: 919132149155446097, guid: d9ee9260e298df04a84d34f1e2be953c, type: 3}
+  loungeChair: {fileID: 919132149155446097, guid: a9ff4ecdd5c7e744690fb33dc9ca0c45, type: 3}
+  coffeeTable: {fileID: 919132149155446097, guid: b1ff203fb3abb1b4ba2b5792cb2c2f81, type: 3}
+  filingCabinet: {fileID: 919132149155446097, guid: 4153e233bccd0b24a9854bd8fdefcf18, type: 3}
+  pottedPlant: {fileID: 919132149155446097, guid: 5e5a490a6c1a92d4eb2b6e19e00fa0dc, type: 3}
+  gramophone: {fileID: 919132149155446097, guid: ded397e1578b94041b62f58086a0bd51, type: 3}
+  radio: {fileID: 919132149155446097, guid: d532d58437f8b994392235dcca3f9138, type: 3}
+  displayPlinth: {fileID: 919132149155446097, guid: bd29b000b56d63843969c980b8bb6f23, type: 3}
+  vaultSafe: {fileID: 919132149155446097, guid: 4253f43f4e0483c4ca228aa0b9150b29, type: 3}
+  drive: {fileID: 919132149155446097, guid: b2b2449aa4503704a8b50eda765ccc52, type: 3}
+  watch: {fileID: 919132149155446097, guid: c95f202499f4ccc44943a1dc1a45cb4b, type: 3}
+  console: {fileID: 919132149155446097, guid: 973b9ec897c8cb64a80a1bf4ab7c1597, type: 3}
+  mask: {fileID: 919132149155446097, guid: 2f7486c820426d94b8612a0f281f83c4, type: 3}
+  vase: {fileID: 919132149155446097, guid: 0e2edbf0b92ab7247ab0cbc6f7f9218c, type: 3}

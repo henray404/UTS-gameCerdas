@@ -13,6 +13,7 @@ namespace SneakHouse
         private NavMeshDataInstance handle;
         private void Awake()
         {
+            if (!GameSession.LoadingCampaign) return;
             RebuildValidated();
             foreach (NavMeshAgent agent in FindObjectsByType<NavMeshAgent>(FindObjectsSortMode.None))
             {

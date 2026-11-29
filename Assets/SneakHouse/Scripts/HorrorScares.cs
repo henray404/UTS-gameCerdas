@@ -47,7 +47,8 @@ namespace SneakHouse
                 if (atmosphere != null && atmosphere.BeingChased) Schedule(.4f);
                 else { PlayScare(); Schedule(1); }
             }
-            if (game.Phase == GameSession.ScreenState.Results && !game.Won && !caughtShown)
+            if (game.Phase == GameSession.ScreenState.Results && !game.Won && !caughtShown &&
+                (game.Expedition == null || game.Expedition.WasCaught))
             {
                 caughtShown = true; caughtAt = Time.unscaledTime;
                 if (jumpscare != null) scream.PlayOneShot(jumpscare, 1);

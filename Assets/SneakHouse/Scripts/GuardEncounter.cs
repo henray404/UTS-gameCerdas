@@ -14,6 +14,7 @@ namespace SneakHouse
             public string id, displayName;
             public GameObject visualPrefab;
             public float eyeHeight = 1.2f, bodyHeight = 1.8f;
+            [Min(0)] public float spawnWeight = 1f;
         }
         [Serializable] public class Zone
         {
@@ -49,6 +50,7 @@ namespace SneakHouse
         private static void ResetHistory() { previousSignature = null; }
         private void Awake()
         {
+            if (!GameSession.LoadingCampaign) return;
             GameSession game = GetComponent<GameSession>();
             IReadOnlyList<GuardBeat> beats = PatrolPlans.For(GameSession.SelectedLevel.Number);
             // Level beats first; if they fail validation (stale layout, blocked node) fall back to the authored room routes.
@@ -211,13 +213,7 @@ namespace SneakHouse
             {
                 Zone zone = zones[i]; GuardBrain guard = zone.guard; Assignment assignment = plan.assignments[i];
                 Character character = roster[assignment.characterIndex];
-                GameObject old = guard.acting.animator.gameObject;
-                old.SetActive(false); Destroy(old);
-                GameObject visual = Instantiate(character.visualPrefab, guard.transform, false);
-                visual.name = "Visual / " + character.displayName;
-                guard.acting.animator = visual.GetComponent<Animator>();
-                guard.acting.walkReferenceSpeed = 1.4f; guard.acting.runReferenceSpeed = 3.2f;
-                guard.characterName = MonsterSkin.NameFor(character.displayName); guard.eyeHeight = character.eyeHeight;
+                SetCharacter(guard, character);
                 guard.name = "Guard 0" + (i + 1) + " / " + character.displayName + " / " + guard.patrolZone;
                 guard.patrolPause = assignment.pause;
                 Transform[] route = zone.route;
@@ -237,13 +233,28 @@ namespace SneakHouse
                     int index = (assignment.startIndex + (assignment.reversed ? route.Length - j : j)) % route.Length;
                     guard.patrol[j] = route[index];
                 }
-                NavMeshAgent agent = guard.GetComponent<NavMeshAgent>();
-                agent.height = character.bodyHeight;
-                agent.Warp(assignment.position); guard.transform.rotation = assignment.rotation;
+                guard.GetComponent<NavMeshAgent>().Warp(assignment.position);
+                guard.transform.rotation = assignment.rotation;
             }
             CurrentPlan = plan; Validated = true; UsingBeats = beats != null;
             ValidationMessage = "Valid / " + plan.assignments.Length + (UsingBeats ? " patrol beats" : " patrol zones");
         }
+
+        internal static void SetCharacter(GuardBrain guard, Character character)
+        {
+            GameObject old = guard.acting.animator.gameObject;
+            old.SetActive(false);
+            Destroy(old);
+            GameObject visual = Instantiate(character.visualPrefab, guard.transform, false);
+            visual.name = "Visual / " + character.displayName;
+            guard.acting.animator = visual.GetComponent<Animator>();
+            guard.acting.walkReferenceSpeed = 1.4f;
+            guard.acting.runReferenceSpeed = 3.2f;
+            guard.characterName = MonsterSkin.NameFor(character.displayName);
+            guard.eyeHeight = character.eyeHeight;
+            guard.GetComponent<NavMeshAgent>().height = character.bodyHeight;
+        }
+
         public string RosterLabel()
         {
             if (CurrentPlan == null) return "";

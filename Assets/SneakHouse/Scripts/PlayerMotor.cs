@@ -90,11 +90,13 @@ namespace SneakHouse
         }
         public void RefreshLoot()
         {
-            NearestLoot = null; float best = 1.55f * 1.55f;
-            if(IsHidden)return;
-            foreach (LootTarget loot in GameSession.Instance.targets)
+            NearestLoot = null;
+            GameSession game = GameSession.Instance;
+            if (IsHidden || game == null || game.Expedition != null) return;
+            float best = 1.55f * 1.55f;
+            foreach (LootTarget loot in game.targets)
             {
-                if (!GameSession.Instance.IsRequiredTarget(loot) || loot.Collected) continue;
+                if (!game.IsRequiredTarget(loot) || loot.Collected) continue;
                 Vector3 flat = loot.transform.position - transform.position; flat.y = 0;
                 if (Mathf.Abs(loot.transform.position.y-transform.position.y) > 1.8f) continue;
                 if (flat.sqrMagnitude >= best) continue;
@@ -105,9 +107,11 @@ namespace SneakHouse
         }
         public bool TryInteract()
         {
-            if(IsHidden)return false;
+            GameSession game = GameSession.Instance;
+            if (IsHidden || game == null) return false;
+            if (game.Expedition != null) return game.Expedition.TryInteract();
             RefreshLoot(); if (NearestLoot == null) return false;
-            GameSession.Instance.AddLoot(NearestLoot); return true;
+            game.AddLoot(NearestLoot); return true;
         }
         public void Teleport(Vector3 point)
         {

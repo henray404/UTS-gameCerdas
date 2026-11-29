@@ -62,3 +62,17 @@ trap 'rm -rf -- "$test_dir"' EXIT
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/RL/HunterArgs.cs" \
     "$project_dir/Tests/HunterRulesTests.cs"
 "$mono_dir/mono" "$test_dir/hunter-rules.exe"
+"$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
+    -out:"$test_dir/modular-grid-tests.exe" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/ModularGrid.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/WeightedPicker.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/GridSpawnPlan.cs" \
+    "$project_dir/Tests/ModularGridTests.cs"
+"$mono_dir/mono" "$test_dir/modular-grid-tests.exe"
+"$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
+    -out:"$test_dir/adaptive-pcg-tests.exe" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/LevelMetrics.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/WeightedPicker.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/ExpeditionRules.cs" \
+    "$project_dir/Tests/AdaptivePcgRulesTests.cs"
+"$mono_dir/mono" "$test_dir/adaptive-pcg-tests.exe"

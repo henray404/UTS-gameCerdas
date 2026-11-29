@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using SneakHouse.Pcg;
 
 namespace SneakHouse
 {
@@ -49,10 +50,17 @@ namespace SneakHouse
         public static int LayoutSeed => SelectedLevel.LayoutSeed + SeedOffset;
         public CampaignLevel Level => SelectedLevel;
         public int LevelGuardCount => SoloHunter ? 1 : Level.Guards;
+        private static int expeditionDay;
+        private static string lastExpeditionTopology;
+        internal static bool LoadingExpedition => expeditionDay > 0;
+        internal static bool LoadingCampaign => expeditionDay == 0 && (reopenBriefing || reopenLevels);
+        internal ModularExpedition Expedition { get; private set; }
+        private GameObject menuShowcase;
         public CampaignProgress Progress { get; private set; }
         public bool NewlyUnlocked { get; private set; }
         public int RequiredTargetCount => Level.TargetCount;
-        public bool MissionReady => GetComponent<InteriorLayout>() != null && GetComponent<InteriorLayout>().Validated &&
+        public bool MissionReady => Expedition != null ? Expedition.Layout != null : AuthoredMissionReady;
+        private bool AuthoredMissionReady => GetComponent<InteriorLayout>() != null && GetComponent<InteriorLayout>().Validated &&
             !GetComponent<InteriorLayout>().UsingFallback && GetComponent<HouseShell>() != null &&
             GetComponent<HouseShell>().VariantIndex == Level.ShellIndex &&
             GetComponent<GuardEncounter>() != null && GetComponent<GuardEncounter>().Validated;
@@ -61,6 +69,7 @@ namespace SneakHouse
         private static bool reopenBriefing;
         private static bool reopenLevels;
         private float messageUntil;
+        private HorrorDirector horror;
         private GUIStyle title, text, small, button, secondaryButton, marker;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -68,6 +77,7 @@ namespace SneakHouse
         {
             Instance = null; Noise = null; SharedAlert = null;
             reopenBriefing = reopenLevels = false; selectedLevel = 1;
+            expeditionDay = 0; lastExpeditionTopology = null;
         }
         private void Awake()
         {
@@ -77,10 +87,21 @@ namespace SneakHouse
             Scores = ScoreStore.Load();
             BestScore = Scores.BestScore(Level.Number);
             BestTime = Scores.BestTime(Level.Number);
-            for (int i = 0; i < guards.Length; i++) guards[i].gameObject.SetActive(i < activeGuardCount);
+            if (LoadingExpedition)
+            {
+                Expedition = new ModularExpedition(this, expeditionDay, Guid.NewGuid().GetHashCode(),
+                    lastExpeditionTopology);
+                if (Expedition.Layout != null) lastExpeditionTopology = Expedition.Layout.Topology;
+            }
+            else if (LoadingCampaign)
+                for (int i = 0; i < guards.Length; i++) guards[i].gameObject.SetActive(i < activeGuardCount);
+            else
+                menuShowcase = ModularExpedition.CreateMenuShowcase(this, Guid.NewGuid().GetHashCode());
             gameObject.AddComponent<MissionFlowUI>();
-            gameObject.AddComponent<HorrorDirector>();
-            Message = "Collect all " + RequiredTargetCount + " items. Return to the entrance.";
+            horror = gameObject.AddComponent<HorrorDirector>();
+            Message = Expedition == null ? "Collect all " + RequiredTargetCount + " items. Return to the entrance."
+                : Expedition.Layout == null ? "No valid layout. Reroll or check F2 for details."
+                : "Explore, pick your relics, and return to the lantern.";
             SetScreen(reopenLevels ? ScreenState.LevelSelect : reopenBriefing ? ScreenState.Briefing : ScreenState.MainMenu);
             reopenBriefing = reopenLevels = false;
         }
@@ -91,23 +112,27 @@ namespace SneakHouse
             for (int i = 0; i < targets.Length; i++) targets[i].gameObject.SetActive(IsRequiredTarget(targets[i]));
             for (int i = 0; i < guards.Length; i++)
             {
-                guards[i].visionDistance = Level.VisionDistance;
-                guards[i].fieldOfView = Level.FieldOfView;
-                guards[i].searchDuration = Level.SearchSeconds;
-                guards[i].suspicionRate = Level.SuspicionRate;
-                guards[i].chaseSpeed = Level.ChaseSpeed;
-                guards[i].hearingSuspicion = Level.HearingSuspicion;
-                guards[i].loseSightSeconds = Level.LoseSightSeconds;
-                guards[i].idleMin = Level.IdleMin;
-                guards[i].idleMax = Level.IdleMax;
-                guards[i].idleChance = Level.IdleChance;
-                guards[i].hearingScale = Level.HearingScale;
-                guards[i].hearingError = Level.HearingError;
-                guards[i].alertRadius = Level.AlertRadius;
+                ConfigureGuard(guards[i], Level);
                 guards[i].gameObject.SetActive(i < activeGuardCount);
             }
             PlayerDistraction distraction = player.GetComponent<PlayerDistraction>();
             if (distraction != null) distraction.startingCans = Level.Cans;
+        }
+        internal static void ConfigureGuard(GuardBrain guard, CampaignLevel level)
+        {
+            guard.visionDistance = level.VisionDistance;
+            guard.fieldOfView = level.FieldOfView;
+            guard.searchDuration = level.SearchSeconds;
+            guard.suspicionRate = level.SuspicionRate;
+            guard.chaseSpeed = level.ChaseSpeed;
+            guard.hearingSuspicion = level.HearingSuspicion;
+            guard.loseSightSeconds = level.LoseSightSeconds;
+            guard.idleMin = level.IdleMin;
+            guard.idleMax = level.IdleMax;
+            guard.idleChance = level.IdleChance;
+            guard.hearingScale = level.HearingScale;
+            guard.hearingError = level.HearingError;
+            guard.alertRadius = level.AlertRadius;
         }
         public int TargetIndex(LootTarget target) => Array.IndexOf(targets, target);
         public bool IsRequiredTarget(LootTarget target)
@@ -128,6 +153,7 @@ namespace SneakHouse
         }
         public void ShowLevelSelect()
         {
+            if (Expedition != null) return;
             if (Phase == ScreenState.MainMenu || Phase == ScreenState.Briefing || Phase == ScreenState.LevelSelect)
                 SetScreen(ScreenState.LevelSelect);
             else
@@ -138,13 +164,28 @@ namespace SneakHouse
         }
         public bool StartLevel(int number)
         {
-            if (Phase == ScreenState.Playing || Phase == ScreenState.Paused || !(UnlockAll || Progress.IsUnlocked(number))) return false;
+            if (Phase == ScreenState.Playing || Phase == ScreenState.Paused || !(Expedition != null || UnlockAll || Progress.IsUnlocked(number))) return false;
+            expeditionDay = 0;
             selectedLevel = number; reopenBriefing = true; reopenLevels = false;
+            Time.timeScale = 1; SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+            return true;
+        }
+        public bool StartExpedition()
+        {
+            if (Phase != ScreenState.MainMenu || LoadingExpedition) return false;
+            expeditionDay = 1;
+            reopenBriefing = true; reopenLevels = false;
             Time.timeScale = 1; SceneManager.LoadScene(SceneManager.GetActiveScene().name);
             return true;
         }
         public void ShowMainMenu()
         {
+            if (Expedition != null || menuShowcase == null)
+            {
+                expeditionDay = 0; reopenBriefing = reopenLevels = false;
+                Time.timeScale = 1; SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+                return;
+            }
             if (Phase == ScreenState.Briefing || Phase == ScreenState.LevelSelect) SetScreen(ScreenState.MainMenu);
             else if (Phase == ScreenState.Playing || Phase == ScreenState.Paused || Phase == ScreenState.Results)
             {
@@ -154,7 +195,8 @@ namespace SneakHouse
         }
         public void BeginMission()
         {
-            if (Phase == ScreenState.Briefing && (UnlockAll || Progress.IsUnlocked(Level.Number)) && MissionReady) SetScreen(ScreenState.Playing);
+            if (Phase == ScreenState.Briefing && (Expedition != null || UnlockAll || Progress.IsUnlocked(Level.Number)) && MissionReady)
+                SetScreen(ScreenState.Playing);
         }
         public void TogglePause()
         {
@@ -166,17 +208,25 @@ namespace SneakHouse
             if ((Phase == ScreenState.Playing || Phase == ScreenState.Paused) && Input.GetKeyDown(KeyCode.F1)) DebugMode = !DebugMode;
             if ((Phase == ScreenState.Playing || Phase == ScreenState.Paused || Finished) && Input.GetKeyDown(KeyCode.R)) Restart();
             if (Input.GetKeyDown(KeyCode.Escape)) TogglePause();
-            if (Phase == ScreenState.Playing) Elapsed += Time.deltaTime;
+            if (Phase == ScreenState.Playing)
+            {
+                Elapsed += Time.deltaTime;
+                Expedition?.Tick(Time.deltaTime, horror.FlashlightOn);
+            }
+            if (Expedition != null) Expedition.ReadInput();
             if (messageUntil > 0 && Time.time > messageUntil)
             {
-                Message = Collected == RequiredTargetCount ? "All relics taken. Get back to the entrance." : "Something is listening. Running makes noise.";
+                Message = Expedition != null ? "Follow the lantern back when you're ready."
+                    : Collected == RequiredTargetCount ? "All relics taken. Get back to the entrance."
+                    : "Something is listening. Running makes noise.";
                 messageUntil = 0;
             }
         }
         public void Notify(string message) { Message = message; messageUntil = Time.time + 3; }
         public void AddLoot(LootTarget target)
         {
-            if (Phase != ScreenState.Playing || target == null || !IsRequiredTarget(target) || target.Collected) return;
+            if (Expedition != null || Phase != ScreenState.Playing || target == null ||
+                !IsRequiredTarget(target) || target.Collected) return;
             target.MarkCollected(); Collected++;
             Notify("Collected: " + target.Label);
         }
@@ -191,6 +241,11 @@ namespace SneakHouse
         }
         public void End(bool win)
         {
+            if (Expedition != null)
+            {
+                if (!win) EndExpedition(false, "Something caught you in the dark.", true);
+                return;
+            }
             if (Phase != ScreenState.Playing || (win && (Collected != RequiredTargetCount || !MissionReady))) return;
             Finished = true; Won = win;
             ScoreBreakdown score = ScoreRules.Calculate(win, AlertReports, Elapsed, targetTime);
@@ -214,8 +269,18 @@ namespace SneakHouse
             SetScreen(ScreenState.Results);
             Message = win ? "You made it out alive." : "Something caught you in the dark.";
         }
+        internal void EndExpedition(bool won, string reason, bool caught = false)
+        {
+            if (Expedition == null || Phase != ScreenState.Playing) return;
+            Finished = true; Won = won;
+            Expedition.RecordResult(reason, caught);
+            SetScreen(ScreenState.Results);
+            Message = reason;
+        }
         public void Restart()
         {
+            if (Expedition != null && Phase != ScreenState.Briefing)
+                expeditionDay = ExpeditionRules.NextDay(Expedition.Day, Finished && Won);
             reopenBriefing = true; reopenLevels = false;
             Time.timeScale = 1; SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
@@ -231,6 +296,8 @@ namespace SneakHouse
         private void OnDestroy()
         {
             Font.textureRebuilt -= OnFontTextureRebuilt;
+            Expedition?.Dispose();
+            if (menuShowcase != null) Destroy(menuShowcase);
             if (Instance == this) { Instance = null; Time.timeScale = 1; }
         }
 
@@ -287,7 +354,7 @@ namespace SneakHouse
         }
         private void OnGUI()
         {
-            if (Phase != ScreenState.Playing && Phase != ScreenState.Paused) return;
+            if (Expedition != null || (Phase != ScreenState.Playing && Phase != ScreenState.Paused)) return;
             EnsureStyles();
             float scale = Mathf.Min(Screen.width / 1440f, Screen.height / 900f);
             Matrix4x4 old = GUI.matrix; GUI.matrix = Matrix4x4.Scale(Vector3.one * scale);

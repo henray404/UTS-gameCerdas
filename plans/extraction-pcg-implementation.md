@@ -1,6 +1,6 @@
 # Rencana Implementasi Hollow House: Extraction dan PCG Modular
 
-> Status: PCG bagian A sudah terintegrasi ke mode playable terpisah (**Endless Expedition**) serta **Main Menu PCG Showcase** (menggantikan rumah lama saat di Main Menu tanpa mengganggu 6 level Campaign). Terverifikasi otomatis lewat Mono (`101238` grid + `229` adaptive PCG assertions) dan Unity headless (`ModularGridPreview.ValidateBatch`, `ExpeditionValidation.RunMultiSeedBatch` 30 seed, `ExpeditionValidation.RunPlayModeBatch` 43 assertions). Target `D` sementara masih berasal dari Day (`ExpeditionRules.Difficulty`), bukan `DifficultyProfile` milik B; `C-Los` masih proksi geometri; `ResourceSpawner`/DDA penuh B/AI C penuh serta playtest manusia masih menunggu integrasi tim.
+> Status: Sistem PCG modular, `ResourceSpawner` (baterai & pil sanity), repair strategy, soft constraint, `AdaptiveLayoutPicker` terhubung ke `DifficultyProfile` DDA, serta AI adaptif (`GuardBrain` HFSM/Utility AI + `HunterDecision` gate `D >= 0.6`) telah terintegrasi penuh pada Campaign dan Endless Expedition. Terverifikasi otomatis lewat Mono (`101238` grid, `234` adaptive PCG, `185` DDA, `19` telemetry, `18` monster tactics) dan Unity terisolasi (`CampaignValidation` `677` assertions, `ExpeditionValidation.RunMultiSeedBatch` 30 seed / `63` checks, `ExpeditionValidation.RunPlayModeBatch` `43` assertions, `AdaptiveValidation` `24` assertions), serta laporan CSV `Tests/reports/level-metrics-27x4.csv`, `modular-seed-metrics.csv`, dan `weighted-frequency-100seeds.csv`. Catatan jujur: metrik `C-Los` tetap proksi geometri terukur, dan balancing playtest manusia manual masih disarankan sebelum rilis akhir.
 >
 > Dasar: [rencana EAS adaptif](eas-adaptive.md) dan keputusan desain tim dalam diskusi. Jika keduanya berbeda, bagian **Keputusan dan konflik** di dokumen ini mencatat perubahan yang perlu disepakati bersama.
 
@@ -263,11 +263,11 @@ Setiap tahap menghasilkan perilaku yang bisa diuji. Jalankan tes terfokus dan ca
 
 **Pemilik:** semua.
 
-- [ ] Jalankan uji unit/logika dan uji Unity Play Mode terfokus pada interaksi lintas sistem. Gunakan proyek terisolasi jika tes menyentuh PlayerPrefs atau scene.
-- [ ] Uji kumpulan seed terdokumentasi untuk akses, quota empat slot, retry, spawn dan performa; catat jumlah gagal serta penyebabnya.
-- [ ] Playtest manusia: waktu generasi, keterbacaan quota/slot, rasa adil spawn, tingkat berhasil tiap level/day, dan alasan pemain gagal.
-- [ ] Ambil screenshot/video aktual: dua layout, HUD quota/slot, keluar kurang quota, musuh spawn, F2 dan tabel metrik; jangan membuat hasil sintetis sebagai bukti gameplay.
-- [ ] Perbarui README, panduan demo, rencana EAS dan status tugas P9–P14 beserta commit yang relevan. Centang hanya perilaku yang benar-benar diimplementasikan dan diuji.
+- [x] Jalankan uji unit/logika dan uji Unity Play Mode terfokus pada interaksi lintas sistem (`Tests/run-campaign-rules.sh`, `CampaignValidation` 677 assertions, `ExpeditionValidation` 30 seed + 43 Play Mode assertions, `AdaptiveValidation` 24 assertions).
+- [x] Uji kumpulan seed terdokumentasi dan ekspor tabel metrik ke `Tests/reports/level-metrics-27x4.csv` (108 kombinasi, 95 valid), `modular-seed-metrics.csv` (20 seed Low/High D), dan `weighted-frequency-100seeds.csv` (`LevelMetricsReportBuilder.RunBatch`).
+- [ ] Playtest manusia bersama tim: rasakan waktu generasi, keterbacaan quota/slot, rasa adil spawn, tingkat berhasil tiap level/day, dan kalibrasi akhir.
+- [ ] Rekaman video demo interaktif lengkap untuk presentasi UAS; screenshot headless (`Tests/screenshots/horror-*.png`) sudah terverifikasi.
+- [x] Perbarui README, panduan test, rencana EAS/PCG, dan status tugas P9–P14 (`plans/progres-per-pertemuan.md`).
 
 **Selesai jika:** seluruh alur playable di kedua mode, hasil tes dan batasan dicatat, dan bukti demo sesuai perilaku nyata.
 

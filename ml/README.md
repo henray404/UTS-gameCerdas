@@ -93,3 +93,23 @@ Pengaturan runner lewat env (semua opsional): `HH_GAME_ARGS` (default `-job-work
 Rencana lengkap training di PC lab, termasuk prompt untuk agent di sana: [`../plans/rl-training-lab.md`](../plans/rl-training-lab.md).
 
 Training panjang dijalankan di lab `dnp` lewat `gpurun` dengan build Linux headless, bukan di laptop. Untuk percobaan singkat dari editor, jalankan `mlagents-learn <config>.yaml --run-id <nama>` lalu tekan Play di Unity.
+
+## Supervised Skill Prediction (P13.1 & P13.2, non-RL)
+
+Model prediksi kegagalan misi berikutnya (`SkillPredictor`) menggunakan logistic regression (NumPy + SciPy L-BFGS-B) atas pasangan misi berurutan dari `ml/data/telemetry_missions.csv`:
+
+```bash
+# Kumpulkan 160 misi ThiefBot secara batch (di salinan /tmp terisolasi):
+Unity -batchmode -nographics -projectPath /tmp/sneakhouse-level-validation \
+  -executeMethod SneakHouse.EditorTools.TelemetryCollectionRunner.Run \
+  -thiefbot -telemetry-collect -telemetry-no-events -telemetry-episodes 160 \
+  -telemetry-out ml/data
+
+# Latih model & ekspor ke Unity Resources:
+python3 ml/train_skill_model.py \
+  --csv ml/data/telemetry_missions.csv \
+  --out Assets/SneakHouse/Resources/Adaptive/skill_model.json \
+  --report ml/results/skill_model_report.md
+```
+
+Hasil run 160 misi `ThiefBot` (`159` pasangan berurutan, `fail_rate=0.836`): **5-Fold Stratified CV ROC-AUC = `0.5706`** dibanding rule baseline (`1 - SkillModel.Score`) **`0.5896`** (`ml/results/skill_model_report.md`). Karena setiap episode mengacak level (`1..6`) dan skill bot, inference C# memakai blending aman `0.65·EMA + 0.35·(1 - P(gagal))`.

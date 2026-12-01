@@ -2,16 +2,16 @@
 
 Acuan tugas: `../context.md` (Project EAS — Adaptive Game AI: PCG + DDA + Game AI, ML/RL opsional).
 
-## 0. Posisi sekarang dibanding syarat EAS
+## 0. Status implementasi EAS (`fp_eas`)
 
-| Syarat | Yang sudah ada | Yang kurang |
+| Syarat | Kondisi awal (pre-`fp_eas`) | Status sekarang |
 |---|---|---|
-| PCG + validasi | 4 bentuk rumah, 3 variasi tiap ruangan (27 kombinasi), roster monster dan rute patroli acak. Jalur ke target, tempat sembunyi, dan pintu keluar sudah divalidasi (`InteriorLayout.ValidatePaths`). | Seed dipilih per level dan **tidak dipengaruhi performa pemain**. |
-| DDA | Kurva kesulitan tetap per level di `CampaignLevels` (jarak pandang, FOV, suspicion, kecepatan, kaleng). | **Tidak ada DDA sama sekali.** Kesulitan statis dan tidak membaca performa pemain. |
-| Game AI | FSM 5 state (Patrol, Investigate, Chase, Search, Return), perception (penglihatan dan pendengaran), memory, NavMesh, laporan antar-penjaga. | Belum ada **Attack** dan **Flee**. Tertangkap langsung game over (`GuardBrain.cs:109`). Pemilihan aksi masih aturan if-else, dan DDA belum mengubah perilaku AI. |
-| ML/RL | Belum ada. | Opsional (pengembangan). |
+| PCG + validasi | 4 bentuk rumah, 3 variasi tiap ruangan (27 kombinasi), seed statis per level. | **Selesai:** Endless Expedition modular + Campaign adaptive pool (`AdaptiveLayoutPicker`), `ResourceSpawner` + baterai/pil sanity, repair strategy, metrik CSV 27×4 & modular (`Tests/reports/*.csv`). |
+| DDA | Kurva tetap `CampaignLevels`, tanpa DDA. | **Selesai:** `AdaptiveDdaController`, `PlayerPerformanceTracker`, `SkillModel`, `DifficultyDirector`, `RubberBandRules`, UI Adaptation, F2/F3 debug, toggle Main Menu. |
+| Game AI | FSM 5 state tanpa Attack/Flee/Utility AI. | **Selesai:** HFSM + `Attack` (telegraph + sanity + retreat) + `Flee` (`D >= 0.75`), `MonsterTactics` Utility AI, adaptasi 5 label gaya, Hunter gate `D >= 0.6`, F1 Utility & Q-value. |
+| ML/RL | Belum ada. | **Selesai (ML supervised + Q/PPO integrasi):** `ml/train_skill_model.py` (NumPy/SciPy) melatih `Resources/Adaptive/skill_model.json` pada 160 misi `ThiefBot` (`ml/results/skill_model_report.md`, CV AUC `0.5706` vs rule `0.5896`); Hunter RL (`D >= 0.6`) terintegrasi dari hasil lab. |
 
-Kesimpulan: bagian yang paling lemah adalah DDA, padahal DDA adalah inti tugas. Prioritas pertama adalah DDA yang menggerakkan PCG dan AI sekaligus.
+Prioritas utama DDA sebagai penggerak PCG dan AI kini aktif pada mode Campaign maupun Endless Expedition.
 
 ## 1. Alur target
 
@@ -130,10 +130,9 @@ Baris perilaku inilah yang menjawab poin "adaptasi tidak hanya mengubah angka st
 
 - Input: fitur telemetri CSV.
 - Label: "gagal di attempt berikutnya".
-- Training offline dengan Python (`ml/train_skill_model.py`, scikit-learn), bobot diekspor ke `Resources/Adaptive/skill_model.json`, lalu inference di C# cukup dot product + sigmoid.
-- Rumus akhir: `S' = .6·EMA + .4·(1 − P(gagal))`.
-- Untuk laporan: AUC dari cross-validation dibanding baseline berbasis aturan saja.
-- Catatan jujur: datanya kecil (target minimal 150 misi dari playtest tim). Jangan klaim akurasinya tinggi.
+- Training offline dengan Python (`ml/train_skill_model.py`, NumPy + SciPy L-BFGS-B), bobot diekspor ke `Resources/Adaptive/skill_model.json`, lalu inference di C# (`SkillPredictor`) berupa dot product + sigmoid.
+- Rumus akhir (`SkillPredictor.BlendSkill`): `S' = 0.65·EMA + 0.35·(1 − P(gagal))` (bobot konservatif agar ketidakpastian model tidak mengganggu kestabilan DDA).
+- Hasil evaluasi pada 160 misi `ThiefBot` (`159` pasangan berurutan, `fail_rate=0.836`, level & skill diacak tiap misi): **5-Fold Stratified CV ROC-AUC = `0.5706`** dibanding baseline aturan (`1 - SkillModel.Score`) **`0.5896`** (`ml/results/skill_model_report.md`). Catatan jujur: dataset masih kecil dan level misi berikutnya acak sehingga prediktabilitas antar-misi terbatas.
 
 **Opsi B, hanya kalau waktu sisa: RL dengan ML-Agents** untuk satu monster "Hunter".
 

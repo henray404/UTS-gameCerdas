@@ -70,7 +70,18 @@ Saat kehilangan jejak, penjaga menuju lokasi bukti lalu mencari sebelum kembali 
 | T | Menyalakan / mematikan senter |
 | Esc | Jeda / lanjut |
 | R | Mengulang misi |
-| F1 | Menampilkan informasi perilaku penjaga |
+| F1 | Menampilkan informasi AI (HFSM, Utility score, Q-value Hunter) |
+| F2 | Menampilkan panel debug DDA, metrik PCG/SpawnLog, dan ML `P(gagal)` |
+| F3 | Override mode DDA (`Auto` / `ForceLow` D=0.15 / `ForceHigh` D=0.85) |
+
+## Sistem Adaptif, Endless Expedition, & Privasi Data
+
+Selain enam level Campaign, game memiliki mode **Endless Expedition** berbasis PCG modular dengan inventory maksimal 4 slot serta target quota per day.
+
+- **Dynamic Difficulty Adjustment (DDA):** melacak metrik performa (`PlayerPerformanceTracker`) menjadi skor `P`, diperbarui dengan EMA serta prediksi kegagalan ML (`SkillPredictor` dari `Resources/Adaptive/skill_model.json`), dan mengatur kesulitan `D` (`0.10..0.95`) dengan hysteresis `±0.08` serta batas langkah `±0.15`. Jika terkena 2 hit dalam 60 dtk, **rubber banding** menurunkan suspensi monster (`×0.85` selama 45 dtk); layar hasil menampilkan diff **"Adaptation"**, dan DDA dapat dimatikan lewat tombol toggle di menu utama.
+- **Resource & PCG Adaptif:** `ResourceSpawner` menaruh baterai senter dan pil sanity pada titik valid di luar zona aman pintu masuk/keluar; `AdaptiveLayoutPicker` memilih layout sesuai `D`.
+- **Player Modeling & AI Adaptif:** `PlayerProfile` mengenali 5 gaya main (*Ghost, Hider, Distractor, Speedrunner, Risk-taker*, aktif mulai misi ke-3 setelah melewati *cold start*). `GuardBrain` memakai HFSM + `Attack`/`SanityDamage`/`Retreat` + `Flee` cahaya senter pada `D >= 0.75`, Utility AI + deduplikasi peran, serta mengaktifkan `HunterDecision` saat `D >= 0.6`.
+- **Privasi Telemetri Lokal:** seluruh CSV (`persistentDataPath/Telemetry/`) dan profil `PlayerPrefs` hanya disimpan lokal tanpa pengiriman jaringan atau data identitas pribadi, serta dapat dihapus permanen lewat menu **Data & Privacy** di layar utama.
 
 ## Skor, leaderboard, dan speedrun
 

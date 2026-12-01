@@ -123,7 +123,24 @@ namespace SneakHouse.Pcg
                 float minRoute = 2f * ModularGridView.CellSize;
                 float maxRoute = minRoute * roomCount;
                 float maxPatrolDistance = 2f * ModularGridView.CellSize;
-                int winnerIndex = AdaptiveLayoutPicker.Select(measurements, difficulty, minRoute, maxRoute,
+                List<LayoutCandidate> pool = measurements;
+                if (difficulty < .35f)
+                {
+                    bool anySafeHide = false;
+                    for (int i = 0; i < measurements.Count; i++)
+                        if (measurements[i].Valid && measurements[i].Metrics.EveryLootCandidateHasNearbyHidingSpot) { anySafeHide = true; break; }
+                    if (anySafeHide)
+                    {
+                        pool = new List<LayoutCandidate>(measurements.Count);
+                        for (int i = 0; i < measurements.Count; i++)
+                        {
+                            LayoutCandidate c = measurements[i];
+                            pool.Add(c.Metrics.EveryLootCandidateHasNearbyHidingSpot
+                                ? c : new LayoutCandidate(c.Signature, c.Metrics, false));
+                        }
+                    }
+                }
+                int winnerIndex = AdaptiveLayoutPicker.Select(pool, difficulty, minRoute, maxRoute,
                     roomCount, maxPatrolDistance);
                 ModularLayout winner = accepted[winnerIndex];
                 winner.Score = winner.Metrics.ComplexityScore(minRoute, maxRoute, roomCount, maxPatrolDistance);
@@ -136,13 +153,14 @@ namespace SneakHouse.Pcg
                 LevelMetrics m = winner.Metrics;
                 report = string.Format(CultureInfo.InvariantCulture,
                     "Pool seed {13} | Selected {0} | {1}/{2} usable\n" +
-                    "Score {3:F2} / Day target {4:F2} | Route {5:F1} m\n" +
+                    "Score {3:F2} / Target {4:F2} | Soft {14:F2} | Route {5:F1} m\n" +
                     "Patrol LOS {6:P0} | Hiding {7} | Patrol gap {8:F1} m\n" +
                     "Loot near hiding {9}/{10} | Route LOS gap {11}\n{12}",
                     winner.View.GeneratedSeed, accepted.Count, tried, winner.Score, difficulty,
                     m.RouteLength, m.PatrolCoverage, m.NearbyHidingSpots, m.ClosestPatrolDistance,
                     m.LootCandidatesWithNearbyHidingSpotCount, m.LootCandidateCount,
-                    m.HasRouteSampleOutsidePatrolLineOfSight ? "yes" : "no", winner.placementReport, seed);
+                    m.HasRouteSampleOutsidePatrolLineOfSight ? "yes" : "no", winner.placementReport, seed,
+                    m.SoftConstraintScore);
                 for (int i = 0; i < accepted.Count; i++)
                 {
                     ModularLayout candidate = accepted[i];
@@ -150,10 +168,11 @@ namespace SneakHouse.Pcg
                     float score = i == winnerIndex ? winner.Score : metrics.ComplexityScore(minRoute, maxRoute,
                         roomCount, maxPatrolDistance);
                     attempts.AppendLine(string.Format(CultureInfo.InvariantCulture,
-                        "Seed {0}: {1} {2:F3}, hiding {3}/{4}, LOS gap {5}.",
+                        "Seed {0}: {1} {2:F3} (soft {6:F2}), hiding {3}/{4}, LOS gap {5}.",
                         candidate.View.GeneratedSeed, i == winnerIndex ? "selected" : "valid", score,
                         metrics.LootCandidatesWithNearbyHidingSpotCount, metrics.LootCandidateCount,
-                        metrics.HasRouteSampleOutsidePatrolLineOfSight ? "yes" : "no"));
+                        metrics.HasRouteSampleOutsidePatrolLineOfSight ? "yes" : "no",
+                        metrics.SoftConstraintScore));
                 }
                 report += "\n" + attempts.ToString().TrimEnd();
                 layout = winner;
@@ -534,7 +553,7 @@ namespace SneakHouse.Pcg
             internal string Describe(int disabledHiding) =>
                 $"Loot {Loot.Count} | Resources {counts[(int)GridSpawnKind.Resource]} | " +
                 $"Enemy spawns {counts[(int)GridSpawnKind.Enemy]} | Patrol {Patrol.Count} | Best four ${fourSlotValue}\n" +
-                $"Repairs: {moved} relocated, {omitted} omitted, {disabledHiding} hiding disabled; " +
+                $"repaired: {moved} relocated, {omitted} omitted, {disabledHiding} hiding disabled; " +
                 $"added L/R/E/P {fallbackCounts[0]}/{fallbackCounts[1]}/{fallbackCounts[3]}/{fallbackCounts[2]}" +
                 (firstPlacementFailure == null ? "." : $". First invalid point: {firstPlacementFailure}.");
         }

@@ -16,6 +16,19 @@ namespace SneakHouse
             LootCandidateCount > 0 && LootCandidatesWithNearbyHidingSpotCount == LootCandidateCount;
         public bool HasRouteSampleOutsidePatrolLineOfSight => PatrolCoverage < 1f;
 
+        // Soft constraint score in 0..1 (P10.1): hiding coverage near loot + route shelter from patrol LOS.
+        public float SoftConstraintScore
+        {
+            get
+            {
+                float hideShare = LootCandidateCount > 0
+                    ? Math.Min(1f, LootCandidatesWithNearbyHidingSpotCount / (float)LootCandidateCount)
+                    : (NearbyHidingSpots > 0 ? 1f : 0f);
+                float shelterScore = HasRouteSampleOutsidePatrolLineOfSight ? (1f - PatrolCoverage * .6f) : 0f;
+                return Math.Max(0f, Math.Min(1f, .55f * hideShare + .45f * shelterScore));
+            }
+        }
+
         public LevelMetrics(float routeLength, float patrolCoverage, int nearbyHidingSpots,
             float closestPatrolDistance)
             : this(routeLength, patrolCoverage, nearbyHidingSpots, closestPatrolDistance, 0, 0)

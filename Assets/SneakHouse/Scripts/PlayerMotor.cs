@@ -14,6 +14,7 @@ namespace SneakHouse
         public Vector3 Velocity { get; private set; }
         public bool Sneaking { get; private set; }
         public LootTarget NearestLoot { get; private set; }
+        public Pcg.WorldResourcePickup NearestResource { get; private set; }
         public PlayerDistraction Distractions { get; private set; }
         public PlayerHiding Hiding { get; private set; }
         public ChaseCamera View { get; private set; }
@@ -35,6 +36,8 @@ namespace SneakHouse
             Distractions = GetComponent<PlayerDistraction>();
             if (Distractions == null) Distractions = gameObject.AddComponent<PlayerDistraction>();
             Hiding=GetComponent<PlayerHiding>();if(Hiding==null)Hiding=gameObject.AddComponent<PlayerHiding>();
+            if((ThiefBot.Enabled || HunterDecision.Looping) && GetComponent<ThiefBot>()==null)
+                gameObject.AddComponent<ThiefBot>();
         }
         private void Update()
         {
@@ -91,6 +94,7 @@ namespace SneakHouse
         public void RefreshLoot()
         {
             NearestLoot = null;
+            NearestResource = null;
             GameSession game = GameSession.Instance;
             if (IsHidden || game == null || game.Expedition != null) return;
             float best = 1.55f * 1.55f;
@@ -104,14 +108,26 @@ namespace SneakHouse
                 if (Physics.Linecast(transform.position + Vector3.up * 1.1f, loot.transform.position + Vector3.up * .12f, 1 << 8, QueryTriggerInteraction.Ignore)) continue;
                 best = flat.sqrMagnitude; NearestLoot = loot;
             }
+            float bestRes = 1.45f * 1.45f;
+            foreach (Pcg.WorldResourcePickup res in FindObjectsByType<Pcg.WorldResourcePickup>(FindObjectsSortMode.None))
+            {
+                if (res == null || res.Collected || !res.gameObject.activeInHierarchy) continue;
+                Vector3 flat = res.transform.position - transform.position; flat.y = 0;
+                if (Mathf.Abs(res.transform.position.y - transform.position.y) > 1.8f) continue;
+                if (flat.sqrMagnitude >= bestRes) continue;
+                if (Physics.Linecast(transform.position + Vector3.up * 1.1f, res.transform.position + Vector3.up * .18f, 1 << 8, QueryTriggerInteraction.Ignore)) continue;
+                bestRes = flat.sqrMagnitude; NearestResource = res;
+            }
         }
         public bool TryInteract()
         {
             GameSession game = GameSession.Instance;
             if (IsHidden || game == null) return false;
             if (game.Expedition != null) return game.Expedition.TryInteract();
-            RefreshLoot(); if (NearestLoot == null) return false;
-            game.AddLoot(NearestLoot); return true;
+            RefreshLoot();
+            if (NearestLoot != null) { game.AddLoot(NearestLoot); return true; }
+            if (NearestResource != null) return NearestResource.Collect(game);
+            return false;
         }
         public void Teleport(Vector3 point)
         {

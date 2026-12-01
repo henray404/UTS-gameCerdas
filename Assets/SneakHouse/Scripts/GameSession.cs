@@ -20,6 +20,7 @@ namespace SneakHouse
         public Font bodyFont, titleFont;
         [Min(1)] public float targetTime = 240;
         public bool DebugMode { get; private set; }
+        public bool DdaDebugVisible { get; private set; }
         public bool Finished { get; private set; }
         public bool Won { get; private set; }
         public bool Paused { get; private set; }
@@ -44,17 +45,25 @@ namespace SneakHouse
         public static CampaignLevel SelectedLevel => CampaignLevels.Get(selectedLevel);
         // Set only by Hunter training/eval runs (which never save records) so they can play any level on a fresh profile.
         public static bool UnlockAll;
+        // Set by TelemetryCollectionRunner to log supervised ML bot missions without altering Campaign scores/unlocks.
+        public static bool TelemetryCollectionMode;
         // Hunter training/eval only. SoloHunter keeps guards[0] alone; SeedOffset shifts every layout-seed reader together.
         public static bool SoloHunter;
         public static int SeedOffset;
         public static int LayoutSeed => SelectedLevel.LayoutSeed + SeedOffset;
         public CampaignLevel Level => SelectedLevel;
-        public int LevelGuardCount => SoloHunter ? 1 : Level.Guards;
+        public int LevelGuardCount => SoloHunter ? 1 : AdaptiveDdaController.EffectiveCampaignGuards(Level.Guards, guards.Length);
         private static int expeditionDay;
         private static string lastExpeditionTopology;
+        private static bool lastRunLost;
         internal static bool LoadingExpedition => expeditionDay > 0;
         internal static bool LoadingCampaign => expeditionDay == 0 && (reopenBriefing || reopenLevels);
         internal ModularExpedition Expedition { get; private set; }
+        public PlayerPerformanceTracker PerformanceTracker { get; private set; }
+        public TelemetryLog Telemetry { get; private set; }
+        public ResourceSpawner ResourcesSpawner { get; private set; }
+        public RunConfig ActiveRunConfig { get; private set; }
+        public DifficultyProfile ActiveDifficulty => ActiveRunConfig != null ? ActiveRunConfig.Difficulty : AdaptiveDdaController.EffectiveProfile;
         private GameObject menuShowcase;
         public CampaignProgress Progress { get; private set; }
         public bool NewlyUnlocked { get; private set; }
@@ -77,16 +86,31 @@ namespace SneakHouse
         {
             Instance = null; Noise = null; SharedAlert = null;
             reopenBriefing = reopenLevels = false; selectedLevel = 1;
-            expeditionDay = 0; lastExpeditionTopology = null;
+            expeditionDay = 0; lastExpeditionTopology = null; lastRunLost = false;
+            UnlockAll = false; TelemetryCollectionMode = false;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void InstallArgs()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            if (HunterArgs.Has(args, "-unlock-all") || HunterArgs.Has(args, "-telemetry-collect"))
+                UnlockAll = true;
+            if (HunterArgs.Has(args, "-telemetry-collect"))
+                TelemetryCollectionMode = true;
         }
         private void Awake()
         {
             Instance = this;
+            GuardBrain.SharedDecoys.Clear();
             Font.textureRebuilt += OnFontTextureRebuilt;
             Progress = new CampaignProgress(PlayerPrefs.GetInt(ProgressKey, 0));
             Scores = ScoreStore.Load();
             BestScore = Scores.BestScore(Level.Number);
             BestTime = Scores.BestTime(Level.Number);
+            PlayerPerformanceTracker.PrepareContext(LoadingExpedition ? "E:" + expeditionDay : "C:" + Level.Number, lastRunLost);
+            PerformanceTracker = GetComponent<PlayerPerformanceTracker>() ?? gameObject.AddComponent<PlayerPerformanceTracker>();
+            ResourcesSpawner = GetComponent<ResourceSpawner>() ?? gameObject.AddComponent<ResourceSpawner>();
             if (LoadingExpedition)
             {
                 Expedition = new ModularExpedition(this, expeditionDay, Guid.NewGuid().GetHashCode(),
@@ -94,9 +118,19 @@ namespace SneakHouse
                 if (Expedition.Layout != null) lastExpeditionTopology = Expedition.Layout.Topology;
             }
             else if (LoadingCampaign)
+            {
                 for (int i = 0; i < guards.Length; i++) guards[i].gameObject.SetActive(i < activeGuardCount);
+                if (!HunterDecision.Looping)
+                    ResourcesSpawner.SpawnForCampaign(this, AdaptiveDdaController.EffectiveProfile);
+            }
             else
                 menuShowcase = ModularExpedition.CreateMenuShowcase(this, Guid.NewGuid().GetHashCode());
+            ActiveRunConfig = AdaptiveDdaController.BuildRunConfig(this, LoadingExpedition ? expeditionDay : 0);
+            int startCans = player != null && player.Distractions != null ? player.Distractions.startingCans : Level.Cans;
+            PerformanceTracker.Initialize(this, ActiveRunConfig.Difficulty, Expedition != null, startCans);
+            Telemetry = GetComponent<TelemetryLog>() ?? gameObject.AddComponent<TelemetryLog>();
+            Telemetry.BeginMission(this, ActiveRunConfig.Mode, ActiveRunConfig.Number);
+            HunterDecision.EnsureDdaHunter(this);
             gameObject.AddComponent<MissionFlowUI>();
             horror = gameObject.AddComponent<HorrorDirector>();
             Message = Expedition == null ? "Collect all " + RequiredTargetCount + " items. Return to the entrance."
@@ -108,31 +142,52 @@ namespace SneakHouse
         // Unity objects are configured in place before their Awake and the NavMesh build.
         public void ApplyLevelConfiguration()
         {
+            DifficultyProfile profile = AdaptiveDdaController.EffectiveProfile;
+            ActiveRunConfig = AdaptiveDdaController.BuildRunConfig(this, 0);
             activeGuardCount = LevelGuardCount; targetTime = Level.ReferenceSeconds;
             for (int i = 0; i < targets.Length; i++) targets[i].gameObject.SetActive(IsRequiredTarget(targets[i]));
             for (int i = 0; i < guards.Length; i++)
             {
-                ConfigureGuard(guards[i], Level);
+                ConfigureGuard(guards[i], Level, profile);
                 guards[i].gameObject.SetActive(i < activeGuardCount);
             }
             PlayerDistraction distraction = player.GetComponent<PlayerDistraction>();
-            if (distraction != null) distraction.startingCans = Level.Cans;
+            if (distraction != null) distraction.SetStartingCans(Mathf.Max(1, Level.Cans + profile.ExtraCans));
         }
-        internal static void ConfigureGuard(GuardBrain guard, CampaignLevel level)
+        public void ReapplyLiveDifficulty()
         {
-            guard.visionDistance = level.VisionDistance;
-            guard.fieldOfView = level.FieldOfView;
-            guard.searchDuration = level.SearchSeconds;
-            guard.suspicionRate = level.SuspicionRate;
+            int day = Expedition != null ? Expedition.Day : 0;
+            ActiveRunConfig = AdaptiveDdaController.BuildRunConfig(this, day);
+            CampaignLevel tuning = Expedition != null
+                ? CampaignLevels.Get(Mathf.Min(CampaignLevels.Count, day + (day < CampaignLevels.Count ? 1 : 0)))
+                : Level;
+            foreach (GuardBrain guard in guards)
+                if (guard != null) ConfigureGuard(guard, tuning, ActiveRunConfig.Difficulty);
+            HunterDecision.EnsureDdaHunter(this);
+        }
+        internal static void ConfigureGuard(GuardBrain guard, CampaignLevel level, DifficultyProfile profile = null)
+        {
+            float visionMul = profile != null ? profile.VisionMul : 1f;
+            float fovMul = profile != null ? profile.FovMul : 1f;
+            float searchMul = profile != null ? profile.SearchMul : 1f;
+            float suspMul = profile != null ? profile.SuspicionMul : 1f;
+            float hearMul = profile != null ? profile.HearingMul : 1f;
+            float alertMul = profile != null ? profile.AlertRadiusMul : 1f;
+            guard.visionDistance = level.VisionDistance * visionMul;
+            guard.fieldOfView = Mathf.Clamp(level.FieldOfView * fovMul, 30f, 180f);
+            guard.searchDuration = level.SearchSeconds * searchMul;
+            guard.suspicionRate = level.SuspicionRate * suspMul;
             guard.chaseSpeed = level.ChaseSpeed;
             guard.hearingSuspicion = level.HearingSuspicion;
             guard.loseSightSeconds = level.LoseSightSeconds;
             guard.idleMin = level.IdleMin;
             guard.idleMax = level.IdleMax;
             guard.idleChance = level.IdleChance;
-            guard.hearingScale = level.HearingScale;
+            guard.hearingScale = level.HearingScale * hearMul;
             guard.hearingError = level.HearingError;
-            guard.alertRadius = level.AlertRadius;
+            guard.alertRadius = level.AlertRadius * alertMul;
+            guard.SanityDamage = profile != null ? profile.SanityDamage : 34f;
+            guard.AttackCooldown = profile != null ? profile.AttackCooldownSec : 2.5f;
         }
         public int TargetIndex(LootTarget target) => Array.IndexOf(targets, target);
         public bool IsRequiredTarget(LootTarget target)
@@ -206,11 +261,22 @@ namespace SneakHouse
         private void Update()
         {
             if ((Phase == ScreenState.Playing || Phase == ScreenState.Paused) && Input.GetKeyDown(KeyCode.F1)) DebugMode = !DebugMode;
+            if (Expedition == null && (Phase == ScreenState.Briefing || Phase == ScreenState.Playing || Phase == ScreenState.Paused) && Input.GetKeyDown(KeyCode.F2))
+                DdaDebugVisible = !DdaDebugVisible;
+            if ((Phase == ScreenState.Briefing || Phase == ScreenState.Playing || Phase == ScreenState.Paused) && Input.GetKeyDown(KeyCode.F3))
+            {
+                DdaOverrideMode mode = AdaptiveDdaController.CycleOverride();
+                ReapplyLiveDifficulty();
+                Notify("DDA Override: " + mode + " (D=" + ActiveDifficulty.D.ToString("0.00") + ")");
+            }
             if ((Phase == ScreenState.Playing || Phase == ScreenState.Paused || Finished) && Input.GetKeyDown(KeyCode.R)) Restart();
             if (Input.GetKeyDown(KeyCode.Escape)) TogglePause();
             if (Phase == ScreenState.Playing)
             {
                 Elapsed += Time.deltaTime;
+                PerformanceTracker?.Tick(Time.deltaTime, horror != null && horror.FlashlightOn,
+                    Expedition != null, Expedition != null && Expedition.AtExit);
+                Telemetry?.TickPlayer(player);
                 Expedition?.Tick(Time.deltaTime, horror.FlashlightOn);
             }
             if (Expedition != null) Expedition.ReadInput();
@@ -228,6 +294,7 @@ namespace SneakHouse
             if (Expedition != null || Phase != ScreenState.Playing || target == null ||
                 !IsRequiredTarget(target) || target.Collected) return;
             target.MarkCollected(); Collected++;
+            Telemetry?.LogEvent("TargetTaken", target.transform.position, target.Label);
             Notify("Collected: " + target.Label);
         }
         public void EmitNoise(Vector3 point, float radius, string kind)
@@ -266,6 +333,22 @@ namespace SneakHouse
                 if (PersistRecords) PlayerPrefs.SetInt(ProgressKey, Progress.HighestCompleted);
             }
             if (PersistRecords && win) PlayerPrefs.Save();
+            lastRunLost = !win;
+            if (win) PlayerPerformanceTracker.ClearRetryOnWin();
+            if ((PersistRecords || TelemetryCollectionMode) && !HunterDecision.Looping && PerformanceTracker != null)
+            {
+                PlayerPerformance perf = PerformanceTracker.BuildSnapshot(win, !win);
+                float dBefore = ActiveDifficulty.D;
+                AdaptiveDdaController.RecordMissionEnd(perf, Level.Guards, Level.Cans, Level.VisionDistance,
+                    1, 1, PersistRecords, PerformanceTracker.RubberBand.LastEvent);
+                if (Telemetry != null)
+                {
+                    Telemetry.LogEvent(win ? "Escaped" : "Caught", player != null ? player.transform.position : Vector3.zero,
+                        string.Format("value={0};quota={1};won={2}", perf.LootValue, perf.Quota, win));
+                    Telemetry.FinalizeMission(perf, PerformanceTracker, dBefore,
+                        AdaptiveDdaController.LastPerformanceScore, AdaptiveDdaController.CurrentSkill, PersistRecords);
+                }
+            }
             SetScreen(ScreenState.Results);
             Message = win ? "You made it out alive." : "Something caught you in the dark.";
         }
@@ -274,6 +357,28 @@ namespace SneakHouse
             if (Expedition == null || Phase != ScreenState.Playing) return;
             Finished = true; Won = won;
             Expedition.RecordResult(reason, caught);
+            lastRunLost = !won;
+            if (won) PlayerPerformanceTracker.ClearRetryOnWin();
+            if (PersistRecords && !HunterDecision.Looping && PerformanceTracker != null)
+            {
+                PlayerPerformance perf = PerformanceTracker.BuildSnapshot(won && !caught, caught || !won);
+                float dBefore = ActiveDifficulty.D;
+                int day = Expedition.Day;
+                int baseMonsters = Mathf.Clamp(2 + (day - 1) / 2, 1, DifficultyProfile.MaxMonsters);
+                int pressure = Math.Min(day - 1, 5);
+                int baseCans = Math.Max(2, 4 - pressure / 2);
+                CampaignLevel tuning = CampaignLevels.Get(Mathf.Min(CampaignLevels.Count, day + (day < CampaignLevels.Count ? 1 : 0)));
+                AdaptiveDdaController.RecordMissionEnd(perf, baseMonsters, baseCans, tuning.VisionDistance,
+                    1, 1, PersistRecords, PerformanceTracker.RubberBand.LastEvent);
+                if (Telemetry != null)
+                {
+                    Telemetry.LogEvent(caught ? "Caught" : "Extracted",
+                        player != null ? player.transform.position : Vector3.zero,
+                        string.Format("value={0};quota={1};won={2}", perf.LootValue, perf.Quota, won));
+                    Telemetry.FinalizeMission(perf, PerformanceTracker, dBefore,
+                        AdaptiveDdaController.LastPerformanceScore, AdaptiveDdaController.CurrentSkill, PersistRecords);
+                }
+            }
             SetScreen(ScreenState.Results);
             Message = reason;
         }
@@ -293,6 +398,17 @@ namespace SneakHouse
             if ((font == bodyFont || font == titleFont) && font != null && font.material != null && font.material.mainTexture != null)
                 font.material.mainTexture.filterMode = FilterMode.Point;
         }
+        private void OnEnable()
+        {
+            if (Progress == null && !LoadingExpedition && !LoadingCampaign)
+            {
+                Time.timeScale = 1;
+                SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+                return;
+            }
+            if (Instance == null) Instance = this;
+        }
+
         private void OnDestroy()
         {
             Font.textureRebuilt -= OnFontTextureRebuilt;
@@ -378,6 +494,12 @@ namespace SneakHouse
                 LowPolyUI.Inset(new Rect(24,144,222,42));
                 GUI.Label(new Rect(42,151,190,30),"[Q] Can  x "+player.Distractions.Remaining,small);
             }
+            if (PerformanceTracker != null)
+            {
+                LowPolyUI.Inset(new Rect(254, 144, 232, 42));
+                GUI.Label(new Rect(270, 151, 206, 30),
+                    "Bat " + PerformanceTracker.FlashlightCharge.ToString("P0") + "  |  Sanity " + PerformanceTracker.Sanity.ToString("P0"), small);
+            }
             float suspicion = 0;
             foreach (GuardBrain g in guards) if (g.gameObject.activeInHierarchy) suspicion = Mathf.Max(suspicion, g.Suspicion);
             LowPolyUI.Board(new Rect(w - 262, 22, 238, 106));
@@ -407,11 +529,13 @@ namespace SneakHouse
                 bool firstPerson=player.View!=null && player.View.FirstPersonControls;
                 if(firstPerson || p.z>0)GUI.Label(firstPerson?new Rect(w/2-150,h/2+74,360,40):new Rect(p.x/scale-115,(Screen.height-p.y)/scale-30,300,45),"[F] Hide: "+spot.displayName,small);
             }
-            if (player != null && !player.IsHidden && !Finished && !Paused && player.NearestLoot != null)
+            if (player != null && !player.IsHidden && !Finished && !Paused && (player.NearestLoot != null || player.NearestResource != null))
             {
-                Vector3 p = Camera.main.WorldToScreenPoint(player.NearestLoot.transform.position + Vector3.up * .45f);
+                Transform targetTransform = player.NearestLoot != null ? player.NearestLoot.transform : player.NearestResource.transform;
+                string promptLabel = player.NearestLoot != null ? player.NearestLoot.Label : player.NearestResource.Label;
+                Vector3 p = Camera.main.WorldToScreenPoint(targetTransform.position + Vector3.up * .45f);
                 bool firstPerson=player.View!=null && player.View.FirstPersonControls;
-                if(firstPerson || p.z>0)GUI.Label(firstPerson?new Rect(w/2-150,h/2+38,360,40):new Rect(p.x / scale - 115, (Screen.height - p.y) / scale - 45, 260, 60), "[E] " + player.NearestLoot.Label, small);
+                if(firstPerson || p.z>0)GUI.Label(firstPerson?new Rect(w/2-150,h/2+38,360,40):new Rect(p.x / scale - 115, (Screen.height - p.y) / scale - 45, 260, 60), "[E] " + promptLabel, small);
             }
             if (Phase == ScreenState.Playing && !Finished && !Paused && player != null && !player.IsHidden)
                 DrawTargetMarkers(w, h, scale);
@@ -437,20 +561,10 @@ namespace SneakHouse
                     LowPolyUI.Inset(new Rect(24,282,560,38));
                     GUI.Label(new Rect(42,287,530,28),shell.Label + " / " + shell.UsableArea.ToString("0") + " m2 / seed " + shell.CurrentSeed,small);
                 }
-                int card = 0;
-                foreach (GuardBrain g in guards)
-                {
-                    if (!g.gameObject.activeInHierarchy) continue;
-                    float x = 24 + (card % 2)*450, y = 326 + (card/2)*184;
-                    LowPolyUI.Board(new Rect(x, y, 430, 172));
-                    GUI.Label(new Rect(x+20, y+18, 390, 148),
-                        g.characterName + " / " + g.patrolZone + " / " + g.State + "\nCan see: " + g.CanSeePlayer + " | suspicion: " + g.Suspicion.ToString("0.00") +
-                        "\nMemory: " + g.MemorySource + " " + g.LastKnownPosition.ToString("F1") +
-                        "\nLast evidence: " + (g.HasMemory ? (Time.time - g.LastEvidenceTime).ToString("0.0") + " s ago" : "-") +
-                        "\nPath: " + g.Agent.pathStatus + " | reports: " + AlertReports, small);
-                    card++;
-                }
+                AdaptiveDebugUI.DrawGuardCards(this, small);
             }
+            if (DdaDebugVisible && (Phase == ScreenState.Briefing || Phase == ScreenState.Playing || Phase == ScreenState.Paused))
+                AdaptiveDebugUI.DrawDdaPanel(this, text, small);
             if (Phase == ScreenState.Paused)
             {
                 LowPolyUI.Board(new Rect(w / 2 - 270, h / 2 - 185, 540, 370));

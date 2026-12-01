@@ -52,13 +52,17 @@ namespace SneakHouse
         }
         public void Generate(int seed)
         {
+            GenerateForShell(seed, GameSession.SelectedLevel.ShellIndex);
+        }
+        public void GenerateForShell(int seed, int shellIndex)
+        {
             if (Current != null) { Current.gameObject.SetActive(false); Destroy(Current.gameObject); }
             foreach (Original original in originals)
             {
                 original.node.SetPositionAndRotation(original.position,original.rotation);
                 original.node.localScale = original.scale; original.node.gameObject.SetActive(original.active);
             }
-            CurrentSeed = seed; VariantIndex = GameSession.SelectedLevel.ShellIndex;
+            CurrentSeed = seed; VariantIndex = shellIndex;
             Current = Instantiate(variants[VariantIndex],geometry,false); Current.name = "HOUSE / " + Current.label;
             bool expanded = Current.officeWing;
             if (expanded)

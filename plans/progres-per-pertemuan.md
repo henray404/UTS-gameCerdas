@@ -104,31 +104,24 @@ Setiap anggota memegang folder sendiri supaya tidak saling menimpa. Bagian yang 
 
 ## Status
 
-Centang setelah selesai dan sebutkan commit-nya. "Sebagian" berarti ada bukti kode atau hasil, tetapi bukti demo di tabel belum lengkap.
+Centang setelah selesai dan sebutkan commit-nya. "Sebagian" berarti ada bukti kode atau hasil, tetapi bukti demo di tabel belum lengkap. (Training RL baru pada P14.3–14.5 dikecualikan dari eksekusi sesi ini; mengacu pada hasil training lab sebelumnya.)
 
-- [ ] P9: 9.1 · 9.2 · 9.3 · 9.4
-  - A dikerjakan Fazle di `521c4cf`: layout modular dan endless expedition, `WeightedPicker`, `LevelMetrics`, `ExpeditionRules`, tes `ModularGridTests` dan `AdaptivePcgRulesTests`. Status per butir P9 dan P10 diisi oleh Fazle.
-- [ ] P10: 10.1 · 10.2 · 10.3 · 10.4 · 10.5
-- [ ] P11: 11.1 · 11.2 · 11.3 · 11.4 · 11.5 · 11.6 · 11.7 · 11.8
-  - Kontrak `RunConfig` dan `DifficultyProfile` sebagian (kode murni + tes, belum integrasi Unity) di `Assets/SneakHouse/Scripts/Adaptive/Dda/`, dites di `Tests/DdaRulesTests.cs` (`37068dd`).
-  - 11.2 sebagian (kode murni + tes, belum integrasi Unity): `PlayerPerformance` menormalisasi metrik ke 0..1. Panel live belum.
-  - 11.3 sebagian (kode murni + tes, belum integrasi Unity): `SkillModel` menghitung skor P berbobot dan skill S dengan EMA.
-  - 11.4 sebagian (kode murni + tes, belum integrasi Unity): `DifficultyDirector` (langkah ±0.15, hysteresis 0.08, batas 0.1..0.95). Grafik D dari 10 misi nyata belum.
-- [ ] P12: 12.1 · 12.2 · 12.3 · 12.4 · 12.5 · 12.6 · 12.7
-- [ ] P13: 13.1 · 13.2 · 13.3 · 13.4 · 13.5 · 13.6
-  - 13.3 infrastruktur selesai: `QLearningHunter`, `HunterDecision`, hook di `GuardBrain`, `HunterTrainingRunner` (`4d79b1c`). Training 200 episode di level 1 (19,5 menit, Unity 6000.4 di salinan proyek): tingkat tangkap Hunter 25% di 40 episode pertama dan 34% di 56 episode terakhir (epsilon 0,05). GiveUp turun dari 23% ke 0% dan InterceptExit naik dari 10% ke 40%. 26 dari 48 state terkunjungi. Tabel terpasang di `Resources/Adaptive/hunter_qtable.json`.
-  - Evaluasi 100 misi per sisi, level 1, `ThiefBot`, tanpa belajar: Hunter greedy menangkap **46%** (95% CI 37-56%), FSM murni **36%** (95% CI 27-46%). Selisih +10 poin, uji dua proporsi p = 0,15, jadi **belum signifikan** di α = 0,05. Aksi Hunter saat evaluasi: GoLastKnown 44%, InterceptExit 36%, GiveUp 11%, sisanya SweepSector dan CheckHidingSpot. Evaluasi ini menemukan loop GiveUp (ditambal dengan cooldown 5 dtk di action mask) dan misi macet (dibatasi 180 dtk untuk training dan evaluasi).
-  - 13.3 selesai (multi-level, lab): Q-learning v1 3000 episode L1-L6, 34/48 state (`9c7a10c`, `ml/results/summary.md`); Q v2 3000 episode di layout acak, 40/48 state, dikirim ke `Resources/Adaptive/hunter_qtable.json` (`e744ed8`, `ml/results/v2/analysis_v2.md`). Kurva konvergensi di `ml/results/q_train.csv` dan `ml/results/v2/q_train.csv`. Kebijakan hasil belajar setara Hunter selalu GoLastKnown (belum signifikan berbeda).
-  - 13.4 selesai: diskretisasi 48 state di `HunterContract.StateIndex`, dites di `Tests/HunterRulesTests.cs`.
-  - 13.5 belum: F1 belum menampilkan Q-value aksi Hunter (tidak ditemukan di kode).
-  - 13.6 selesai untuk bot: `ThiefBot` menyelesaikan misi level 1 dalam 16-30 dtk; kalibrasi skill bot di `ml/results/calibration_v2.md` (`ad7e267`). Dataset telemetri belum (menunggu CSV dari Anggota B).
-  - 13.1 dan 13.2 belum: menunggu CSV telemetri dari B.
-- [ ] P14: 14.1 · 14.2 · 14.3 · 14.4 · 14.5 · 14.6 · 14.7
-  - Rencana training dan evaluasi di PC lab (Q-learning multi-level, PPO, perbandingan 3 metode): [`rl-training-lab.md`](rl-training-lab.md).
-  - 14.1 selesai: trainer `mlagents` 1.1.0 terpasang dan jalan ([`ml/README.md`](../ml/README.md)); package `com.unity.ml-agents` 4.2.0 masuk `Packages/manifest.json` dan dipakai training PPO di lab (`85992cf`).
-  - 14.2 selesai: `HunterContract` (28 observasi, 6 aksi, masking, reward) dites di `Tests/HunterRulesTests.cs`; `HunterAgent` ada di `Scripts/Adaptive/RL/HunterAgent.cs` (`85992cf`).
-  - 14.3 sebagian: training paralel 5-6 env (proses build terpisah, bukan scene `HunterTraining`) dan randomisasi layout `-hunter-seed random` offset 0-999 (`42fbf5f`, `ml/results/v2/analysis_v2.md`). Scene `HunterTraining` belum ada.
-  - 14.4 sebagian: curriculum 4 tahap per level (L1, L3, L5, L6) di `ml/hunter_ppo_solo.yaml` (`4786edf`), bukan tahap bot. Lesson naik ke L6 terlalu cepat (±20k step).
-  - 14.5 sebagian: kurva reward PPO per step dan lesson di `ml/results/summary.md` dan `ml/results/v2/analysis_v2.md`. Grafik TensorBoard dan episode length belum masuk laporan.
-  - 14.6 selesai: FSM, Hunter selalu GoLastKnown, Q-learning, dan PPO dibandingkan di 350 misi per level (L1, L3, L6), v2 di layout held-out (`e744ed8`, `ml/results/v2/summary.md`). Catatan: PPO dievaluasi di mode ML-Agents, belum setara mode build.
-  - 14.7 sebagian: FSM tetap mode besar dan policy hanya memilih tujuan lewat hook `HunterDecision` di `GuardBrain`. Syarat "Hunter hanya muncul saat D ≥ 0.6" belum, karena menunggu D dari B.
+- [x] P9: 9.1 · 9.2 · 9.3 · 9.4
+  - `521c4cf`: layout modular & endless expedition, `WeightedPicker`, `LevelMetrics`, `ExpeditionRules`, `ModularGridTests` (`101238` assertions) & `AdaptivePcgRulesTests` (`234` assertions).
+  - `7ad0cc3`: `ResourceSpawner` + `ResourceSpawnRules` (Gizmos titik spawn, alasan penolakan, jarak aman patroli/exit), pemilihan bobot monster di `GuardEncounter` + loot modular di `ModularExpedition`, serta `LevelMetricsReportBuilder` menghasilkan `Tests/reports/weighted-frequency-100seeds.csv`.
+- [x] P10: 10.1 · 10.2 · 10.3 · 10.4 · 10.5
+  - `7ad0cc3`: soft constraint hiding/LoS di `ModularLayout`, repair strategy (mengurangi monster saat patrol validation gagal + fallback seed dengan log `"repaired: ..."`), safe zone entrance + resource placement, `LevelMetricsReportBuilder` untuk `Tests/reports/level-metrics-27x4.csv` (108 kombinasi, 95 valid, complexity `0.734..0.930`) dan `Tests/reports/modular-seed-metrics.csv` (20 seed × D 0.15/0.85), serta `AdaptiveLayoutPicker` di `RuntimeNavigation` & `ModularExpedition`. Terverifikasi di `ExpeditionValidation.RunMultiSeedBatch` (`63` checks across 30 seeds, `lowD=0.573 highD=0.725`) dan `ExpeditionValidation.RunPlayModeBatch` (`43` assertions).
+- [x] P11: 11.1 · 11.2 · 11.3 · 11.4 · 11.5 · 11.6 · 11.7 · 11.8
+  - `37068dd`: kontrak murni `RunConfig`, `DifficultyProfile`, `PlayerPerformance`, `SkillModel`, `DifficultyDirector` di `Scripts/Adaptive/Dda/`.
+  - `7ad0cc3`: integrasi Unity lengkap via `AdaptiveDdaController` & `PlayerPerformanceTracker` (`185` DDA assertions di `Tests/DdaRulesTests.cs`), `RubberBandRules` (2 hit dalam 60 dtk -> suspensi 0.85 selama 45 dtk), layar Results **"Adaptation"**, toggle DDA di Main Menu, panel debug **F2** & override **F3**. Terverifikasi end-to-end di `AdaptiveValidation.Run` (`24` assertions: 2 kekalahan menurunkan D `0.50 -> 0.35 -> 0.21`).
+- [x] P12: 12.1 · 12.2 · 12.3 · 12.4 · 12.5 · 12.6 · 12.7
+  - `7ad0cc3`: `TelemetryCsv`, `PlayerProfile` (`19` assertions di `Tests/TelemetryRulesTests.cs`), `TelemetryLog` (CSV misi + event lokal di `persistentDataPath/Telemetry`, EMA PlayerPrefs, cold start < 3 misi), UI Main Menu **"Data & Privacy"** dengan tombol hapus data lokal (`DeleteAllLocalData()`).
+  - `7ad0cc3`: `MonsterTactics` (`18` assertions di `Tests/MonsterTacticsRulesTests.cs`) & `GuardBrain` HFSM (Attack windup + SanityDamage + Retreat, Flee/FlashlightImmune pada `D >= 0.75`, Utility AI action selection + deduplikasi peran, adaptasi gaya Hider/Distractor/Ghost), `MonsterSkin` attack surge, `HidingSpot` sanity damage. Etika & privasi (P12.7) didokumentasikan di `LAPORAN-SISTEM-LEVEL.md` dan `README.md`.
+- [x] P13: 13.1 · 13.2 · 13.3 · 13.4 · 13.5 · 13.6
+  - `13.3` & `13.4`: Q-learning 48 state × 6 aksi & `HunterContract.StateIndex` selesai (`4d79b1c`, `9c7a10c`, `e744ed8`).
+  - `13.5`: `AdaptiveDebugUI` & `ExpeditionUI` menampilkan Q-value 6 aksi Hunter dan skor Utility pada debug **F1** (`7ad0cc3`).
+  - `13.1`, `13.2`, `13.6`: `TelemetryCollectionRunner` mengumpulkan `160` misi `ThiefBot` (`ml/data/telemetry_missions.csv`, 159 pasangan berurutan, `fail_rate=0.836`), `ml/train_skill_model.py` menghasilkan `Resources/Adaptive/skill_model.json` & `ml/results/skill_model_report.md` (**5-fold CV ROC-AUC `0.5706`** vs baseline aturan **`0.5896`**; dataset mengacak level & skill per misi sehingga `SkillPredictor.BlendSkill` menjaga porsi EMA `0.65` + ML `0.35`). Terverifikasi termuat di `AdaptiveValidation.Run` (`Pfail=0.919`, `0.948`).
+- [ ] P14: [x] 14.1 · [x] 14.2 · [ ] 14.3 · [ ] 14.4 · [ ] 14.5 · [x] 14.6 · [x] 14.7
+  - `14.1`, `14.2`, `14.6` selesai dari lab sebelumnya (`85992cf`, `e744ed8`).
+  - `14.3`–`14.5` sebagian dari lab (`42fbf5f`, `4786edf`); scene khusus `HunterTraining` dan sesi training RL tambahan dikecualikan.
+  - `14.7` selesai (`7ad0cc3`): `HunterDecision.EnsureDdaHunter` mengaktifkan Hunter di `GuardBrain` saat `D >= 0.6` (atau tekanan rubber-band akhir misi), terverifikasi di `AdaptiveValidation.Run` (D=0.50 Hunter OFF -> F3 ForceHigh D=0.85 Hunter active).

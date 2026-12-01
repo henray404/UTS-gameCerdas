@@ -21,6 +21,7 @@ if [[ -n "$editor" ]]; then
 else
     shopt -s nullglob
     candidates=(
+        ${MONO_BIN_DIR:+"$MONO_BIN_DIR"}
         "$HOME"/Unity/Hub/Editor/*/Editor/Data/MonoBleedingEdge/bin
         /opt/unity/Editor/Data/MonoBleedingEdge/bin
         /opt/Unity/Hub/Editor/*/Editor/Data/MonoBleedingEdge/bin
@@ -76,3 +77,8 @@ trap 'rm -rf -- "$test_dir"' EXIT
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/ExpeditionRules.cs" \
     "$project_dir/Tests/AdaptivePcgRulesTests.cs"
 "$mono_dir/mono" "$test_dir/adaptive-pcg-tests.exe"
+"$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
+    -out:"$test_dir/dda-rules.exe" \
+    "$project_dir"/Assets/SneakHouse/Scripts/Adaptive/Dda/*.cs \
+    "$project_dir/Tests/DdaRulesTests.cs"
+"$mono_dir/mono" "$test_dir/dda-rules.exe"

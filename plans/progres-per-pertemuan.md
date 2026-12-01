@@ -107,13 +107,10 @@ Setiap anggota memegang folder sendiri supaya tidak saling menimpa. Bagian yang 
 Centang setelah selesai dan sebutkan commit-nya. "Sebagian" berarti ada bukti kode atau hasil, tetapi bukti demo di tabel belum lengkap.
 
 - [ ] P9: 9.1 · 9.2 · 9.3 · 9.4
-  - 9.1 sebagian (kode murni + tes, belum integrasi Unity): kontrak `GeneratedLevel` (seed, signature, titik, alasan penolakan) dan RNG per subsistem di `Assets/SneakHouse/Scripts/Adaptive/Pcg/`, dites di `Tests/PcgRulesTests.cs` (`32c9255`).
-  - 9.4 sebagian (kode murni + tes, belum integrasi Unity): alasan penolakan dan jumlah percobaan tercatat di `GeneratedLevel`; tes di `Tests/PcgRulesTests.cs`. Log di F2 belum.
+  - A dikerjakan Fazle di `521c4cf`: layout modular dan endless expedition, `WeightedPicker`, `LevelMetrics`, `ExpeditionRules`, tes `ModularGridTests` dan `AdaptivePcgRulesTests`. Status per butir P9 dan P10 diisi oleh Fazle.
 - [ ] P10: 10.1 · 10.2 · 10.3 · 10.4 · 10.5
-  - 10.4 sebagian (kode murni + tes, belum integrasi Unity): `LevelMetrics` (L, C, H, T, skor) di `Scripts/Adaptive/Pcg/`, dites di `Tests/PcgRulesTests.cs`. Tabel metrik dari map nyata belum.
-  - 10.5 sebagian (kode murni + tes, belum integrasi Unity): `AdaptiveLayoutPicker` murni di `Scripts/Adaptive/Pcg/`, dites di `Tests/PcgRulesTests.cs`. Belum membaca D dari DDA di game.
 - [ ] P11: 11.1 · 11.2 · 11.3 · 11.4 · 11.5 · 11.6 · 11.7 · 11.8
-  - Kontrak `RunConfig` dan `DifficultyProfile` sebagian (kode murni + tes, belum integrasi Unity) di `Assets/SneakHouse/Scripts/Adaptive/Dda/`, dites di `Tests/DdaRulesTests.cs` (`9d626a6`).
+  - Kontrak `RunConfig` dan `DifficultyProfile` sebagian (kode murni + tes, belum integrasi Unity) di `Assets/SneakHouse/Scripts/Adaptive/Dda/`, dites di `Tests/DdaRulesTests.cs` (`37068dd`).
   - 11.2 sebagian (kode murni + tes, belum integrasi Unity): `PlayerPerformance` menormalisasi metrik ke 0..1. Panel live belum.
   - 11.3 sebagian (kode murni + tes, belum integrasi Unity): `SkillModel` menghitung skor P berbobot dan skill S dengan EMA.
   - 11.4 sebagian (kode murni + tes, belum integrasi Unity): `DifficultyDirector` (langkah ±0.15, hysteresis 0.08, batas 0.1..0.95). Grafik D dari 10 misi nyata belum.

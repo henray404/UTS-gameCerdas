@@ -10,6 +10,8 @@ Tests/run-campaign-rules.sh
 Tests/run-campaign-rules.sh /path/to/Editor/Unity
 ```
 
+Without Unity, point `MONO_BIN_DIR` at a Mono `bin` folder that has `mono` and `../lib/mono/4.5/mcs.exe` (for example a conda-forge `mono` env).
+
 This compiles the real `CampaignLevels.cs`, `PatrolPlans.cs`, `ScoreRules.cs`, and `ScoreData.cs` into two test executables. No Unity process, external test package, or game save is needed. Expected result:
 
 ```

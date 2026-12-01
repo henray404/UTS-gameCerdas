@@ -1,0 +1,15 @@
+category,item,weight,count_100_seeds
+RoomRole,Standard,1.0,271
+RoomRole,LootCache,1.0,277
+RoomRole,ResourceCache,1.0,273
+RoomRole,EnemyNest,1.0,279
+LootKind,Cursed Drive,1.25,122
+LootKind,Grave Watch,1.15,116
+LootKind,Ghost Console,1.00,99
+LootKind,Mourning Mask,0.85,87
+LootKind,Burial Vase,0.75,76
+Monster,The Warden,1.40,55
+Monster,The Hare,1.20,48
+Monster,The Glutton,1.00,36
+Monster,The Crawler,0.90,35
+Monster,The Hollow Man,0.70,26

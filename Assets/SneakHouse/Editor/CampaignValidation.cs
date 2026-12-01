@@ -41,6 +41,9 @@ namespace SneakHouseEditor
                     throw new InvalidOperationException("Start validation from Edit Mode.");
                 PlayerPrefs.DeleteKey(GameSession.ProgressKey);
                 ScoreStore.Delete();
+                TelemetryLog.DeleteAllLocalData();
+                TelemetryLog.SetWritingEnabled(false);
+                AdaptiveDdaController.SetDdaEnabled(false);
                 PlayerPrefs.Save();
                 SessionState.SetBool(Prefix + "active", true);
                 SessionState.SetInt(Prefix + "checks", 0);
@@ -58,7 +61,11 @@ namespace SneakHouseEditor
         private static void PlayModeChanged(PlayModeStateChange state)
         {
             if (!Active) return;
-            if (state == PlayModeStateChange.EnteredPlayMode) SessionState.SetInt(Prefix + "settle", 3);
+            if (state == PlayModeStateChange.EnteredPlayMode)
+            {
+                TelemetryLog.SetWritingEnabled(false);
+                SessionState.SetInt(Prefix + "settle", 3);
+            }
             if (state == PlayModeStateChange.EnteredEditMode)
                 Fail(new Exception("Play Mode ended before all campaign checks passed."));
         }
@@ -73,6 +80,7 @@ namespace SneakHouseEditor
                 if (EditorApplication.timeSinceStartup > SessionState.GetFloat(Prefix + "deadline", 0))
                     throw new TimeoutException("Campaign validation exceeded 300 seconds.");
                 if (!EditorApplication.isPlaying || EditorApplication.isCompiling) return;
+                TelemetryLog.SetWritingEnabled(false);
                 int settle = SessionState.GetInt(Prefix + "settle", 0);
                 if (settle > 0) { SessionState.SetInt(Prefix + "settle", settle - 1); return; }
                 GameSession game = GameSession.Instance;

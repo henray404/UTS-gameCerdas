@@ -113,6 +113,54 @@ public static class AdaptivePcgRulesTests
         Check(ExpeditionRules.LootValue(6) > ExpeditionRules.LootValue(1),
             "Deeper rooms yield higher relic value");
 
+        // Soft constraint score (10.1).
+        Check(fullSoftConstraints.SoftConstraintScore > partialSoftConstraints.SoftConstraintScore,
+            "Full hiding coverage scores higher on soft constraints");
+        Check(fullyVisibleRoute.SoftConstraintScore < fullSoftConstraints.SoftConstraintScore,
+            "Fully patrol-exposed route scores lower on soft constraints");
+
+        // ResourceSpawnRules (9.2 & 10.2 repair).
+        var lowProf = DifficultyProfile.FromD(.1f);
+        var highProf = DifficultyProfile.FromD(.9f);
+        ResourceSpawnRules.ComputeTargetCounts(lowProf, 1, 1, 2, out int lowBat, out int lowPills, out int lowCans);
+        ResourceSpawnRules.ComputeTargetCounts(highProf, 1, 1, 2, out int highBat, out int highPills, out int highCans);
+        Check(lowBat >= highBat && lowPills >= highPills && lowCans > highCans,
+            "Low D allocates more resources than high D");
+
+        var patrols = new[] { new ResourcePoint(0f, 0f, 0f) };
+        var hides = new[] { new ResourcePoint(10f, 0f, 0f) };
+        var candidatesList = new[]
+        {
+            new ResourcePoint(1f, 0f, 0f),   // too close to patrol (< 5m)
+            new ResourcePoint(10.2f, 0f, 0f),// inside hiding spot (< 0.9m)
+            new ResourcePoint(6f, 0f, 0f),   // valid
+            new ResourcePoint(7f, 0f, 0f),   // within 3m of 6,0 -> relaxed in pass 3
+        };
+        var reqs = new[] { ResourceKind.Battery, ResourceKind.SanityPills };
+        var repairLogs = new List<string>();
+        List<ResourcePlacementDecision> plan = ResourceSpawnRules.Plan(candidatesList, patrols, hides, reqs, 5f, repairLogs);
+        int acceptedCount = 0;
+        bool sawPatrolRejection = false;
+        bool sawHideRejection = false;
+        foreach (ResourcePlacementDecision d in plan)
+        {
+            if (d.Accepted) acceptedCount++;
+            else if (d.Reason.Contains("patrol")) sawPatrolRejection = true;
+            else if (d.Reason.Contains("hiding")) sawHideRejection = true;
+        }
+        Check(acceptedCount == 2 && sawPatrolRejection && sawHideRejection && repairLogs.Count >= 1,
+            "ResourceSpawnRules rejects patrol/hiding violations and logs repair relaxation");
+
+        // Weighted monster/loot frequency across 100 seeds (9.3).
+        float[] monsterWeights = { 4f, 2f, 1f, 1f };
+        int[] monsterFreq = new int[4];
+        for (int s = 0; s < 100; s++)
+            monsterFreq[WeightedPicker.Select(monsterWeights, new Random(s * 31 + 7))]++;
+        Check(monsterFreq[0] > monsterFreq[2] && monsterFreq[0] > monsterFreq[3],
+            "Higher weighted monster appears more frequently across 100 seeds");
+        Console.WriteLine("MONSTER WEIGHT FREQUENCY (100 seeds): W0=" + monsterFreq[0] +
+            ", W1=" + monsterFreq[1] + ", W2=" + monsterFreq[2] + ", W3=" + monsterFreq[3]);
+
         Console.WriteLine("PASS: " + checks + " adaptive PCG assertions");
         return 0;
     }

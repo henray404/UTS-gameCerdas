@@ -6,7 +6,8 @@ namespace SneakHouse
     public class MissionFlowUI : MonoBehaviour
     {
         private GameSession game;
-        private bool showGuide, showCredits, showRecords, speedBoard;
+        private bool showGuide, showCredits, showRecords, showPrivacy, speedBoard;
+        private string privacyStatus = string.Empty;
         private int boardLevel = 1;
         private LevelSelectionUI levelMenu;
         private ExpeditionUI expeditionUI;
@@ -105,6 +106,7 @@ namespace SneakHouse
         }
         private void MainMenu()
         {
+            if (showPrivacy) { Privacy(); return; }
             if (showCredits) { Credits(); return; }
             if (showGuide) { Guide(); return; }
             if (showRecords) { Records(); return; }
@@ -120,12 +122,16 @@ namespace SneakHouse
             Pips(new Rect(215, 294, 350, 20));
             Text(200, 322, 380, 32, done + " / " + CampaignLevels.Count + " levels complete", small);
             string play = done == 0 ? "Start Campaign" : done >= CampaignLevels.Count ? "Replay Level " + next : "Continue: Level " + next;
-            if (Button(new Rect(200, 372, 380, 78), play)) game.StartLevel(next);
-            if (Button(new Rect(200, 472, 380, 62), "Select Level", false)) OpenLevels();
-            if (Button(new Rect(200, 552, 380, 62), "Leaderboard", false)) OpenRecords();
-            if (Button(new Rect(200, 632, 380, 62), "How to Play", false)) showGuide = true;
-            if (Button(new Rect(200, 704, 380, 48), "Endless Expedition")) game.StartExpedition();
-            if (Button(new Rect(200, 762, 380, 42), "Quit", false)) Quit();
+            if (Button(new Rect(200, 364, 380, 72), play)) game.StartLevel(next);
+            if (Button(new Rect(200, 446, 380, 56), "Select Level", false)) OpenLevels();
+            if (Button(new Rect(200, 512, 380, 56), "Leaderboard", false)) OpenRecords();
+            if (Button(new Rect(200, 578, 380, 52), "How to Play", false)) showGuide = true;
+            if (Button(new Rect(200, 640, 380, 50), "Endless Expedition")) game.StartExpedition();
+            string ddaLabel = "DDA: " + (AdaptiveDdaController.DdaEnabled ? "ON" : "OFF");
+            if (Button(new Rect(200, 700, 184, 44), ddaLabel, false))
+                AdaptiveDdaController.SetDdaEnabled(!AdaptiveDdaController.DdaEnabled);
+            if (Button(new Rect(394, 700, 186, 44), "Data & Privacy", false)) { privacyStatus = string.Empty; showPrivacy = true; }
+            if (Button(new Rect(200, 754, 380, 44), "Quit", false)) Quit();
             RecordPreview(new Rect(650, 236, 620, 584));
             LowPolyUI.Ornament(new Rect(372, 52, 120, 120), 0, -14);
             LowPolyUI.Ornament(new Rect(950, 58, 124, 124), 1, 12);
@@ -251,6 +257,30 @@ namespace SneakHouse
             Text(380, 566, 680, 52, "Full list and edits: StreamingAssets/Audio-Credits.txt", small);
             if (Button(new Rect(490, 646, 460, 72), "Back", false)) showCredits = false;
         }
+        private void Privacy()
+        {
+            PlayerProfile prof = TelemetryLog.CurrentProfile;
+            Card(new Rect(310, 110, 820, 680));
+            Text(360, 146, 720, 70, "DATA & PRIVACY", heading);
+            Text(360, 232, 720, 120,
+                "All gameplay telemetry, DDA skill estimates, and play-style profiles are stored locally on this device only. No personal data is collected and nothing is sent over any network.", body);
+            LowPolyUI.Inset(new Rect(360, 366, 720, 160));
+            Text(380, 382, 680, 34,
+                string.Format("Adaptive Skill: {0:0.00}   |   Difficulty D: {1:0.00}   |   Missions: {2}",
+                    AdaptiveDdaController.CurrentSkill, AdaptiveDdaController.CurrentD, prof.MissionCount), small);
+            Text(380, 422, 680, 34,
+                string.Format("Style Confidence: {0:P0}   |   Dominant Style: {1}   |   Policy: {2}",
+                    prof.Confidence, prof.LongTerm.DominantName(), prof.StyleAdaptationActive ? "Active" : "Cold Start (<3)"), small);
+            Text(380, 464, 680, 48, "Local folder: " + TelemetryLog.TelemetryDirectory, left);
+            if (!string.IsNullOrEmpty(privacyStatus))
+                Text(360, 536, 720, 36, privacyStatus, small);
+            if (Button(new Rect(410, 586, 620, 64), "Delete Local Telemetry & Adaptive Data"))
+            {
+                TelemetryLog.DeleteAllLocalData();
+                privacyStatus = "Local telemetry CSVs and adaptive player profiles deleted.";
+            }
+            if (Button(new Rect(490, 672, 460, 62), "Back", false)) showPrivacy = false;
+        }
         private void OpenLevels()
         {
             levelMenu.Open();
@@ -294,33 +324,42 @@ namespace SneakHouse
         private void Results()
         {
             bool finalWin = game.Won && game.Level.Number == CampaignLevels.Count;
-            Card(new Rect(370, 50, 700, 800));
+            Card(new Rect(350, 32, 740, 836));
             int size = heading.fontSize; heading.fontSize = 30;
-            Text(408, 86, 624, 76, finalWin ? "YOU SURVIVED" : game.Won ? "YOU ESCAPED" : "THEY GOT YOU", heading);
+            Text(388, 60, 664, 70, finalWin ? "YOU SURVIVED" : game.Won ? "YOU ESCAPED" : "THEY GOT YOU", heading);
             heading.fontSize = size;
-            Text(420, 162, 600, 36, "Level " + game.Level.Number + "  /  " + game.Level.Name, small);
-            LowPolyUI.Inset(new Rect(430, 206, 580, 132));
-            Text(450, 212, 540, 32, game.NewRecord ? "NEW LEVEL BEST" : "SCORE", small);
-            Text(450, 242, 540, 86, game.ResultScore.ToString("N0"), number);
-            LowPolyUI.Inset(new Rect(430, 350, 580, 150));
-            Breakdown(372, "Objective", game.Won ? "" : game.Collected + " of " + game.RequiredTargetCount + " items", game.ObjectivePoints);
-            Breakdown(412, "Stealth", game.AlertReports + (game.AlertReports == 1 ? " alert" : " alerts"), game.StealthPoints);
-            Breakdown(452, "Time", game.Won ? FormatSplit(game.RecordedTime) : FormatSplit(game.Elapsed), game.TimePoints);
-            Text(430, 510, 580, 32, "Best score " + Points(game.BestScore) + "   /   Fastest " + Split(game.BestTime), small);
+            Text(400, 128, 640, 32, "Level " + game.Level.Number + "  /  " + game.Level.Name, small);
+            LowPolyUI.Inset(new Rect(410, 166, 620, 114));
+            Text(430, 172, 580, 28, game.NewRecord ? "NEW LEVEL BEST" : "SCORE", small);
+            Text(430, 198, 580, 76, game.ResultScore.ToString("N0"), number);
+            LowPolyUI.Inset(new Rect(410, 290, 620, 134));
+            Breakdown(306, "Objective", game.Won ? "" : game.Collected + " of " + game.RequiredTargetCount + " items", game.ObjectivePoints);
+            Breakdown(342, "Stealth", game.AlertReports + (game.AlertReports == 1 ? " alert" : " alerts"), game.StealthPoints);
+            Breakdown(378, "Time", game.Won ? FormatSplit(game.RecordedTime) : FormatSplit(game.Elapsed), game.TimePoints);
+            Text(410, 430, 620, 30, "Best score " + Points(game.BestScore) + "   /   Fastest " + Split(game.BestTime), small);
             if (game.Won && game.NewTimeRecord)
             {
-                Rect mark = new Rect(600, 548, 240, 34);
+                Rect mark = new Rect(600, 462, 240, 30);
                 Fill(mark, LowPolyUI.Gold);
                 GUI.Label(mark, "NEW BEST TIME", badge);
             }
+            LowPolyUI.Inset(new Rect(410, 498, 620, 96));
+            string adaptHeading = AdaptiveDdaController.DdaEnabled
+                ? string.Format("ADAPTATION  (Skill {0:0.00}  |  D {1:0.00})", AdaptiveDdaController.CurrentSkill, AdaptiveDdaController.CurrentD)
+                : "ADAPTATION  (OFF — player choice)";
+            GUI.Label(new Rect(426, 504, 588, 26), adaptHeading, header);
+            string adaptText = string.IsNullOrEmpty(AdaptiveDdaController.LastAdaptationSummary)
+                ? "Baseline active." : AdaptiveDdaController.LastAdaptationSummary;
+            GUI.Label(new Rect(426, 528, 588, 60), adaptText, left);
+
             string progress = finalWin ? "All " + CampaignLevels.Count + " contracts complete. Every level is replayable." :
                 game.NewlyUnlocked ? "Level " + (game.Level.Number + 1) + " unlocked." :
                 game.Won ? "You escaped. For now." : "The dead keep no records. Try another route.";
-            Text(430, 588, 580, 34, progress, small);
+            Text(410, 600, 620, 30, progress, small);
             bool next = game.Won && !finalWin;
-            if (next && Button(new Rect(430, 630, 580, 62), "Next Level")) game.StartLevel(game.Level.Number + 1);
-            if (Button(new Rect(430, next ? 704 : 640, 580, 56), "Replay Level", !next)) game.Restart();
-            if (Button(new Rect(430, next ? 772 : 710, 580, 50), "Levels", false)) OpenLevels();
+            if (next && Button(new Rect(410, 638, 620, 58), "Next Level")) game.StartLevel(game.Level.Number + 1);
+            if (Button(new Rect(410, next ? 706 : 644, 620, 54), "Replay Level", !next)) game.Restart();
+            if (Button(new Rect(410, next ? 770 : 710, 620, 48), "Levels", false)) OpenLevels();
         }
         private void Breakdown(float y, string label, string detail, int points)
         {

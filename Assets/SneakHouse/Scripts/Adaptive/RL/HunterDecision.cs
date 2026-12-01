@@ -37,6 +37,9 @@ namespace SneakHouse
         public HidingSpot CheckingSpot { get; private set; }
         public HunterAction LastAction { get; private set; }
         public int Decisions { get; private set; }
+        public int LastStateIndex { get; private set; }
+        public float[] LastQValues { get; } = new float[HunterContract.ActionCount];
+        public bool[] LastAllowed { get; } = new bool[HunterContract.ActionCount];
 
         private static readonly Vector3[] SweepOffsets = { Vector3.right, Vector3.forward, Vector3.left, Vector3.back };
         private GuardBrain guard;
@@ -102,6 +105,24 @@ namespace SneakHouse
             if (!Baseline) first.hunter = decision;
             if (Ppo) decision.agent = HunterAgent.AddTo(first.gameObject, inference: !PpoTrain);
         }
+
+        // Activates The Hunter in normal play only when D >= 0.6 or rubber-band pressure triggers (P14.7).
+        public static void EnsureDdaHunter(GameSession game)
+        {
+            if (game == null || game.guards == null || game.guards.Length == 0 || game.guards[0] == null) return;
+            if (Looping) return;
+            bool pressure = game.PerformanceTracker != null && game.PerformanceTracker.RubberBand.PressureHunterActive;
+            bool enable = MonsterTactics.ShouldEnableHunter(game.ActiveDifficulty, pressure, Enabled && !Baseline, Baseline);
+            GuardBrain first = game.guards[0];
+            if (!enable)
+            {
+                first.hunter = null;
+                return;
+            }
+            if (Table == null) Table = LoadTable();
+            HunterDecision decision = first.GetComponent<HunterDecision>() ?? first.gameObject.AddComponent<HunterDecision>();
+            first.hunter = decision;
+        }
         private void Awake()
         {
             guard = GetComponent<GuardBrain>(); path = new NavMeshPath();
@@ -117,8 +138,27 @@ namespace SneakHouse
             bool[] allowed = QLearningHunter.Allowed(s);
             if (now - lastGiveUp < GiveUpCooldown) allowed[(int)HunterAction.GiveUp] = false;
             if (pending && Training) Table.Update(pendingState, pendingAction, pendingReward, state, allowed, false);
-            HunterAction action = agent != null ? agent.Decide(s, allowed, pending ? pendingReward : 0)
-                                                : Table.Choose(state, allowed, Training ? Table.Epsilon : 0, rng);
+
+            LastStateIndex = state;
+            StylePolicy policy = TelemetryLog.CurrentPolicy;
+            for (int a = 0; a < HunterContract.ActionCount; a++)
+            {
+                LastAllowed[a] = allowed[a];
+                LastQValues[a] = Table != null ? Table.Get(state, (HunterAction)a) + (!Training ? MonsterTactics.StyleHunterBias((HunterAction)a, policy) : 0f) : 0f;
+            }
+
+            HunterAction action;
+            if (agent != null)
+                action = agent.Decide(s, allowed, pending ? pendingReward : 0);
+            else if (!Training && policy.Active)
+            {
+                int best = -1;
+                for (int a = 0; a < HunterContract.ActionCount; a++)
+                    if (allowed[a] && (best < 0 || LastQValues[a] > LastQValues[best])) best = a;
+                action = best < 0 ? HunterAction.GoLastKnown : (HunterAction)best;
+            }
+            else
+                action = Table.Choose(state, allowed, Training ? Table.Epsilon : 0, rng);
             pending = true; pendingState = state; pendingAction = action; pendingReward = HunterContract.StepReward;
             LastAction = action; hasPrevious = true; Decisions++; histogram[(int)action]++;
             CheckingSpot = null;
@@ -127,7 +167,9 @@ namespace SneakHouse
             {
                 case HunterAction.SweepSector: point += SweepOffsets[sweep++ % SweepOffsets.Length] * 1.7f; break;
                 case HunterAction.InterceptExit: point = InterceptPoint(guard.LastKnownPosition); break;
-                case HunterAction.AmbushTarget: point = ThiefBot.ApproachOf(nearestTarget, GameSession.Instance); break;
+                case HunterAction.AmbushTarget:
+                    point = nearestTarget != null ? ThiefBot.ApproachOf(nearestTarget, GameSession.Instance) : guard.LastKnownPosition;
+                    break;
                 case HunterAction.CheckHidingSpot: CheckingSpot = nearestSpot; point = nearestSpot.Approach; break;
                 case HunterAction.GiveUp: lastGiveUp = now; return false;
             }
@@ -163,17 +205,20 @@ namespace SneakHouse
             };
             Flat(last - self, out s.ToLastKnownX, out s.ToLastKnownZ);
             if (s.Memory == MemoryKind.Vision) Flat(guard.LastSeenVelocity, out s.LastSeenVelocityX, out s.LastSeenVelocityZ);
-            ExtractionZone zone = Exit();
-            if (zone != null) Flat(zone.transform.position - last, out s.LastKnownToExitX, out s.LastKnownToExitZ);
+            if (TryGetExitPos(game, out Vector3 exitPos)) Flat(exitPos - last, out s.LastKnownToExitX, out s.LastKnownToExitZ);
             nearestTarget = null; float best = float.PositiveInfinity;
-            foreach (LootTarget loot in game.targets)
+            if (game.Expedition == null)
             {
-                if (loot == null || loot.Collected || !game.IsRequiredTarget(loot)) continue;
-                float distance = (loot.transform.position - self).sqrMagnitude;
-                if (distance < best) { best = distance; nearestTarget = loot; }
+                foreach (LootTarget loot in game.targets)
+                {
+                    if (loot == null || loot.Collected || !game.IsRequiredTarget(loot)) continue;
+                    float distance = (loot.transform.position - self).sqrMagnitude;
+                    if (distance < best) { best = distance; nearestTarget = loot; }
+                }
             }
             s.HasTarget = nearestTarget != null;
             if (s.HasTarget) Flat(nearestTarget.transform.position - self, out s.ToTargetX, out s.ToTargetZ);
+            if (spots == null || spots.Length == 0) spots = FindObjectsByType<HidingSpot>(FindObjectsSortMode.None);
             nearestSpot = null; best = HunterContract.HidingScale;
             foreach (HidingSpot spot in spots)
             {
@@ -188,12 +233,22 @@ namespace SneakHouse
                     (other.State == GuardBrain.Mode.Search || other.State == GuardBrain.Mode.Chase)) s.OtherGuardsHunting++;
             return s;
         }
+        private bool TryGetExitPos(GameSession game, out Vector3 pos)
+        {
+            if (game != null && game.Expedition != null && game.Expedition.Layout != null)
+            {
+                pos = game.Expedition.Layout.Exit;
+                return true;
+            }
+            ExtractionZone zone = Exit();
+            if (zone != null) { pos = zone.transform.position; return true; }
+            pos = default;
+            return false;
+        }
         // About 60% along the NavMesh route from the evidence to the exit: where a fleeing player must pass.
         private Vector3 InterceptPoint(Vector3 from)
         {
-            ExtractionZone zone = Exit();
-            if (zone == null) return from;
-            Vector3 to = zone.transform.position;
+            if (!TryGetExitPos(GameSession.Instance, out Vector3 to)) return from;
             if (!NavMesh.SamplePosition(from, out NavMeshHit a, 2.2f, NavMesh.AllAreas) ||
                 !NavMesh.SamplePosition(to, out NavMeshHit b, 2.2f, NavMesh.AllAreas) ||
                 !NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path) || path.corners.Length < 2)

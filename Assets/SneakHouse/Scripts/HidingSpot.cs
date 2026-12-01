@@ -15,7 +15,23 @@ namespace SneakHouse
         public bool Inspect(GuardBrain guard)
         {
             if(Occupant==null || Vector3.Distance(guard.transform.position,Approach)>1.15f)return false;
-            GameSession.Instance.End(false);return true;
+            GameSession game = GameSession.Instance;
+            if (HunterDecision.Looping || game == null || game.PerformanceTracker == null)
+            {
+                game?.End(false);
+                return true;
+            }
+            bool died = game.PerformanceTracker.ApplySanityDamage(guard.SanityDamage * 1.25f, out _);
+            if (died)
+            {
+                game.End(false);
+                return true;
+            }
+            PlayerHiding occupant = Occupant;
+            occupant.TryExit();
+            guard.NotifyHidingHit(Time.time);
+            game.Notify("Found in hiding! Sanity " + game.PerformanceTracker.Sanity.ToString("P0"));
+            return true;
         }
     }
 }

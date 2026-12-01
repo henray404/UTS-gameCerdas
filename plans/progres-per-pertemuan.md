@@ -107,16 +107,16 @@ Setiap anggota memegang folder sendiri supaya tidak saling menimpa. Bagian yang 
 Centang setelah selesai dan sebutkan commit-nya. "Sebagian" berarti ada bukti kode atau hasil, tetapi bukti demo di tabel belum lengkap.
 
 - [ ] P9: 9.1 · 9.2 · 9.3 · 9.4
-  - 9.1 sebagian (kode murni + tes, belum integrasi Unity): kontrak `GeneratedLevel` (seed, signature, titik, alasan penolakan) dan RNG per subsistem di `Assets/SneakHouse/Scripts/Adaptive/Pcg/`, dites di `Tests/PcgRulesTests.cs`. Belum di-commit.
+  - 9.1 sebagian (kode murni + tes, belum integrasi Unity): kontrak `GeneratedLevel` (seed, signature, titik, alasan penolakan) dan RNG per subsistem di `Assets/SneakHouse/Scripts/Adaptive/Pcg/`, dites di `Tests/PcgRulesTests.cs` (`32c9255`).
   - 9.4 sebagian (kode murni + tes, belum integrasi Unity): alasan penolakan dan jumlah percobaan tercatat di `GeneratedLevel`; tes di `Tests/PcgRulesTests.cs`. Log di F2 belum.
 - [ ] P10: 10.1 · 10.2 · 10.3 · 10.4 · 10.5
   - 10.4 sebagian (kode murni + tes, belum integrasi Unity): `LevelMetrics` (L, C, H, T, skor) di `Scripts/Adaptive/Pcg/`, dites di `Tests/PcgRulesTests.cs`. Tabel metrik dari map nyata belum.
   - 10.5 sebagian (kode murni + tes, belum integrasi Unity): `AdaptiveLayoutPicker` murni di `Scripts/Adaptive/Pcg/`, dites di `Tests/PcgRulesTests.cs`. Belum membaca D dari DDA di game.
 - [ ] P11: 11.1 · 11.2 · 11.3 · 11.4 · 11.5 · 11.6 · 11.7 · 11.8
-  - Kontrak `RunConfig` dan `DifficultyProfile` sebagian (kode murni + tes, belum integrasi Unity) di `Assets/SneakHouse/Scripts/Adaptive/Dda/`, dites di `Tests/DdaRulesTests.cs`. Belum di-commit.
+  - Kontrak `RunConfig` dan `DifficultyProfile` sebagian (kode murni + tes, belum integrasi Unity) di `Assets/SneakHouse/Scripts/Adaptive/Dda/`, dites di `Tests/DdaRulesTests.cs` (`9d626a6`).
   - 11.2 sebagian (kode murni + tes, belum integrasi Unity): `PlayerPerformance` menormalisasi metrik ke 0..1. Panel live belum.
-  - 11.3 sebagian (kode murni + tes, belum integrasi Unity): `SkillModel` menghitung skill score berbobot.
-  - 11.4 sebagian (kode murni + tes, belum integrasi Unity): `DifficultyDirector` (EMA, langkah, hysteresis, batas). Grafik D dari 10 misi nyata belum.
+  - 11.3 sebagian (kode murni + tes, belum integrasi Unity): `SkillModel` menghitung skor P berbobot dan skill S dengan EMA.
+  - 11.4 sebagian (kode murni + tes, belum integrasi Unity): `DifficultyDirector` (langkah ±0.15, hysteresis 0.08, batas 0.1..0.95). Grafik D dari 10 misi nyata belum.
 - [ ] P12: 12.1 · 12.2 · 12.3 · 12.4 · 12.5 · 12.6 · 12.7
 - [ ] P13: 13.1 · 13.2 · 13.3 · 13.4 · 13.5 · 13.6
   - 13.3 infrastruktur selesai: `QLearningHunter`, `HunterDecision`, hook di `GuardBrain`, `HunterTrainingRunner` (`4d79b1c`). Training 200 episode di level 1 (19,5 menit, Unity 6000.4 di salinan proyek): tingkat tangkap Hunter 25% di 40 episode pertama dan 34% di 56 episode terakhir (epsilon 0,05). GiveUp turun dari 23% ke 0% dan InterceptExit naik dari 10% ke 40%. 26 dari 48 state terkunjungi. Tabel terpasang di `Resources/Adaptive/hunter_qtable.json`.

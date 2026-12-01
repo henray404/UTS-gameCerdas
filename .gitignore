@@ -58,3 +58,6 @@ sysinfo.txt
 # Trainer ML-Agents lokal
 /ml/.venv/
 /ml/results/
+
+# Cadangan otomatis Blender
+*.blend1

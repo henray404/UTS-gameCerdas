@@ -70,6 +70,15 @@ namespace SneakHouse
             }
             Debug.LogWarning("Encounter validation failed; keeping authored patrols.", this);
         }
+        internal bool BeatsCompatibleOnCurrentNavMesh(GameSession game)
+        {
+            if (game == null) return false;
+            IReadOnlyList<GuardBeat> beats = PatrolPlans.For(GameSession.SelectedLevel.Number);
+            if (beats == null || beats.Count < game.ActiveGuards) return true;
+            int seed = useFixedSeed ? fixedSeed : 1042;
+            return TryBuildPlan(seed, beats, out _);
+        }
+
         public bool TryBuildPlan(int seed, out Plan plan) => TryBuildPlan(seed, null, out plan);
         public bool TryBuildPlan(int seed, IReadOnlyList<GuardBeat> beats, out Plan plan)
         {
@@ -87,8 +96,28 @@ namespace SneakHouse
             }
             if (valid.Count < game.ActiveGuards) return false;
             var random = new System.Random(seed);
-            for (int i = valid.Count - 1; i > 0; i--)
-            { int j = random.Next(i + 1); int temp = valid[i]; valid[i] = valid[j]; valid[j] = temp; }
+            var weights = new List<float>(valid.Count);
+            float positiveTotal = 0f;
+            for (int i = 0; i < valid.Count; i++)
+            {
+                float w = roster[valid[i]].spawnWeight;
+                float safe = float.IsFinite(w) && w > 0f ? w : 0f;
+                weights.Add(safe);
+                positiveTotal += safe;
+            }
+            if (positiveTotal <= 0f)
+                for (int i = 0; i < weights.Count; i++) weights[i] = 1f;
+            var weightedOrder = new List<int>(valid.Count);
+            while (valid.Count > 0)
+            {
+                float rem = 0f;
+                for (int i = 0; i < weights.Count; i++) rem += weights[i];
+                int pick = rem > 0f ? Pcg.WeightedPicker.Select(weights, random) : random.Next(valid.Count);
+                weightedOrder.Add(valid[pick]);
+                valid.RemoveAt(pick);
+                weights.RemoveAt(pick);
+            }
+            valid = weightedOrder;
             var approaches = new List<Vector3>();
             if (beats != null && !CollectApproaches(game, approaches)) return false;
             var assignments = new Assignment[game.ActiveGuards];

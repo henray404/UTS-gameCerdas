@@ -38,9 +38,20 @@ namespace SneakHouse
         public bool InterceptorRole { get; }
         public bool AmbushUnclaimedLoot { get; }
 
-        private DifficultyProfile(float d, string reason)
+        private DifficultyProfile(float d, string reason, bool neutral)
         {
             D = d;
+            if (neutral)
+            {
+                VisionMul = FovMul = SuspicionMul = HearingMul = SearchMul = AlertRadiusMul = 1f;
+                AttackCooldownSec = 2.5f;
+                SanityDamage = 34f;
+                MonsterDelta = ExtraCans = ExtraBatteries = ExtraSanityPills = 0;
+                ResourceMinPatrolDistance = 4f;
+                FlashlightImmune = ChecksNearbyHiding = InterceptorRole = AmbushUnclaimedLoot = false;
+                Reason = reason ?? "DDA disabled (baseline)";
+                return;
+            }
             VisionMul = Lerp(.8f, 1.2f, d);
             FovMul = Lerp(.8f, 1.2f, d);
             SuspicionMul = Lerp(.8f, 1.35f, d);
@@ -63,7 +74,10 @@ namespace SneakHouse
 
         // Fungsi murni: D dijepit ke 0..1.
         public static DifficultyProfile FromD(float d, string reason = null) =>
-            new DifficultyProfile(Clamp01(d), reason);
+            new DifficultyProfile(Clamp01(d), reason, false);
+
+        public static DifficultyProfile Neutral(string reason = null) =>
+            new DifficultyProfile(.5f, reason, true);
 
         internal static float Clamp01(float v) => float.IsNaN(v) ? 0 : Math.Max(0f, Math.Min(1f, v));
         private static float Lerp(float a, float b, float t) => a + (b - a) * t;

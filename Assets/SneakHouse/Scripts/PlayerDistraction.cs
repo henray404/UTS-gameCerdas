@@ -16,6 +16,11 @@ namespace SneakHouse
             Remaining = startingCans;
             if (canPrefab == null) canPrefab = Resources.Load<GameObject>("SneakHouseGameplay/DistractionCan");
         }
+        public void SetStartingCans(int count)
+        {
+            startingCans = Mathf.Max(0, count);
+            Remaining = startingCans;
+        }
         public bool TryDrop()
         {
             GameSession game = GameSession.Instance;
@@ -31,7 +36,9 @@ namespace SneakHouse
             LastDrop=obj.GetComponent<DroppedCan>();LastDrop.hearingRadius=hearingRadius;
             Rigidbody body=obj.GetComponent<Rigidbody>();body.linearVelocity=transform.forward*3.0f+Vector3.up*1.1f;body.angularVelocity=new Vector3(5,2,4);
             foreach(Collider own in GetComponentsInChildren<Collider>())Physics.IgnoreCollision(obj.GetComponent<Collider>(),own);
-            Remaining--;nextDrop=Time.time+cooldown;game.Notify("Can dropped. Move away from the sound.");return true;
+            Remaining--;nextDrop=Time.time+cooldown;game.PerformanceTracker?.RecordCanThrown();
+            game.Telemetry?.LogEvent("CanThrown", transform.position);
+            game.Notify("Can dropped. Move away from the sound.");return true;
         }
     }
 }

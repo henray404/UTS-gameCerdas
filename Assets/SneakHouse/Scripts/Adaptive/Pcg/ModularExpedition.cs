@@ -36,6 +36,7 @@ namespace SneakHouse.Pcg
         private const float ExitRadius = 1.45f;
         private const float PickupRadius = 1.35f;
         private const float SpawnDistance = 8f;
+        private static readonly float[] LootWeights = { 1.25f, 1.15f, 1.0f, .85f, .75f };
         private readonly GameSession game;
         private readonly ModularPickup[] slots = new ModularPickup[ExpeditionRules.SlotCount];
         private readonly List<ModularPickup> pickups = new List<ModularPickup>();
@@ -52,14 +53,17 @@ namespace SneakHouse.Pcg
         internal int Quota { get; }
         internal float TargetDifficulty { get; }
         internal string Report { get; }
-        internal float Charge { get; private set; } = .80f;
-        internal float Sanity { get; private set; } = 1f;
+        private float fallbackCharge = .80f;
+        private float fallbackSanity = 1f;
+        internal float Charge => game.PerformanceTracker != null ? game.PerformanceTracker.FlashlightCharge : fallbackCharge;
+        internal float Sanity => game.PerformanceTracker != null ? game.PerformanceTracker.Sanity : fallbackSanity;
         internal int CarriedValue { get; private set; }
         internal IReadOnlyList<ModularPickup> Slots => slots;
         internal int SelectedSlot { get; private set; }
         internal int ActiveEnemies => spawned;
         internal float? NextSpawnAt { get; private set; }
         internal string SpawnStatus { get; private set; }
+        internal string SpawnLog { get; private set; } = string.Empty;
         internal bool DebugVisible { get; private set; }
         internal bool ConfirmingExit { get; private set; }
         internal string ResultReason { get; private set; }
@@ -73,7 +77,9 @@ namespace SneakHouse.Pcg
             this.game = game;
             Day = day;
             Quota = ExpeditionRules.Quota(day);
-            TargetDifficulty = ExpeditionRules.Difficulty(day);
+            DifficultyProfile profile = AdaptiveDdaController.EffectiveProfile;
+            TargetDifficulty = (AdaptiveDdaController.DdaEnabled || AdaptiveDdaController.OverrideMode != DdaOverrideMode.Auto)
+                ? profile.D : ExpeditionRules.Difficulty(day);
             HideAuthoredScene(game);
 
             ModularHouseArt art = ModularHouseArt.Load();
@@ -94,14 +100,16 @@ namespace SneakHouse.Pcg
             try
             {
                 Transform root = Layout.View.transform;
-                int lootIndex = 0, resourceIndex = 0;
+                int resourceIndex = 0;
+                var lootRandom = new System.Random(Layout.View.GeneratedSeed ^ 0x4C007);
                 var patrol = new List<Transform>();
                 foreach (ModularPlacement point in Layout.Placements)
                 {
                     switch (point.Kind)
                     {
                         case GridSpawnKind.Loot:
-                            pickups.Add(new ModularPickup((ExpeditionItemKind)(lootIndex++ % 5),
+                            int lootKind = WeightedPicker.Select(LootWeights, lootRandom);
+                            pickups.Add(new ModularPickup((ExpeditionItemKind)lootKind,
                                 ExpeditionRules.LootValue(point.RoomDepth), root, point.Position, art));
                             break;
                         case GridSpawnKind.Resource:
@@ -116,9 +124,16 @@ namespace SneakHouse.Pcg
                             break;
                     }
                 }
+                ResourceSpawner spawner = game.ResourcesSpawner ?? game.GetComponent<ResourceSpawner>();
+                if (spawner != null)
+                {
+                    spawner.RecordExpeditionPlacements(Layout, profile, pickups, art, root);
+                    if (spawner.RepairLogs.Count > 0)
+                        Report += "\n" + spawner.FormatReport();
+                }
                 patrolNodes = patrol.ToArray();
-                int desired = Math.Min(game.guards.Length, 2 + (day - 1) / 2);
-                guardLimit = PrepareGuards(Math.Min(desired, enemyPoints.Count));
+                int desired = Math.Min(game.guards.Length, Math.Max(1, 2 + (day - 1) / 2 + profile.MonsterDelta));
+                guardLimit = PrepareGuards(Math.Min(desired, enemyPoints.Count), profile);
                 if (guardLimit == 0)
                 {
                     Layout = null;
@@ -126,16 +141,19 @@ namespace SneakHouse.Pcg
                     layout.Dispose();
                     return;
                 }
+                if (guardLimit < desired)
+                    Report += $"\nrepaired: reduced monsters {desired}->{guardLimit} due to spawn points/roster.";
                 int pressure = Math.Min(day - 1, 5);
-                NextSpawnAt = 16f - pressure * 2f;
-                spawnInterval = 30f - pressure * 2f;
+                float spawnScale = Mathf.Lerp(1.25f, .80f, TargetDifficulty);
+                NextSpawnAt = (16f - pressure * 2f) * spawnScale;
+                spawnInterval = (30f - pressure * 2f) * spawnScale;
                 SpawnStatus = guardLimit < desired ? "Spawn cap reduced: only " + guardLimit + " viable homes and roster entries."
                     : "House quiet. First arrival pending.";
 
                 game.player.transform.SetPositionAndRotation(Layout.Exit + Vector3.up * .03f, Quaternion.identity);
                 game.player.GetComponent<PlayerHiding>().spots = Layout.Hiding;
                 PlayerDistraction distraction = game.player.GetComponent<PlayerDistraction>();
-                if (distraction != null) distraction.startingCans = Math.Max(2, 4 - pressure / 2);
+                if (distraction != null) distraction.SetStartingCans(Math.Max(1, Math.Max(2, 4 - pressure / 2) + profile.ExtraCans));
                 FrameHouse(Layout.View, Layout.Exit);
             }
             catch
@@ -187,7 +205,7 @@ namespace SneakHouse.Pcg
             if (camera.TryGetComponent(out ChaseCamera chase)) chase.missionEnterDuration = .65f;
         }
 
-        private int PrepareGuards(int limit)
+        private int PrepareGuards(int limit, DifficultyProfile profile)
         {
             GuardEncounter.Character[] roster = game.GetComponent<GuardEncounter>().roster;
             float[] weights = new float[roster.Length];
@@ -211,7 +229,7 @@ namespace SneakHouse.Pcg
                 int character = WeightedPicker.Select(weights, random);
                 weights[character] = 0f;
                 GuardBrain guard = game.guards[i];
-                GameSession.ConfigureGuard(guard, tuning);
+                GameSession.ConfigureGuard(guard, tuning, profile);
                 GuardEncounter.SetCharacter(guard, roster[character]);
                 guard.patrolZone = "Modular House";
                 guard.peek = null;
@@ -222,17 +240,17 @@ namespace SneakHouse.Pcg
 
         internal void Tick(float seconds, bool torchRequested)
         {
-            if (!AtExit)
+            if (!AtExit && game.PerformanceTracker == null)
             {
-                if (torchRequested) Charge = Mathf.Max(0f, Charge - seconds * .006f);
+                if (torchRequested) fallbackCharge = Mathf.Max(0f, fallbackCharge - seconds * .006f);
                 bool chased = false;
                 for (int i = 0; i < spawned; i++) chased |= game.guards[i].State == GuardBrain.Mode.Chase;
-                Sanity = Mathf.Max(0f, Sanity - seconds * (chased ? .013f : .0028f));
-                if (Sanity <= 0f)
-                {
-                    game.EndExpedition(false, "You lost your nerve inside the house.");
-                    return;
-                }
+                fallbackSanity = Mathf.Max(0f, fallbackSanity - seconds * (chased ? .013f : .0028f));
+            }
+            if (!AtExit && Sanity <= 0f)
+            {
+                game.EndExpedition(false, "You lost your nerve inside the house.");
+                return;
             }
             if (NextSpawnAt.HasValue && game.Elapsed >= NextSpawnAt.Value) AdvanceThreat();
         }
@@ -242,30 +260,31 @@ namespace SneakHouse.Pcg
             Vector3 player = game.player.transform.position;
             GuardBrain guard = game.guards[spawned];
             NavMeshAgent agent = guard.GetComponent<NavMeshAgent>();
+            int rejNav = 0, rejDist = 0, rejLos = 0, rejCap = 0, rejPath = 0;
             for (int checkedPoints = 0; checkedPoints < enemyPoints.Count; checkedPoints++)
             {
                 int current = spawnCursor;
                 spawnCursor = (spawnCursor + 1) % enemyPoints.Count;
                 Vector3 position = enemyPoints[current];
-                if (!NavMesh.SamplePosition(position, out NavMeshHit hit, .15f, NavMesh.AllAreas)) continue;
+                if (!NavMesh.SamplePosition(position, out NavMeshHit hit, .15f, NavMesh.AllAreas)) { rejNav++; continue; }
                 position = hit.position;
-                if ((position - player).sqrMagnitude < SpawnDistance * SpawnDistance ||
-                    !Physics.Linecast(player + Vector3.up * 1.45f, position + Vector3.up * 1.2f,
-                        ArchitectureMask, QueryTriggerInteraction.Ignore)) continue;
+                if ((position - player).sqrMagnitude < SpawnDistance * SpawnDistance) { rejDist++; continue; }
+                if (!Physics.Linecast(player + Vector3.up * 1.45f, position + Vector3.up * 1.2f,
+                        ArchitectureMask, QueryTriggerInteraction.Ignore)) { rejLos++; continue; }
                 float r = agent.radius;
                 if (Physics.CheckCapsule(position + Vector3.up * (r + .04f),
                     position + Vector3.up * Mathf.Max(r + .04f, agent.height - r), r,
-                    ArchitectureMask | (1 << 9), QueryTriggerInteraction.Ignore)) continue;
+                    ArchitectureMask | (1 << 9), QueryTriggerInteraction.Ignore)) { rejCap++; continue; }
                 bool adjacent = false;
                 for (int i = 0; i < spawned; i++)
                     adjacent |= (game.guards[i].transform.position - position).sqrMagnitude < 4f;
-                if (adjacent) continue;
+                if (adjacent) { rejCap++; continue; }
                 int first = 0;
                 for (int i = 1; i < patrolNodes.Length; i++)
                     if ((patrolNodes[i].position - position).sqrMagnitude < (patrolNodes[first].position - position).sqrMagnitude)
                         first = i;
                 if (!NavMesh.CalculatePath(position, patrolNodes[first].position, NavMesh.AllAreas, spawnPath) ||
-                    spawnPath.status != NavMeshPathStatus.PathComplete) continue;
+                    spawnPath.status != NavMeshPathStatus.PathComplete) { rejPath++; continue; }
 
                 var route = new Transform[patrolNodes.Length + 1];
                 for (int i = 0; i < patrolNodes.Length; i++) route[i] = patrolNodes[(i + first) % patrolNodes.Length];
@@ -279,15 +298,18 @@ namespace SneakHouse.Pcg
                 {
                     guard.gameObject.SetActive(false);
                     Object.Destroy(route[route.Length - 1].gameObject);
+                    rejNav++;
                     continue;
                 }
                 spawned++;
                 SpawnStatus = guard.characterName + " entered the house.";
+                SpawnLog = $"Accepted pt#{current} @ {game.Elapsed:F1}s (rej nav={rejNav} dist={rejDist} los={rejLos} block={rejCap} path={rejPath})";
                 game.Notify("Footsteps deeper in the house. " + spawned + " inside.");
                 NextSpawnAt = spawned == guardLimit ? (float?)null : game.Elapsed + spawnInterval;
                 return;
             }
             SpawnStatus = "Arrival delayed: all spawn points blocked, near, or in line of sight.";
+            SpawnLog = $"Delayed @ {game.Elapsed:F1}s (rej nav={rejNav} dist={rejDist} los={rejLos} block={rejCap} path={rejPath})";
             NextSpawnAt = game.Elapsed + 3f;
         }
 
@@ -332,9 +354,18 @@ namespace SneakHouse.Pcg
                 bool battery = pickup.Kind == ExpeditionItemKind.Battery;
                 float level = battery ? Charge : Sanity;
                 if (level >= .995f) { game.Notify(battery ? "Battery already full." : "Sanity already full."); return false; }
-                if (battery) Charge = Mathf.Min(1f, Charge + .60f);
-                else Sanity = Mathf.Min(1f, Sanity + .45f);
+                if (game.PerformanceTracker != null)
+                {
+                    if (battery) game.PerformanceTracker.RestoreBattery(.60f);
+                    else game.PerformanceTracker.RestoreSanity(.45f);
+                }
+                else
+                {
+                    if (battery) fallbackCharge = Mathf.Min(1f, fallbackCharge + .60f);
+                    else fallbackSanity = Mathf.Min(1f, fallbackSanity + .45f);
+                }
                 pickup.Root.SetActive(false);
+                game.Telemetry?.LogEvent(battery ? "BatteryUsed" : "PillsUsed", pickup.Root.transform.position, pickup.Label);
                 game.Notify(battery ? "Flashlight recharged." : "Sanity restored.");
                 return true;
             }
@@ -343,6 +374,7 @@ namespace SneakHouse.Pcg
             slots[slot] = pickup;
             CarriedValue += pickup.Value;
             pickup.Root.SetActive(false);
+            game.Telemetry?.LogEvent("LootTaken", pickup.Root.transform.position, pickup.Label + ":" + pickup.Value);
             game.Notify("Packed " + pickup.Label + " (" + pickup.Value + ").");
             return true;
         }
@@ -366,6 +398,7 @@ namespace SneakHouse.Pcg
             pickup.Root.SetActive(true);
             slots[SelectedSlot] = null;
             CarriedValue -= pickup.Value;
+            game.Telemetry?.LogEvent("LootDropped", hit.position, pickup.Label + ":" + pickup.Value);
             game.Notify("Dropped " + pickup.Label + ".");
             return true;
         }

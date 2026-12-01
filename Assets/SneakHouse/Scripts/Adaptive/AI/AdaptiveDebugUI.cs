@@ -1,0 +1,145 @@
+using System;
+using System.Globalization;
+using System.Text;
+using SneakHouse.Pcg;
+using UnityEngine;
+
+namespace SneakHouse
+{
+    // Unified F1 AI/Hunter/Utility explainability cards & F2 DDA/Telemetry/Profile/PCG panel (P11.8, P12.6, P13.2, P13.5).
+    public static class AdaptiveDebugUI
+    {
+        private static readonly string[] ActionShort = { "GoLast", "Sweep", "Intcp", "Ambush", "Hide", "GiveUp" };
+        private static Vector2 f2Scroll;
+
+        public static void DrawGuardCards(GameSession game, GUIStyle small)
+        {
+            if (game == null || small == null) return;
+            int card = 0;
+            foreach (GuardBrain g in game.guards)
+            {
+                if (g == null || !g.gameObject.activeInHierarchy) continue;
+                float x = 24 + (card % 2) * 468;
+                float y = 326 + (card / 2) * 204;
+                LowPolyUI.Board(new Rect(x, y, 452, 192));
+
+                string roleText = g.hunter != null ? "Hunter(RL)" : g.Role.ToString();
+                var sb = new StringBuilder();
+                sb.AppendFormat(CultureInfo.InvariantCulture,
+                    "{0} / {1} / {2}:{3} ({4}) [{5}]\n",
+                    g.characterName, g.patrolZone, g.Layer, g.State, g.SubStateLabel, roleText);
+                sb.AppendFormat(CultureInfo.InvariantCulture,
+                    "See:{0} Susp:{1:0.00} Light:{2:0.00} Reports:{3}\n",
+                    g.CanSeePlayer, g.Suspicion, g.FlashlightExposure, game.AlertReports);
+                sb.AppendFormat(CultureInfo.InvariantCulture,
+                    "Mem: {0} ({1}s ago) | {2}\n",
+                    g.MemorySource, g.HasMemory ? (Time.time - g.LastEvidenceTime).ToString("0.0", CultureInfo.InvariantCulture) : "-",
+                    g.DecisionReason);
+
+                if (g.hunter != null)
+                {
+                    HunterDecision h = g.hunter;
+                    sb.AppendFormat(CultureInfo.InvariantCulture, "Hunter S{0} -> {1} | Q: ",
+                        h.LastStateIndex, h.Decisions > 0 ? h.LastAction.ToString() : "-");
+                    for (int a = 0; a < HunterContract.ActionCount; a++)
+                    {
+                        if (a > 0) sb.Append(' ');
+                        sb.AppendFormat(CultureInfo.InvariantCulture, "{0}:{1:0.00}", ActionShort[a], h.LastQValues[a]);
+                    }
+                }
+                else if (g.LastUtility.Scores != null)
+                {
+                    float[] sc = g.LastUtility.Scores;
+                    sb.AppendFormat(CultureInfo.InvariantCulture,
+                        "Utility Inv:{0:0.00} Srch:{1:0.00} Hide:{2:0.00} Int:{3:0.00} Amb:{4:0.00} Ret:{5:0.00}",
+                        sc[0], sc[1], sc[2], sc[3], sc[4], sc[5]);
+                }
+
+                GUI.Label(new Rect(x + 16, y + 12, 420, 170), sb.ToString(), small);
+                card++;
+            }
+        }
+
+        public static void DrawDdaPanel(GameSession game, GUIStyle heading, GUIStyle line)
+        {
+            if (game == null || heading == null || line == null) return;
+            var panel = new Rect(856, 22, 562, 706);
+            LowPolyUI.Board(panel);
+            GUI.Label(new Rect(872, 32, 530, 38), "ADAPTIVE AI & DDA DIAGNOSTICS [F2]", heading);
+
+            DifficultyProfile prof = game.ActiveDifficulty;
+            PlayerPerformanceTracker tr = game.PerformanceTracker;
+            PlayerProfile pp = TelemetryLog.CurrentProfile;
+            StylePolicy pol = TelemetryLog.CurrentPolicy;
+            float pFail = AdaptiveDdaController.LastFailProbability;
+            string pFailText = pFail >= 0f ? pFail.ToString("0.000", CultureInfo.InvariantCulture) : "n/a";
+            string dirText = AdaptiveDdaController.LastDirectorReason;
+            string ovr = AdaptiveDdaController.OverrideMode == DdaOverrideMode.Auto ? "Auto"
+                : AdaptiveDdaController.OverrideMode.ToString();
+
+            var sb = new StringBuilder();
+            sb.AppendFormat(CultureInfo.InvariantCulture,
+                "[DDA] Enabled:{0} | Override(F3):{1} | D={2:0.00} | S={3:0.00} | LastP={4}\n",
+                AdaptiveDdaController.DdaEnabled, ovr, prof.D, AdaptiveDdaController.CurrentSkill,
+                AdaptiveDdaController.LastPerformanceScore >= 0f ? AdaptiveDdaController.LastPerformanceScore.ToString("0.00") : "-");
+            sb.AppendFormat(CultureInfo.InvariantCulture,
+                "ML P(gagal)={0} (model:{1}) | Dir: {2}\n",
+                pFailText, AdaptiveDdaController.HasMlModel ? "JSON" : "none", dirText);
+            sb.AppendFormat(CultureInfo.InvariantCulture,
+                "Params: Vis x{0:0.00} Fov x{1:0.00} Susp x{2:0.00} Hear x{3:0.00} Guards:{4} Cans{5:+#;-#;0} Bat{6:+#;-#;0} Pills{7:+#;-#;0}\n",
+                prof.VisionMul, prof.FovMul, prof.SuspicionMul, prof.HearingMul,
+                game.ActiveRunConfig != null ? game.ActiveRunConfig.Monsters : game.ActiveGuards,
+                prof.ExtraCans, prof.ExtraBatteries, prof.ExtraSanityPills);
+            sb.AppendFormat(CultureInfo.InvariantCulture,
+                "Flags: HideChk={0} Hunter(D>=.6)={1} LightImm={2} Ambush={3} | ResPatrol>={4:0.0}m\n",
+                prof.ChecksNearbyHiding, prof.InterceptorRole || (tr != null && tr.RubberBand.PressureHunterActive),
+                prof.FlashlightImmune, prof.AmbushUnclaimedLoot, prof.ResourceMinPatrolDistance);
+
+            if (tr != null)
+            {
+                PlayerPerformance snap = tr.BuildSnapshot(game.Won, !game.Won && game.Finished);
+                sb.AppendFormat(CultureInfo.InvariantCulture,
+                    "\n[Live Metrics] Time {0:0.0}/{1:0}s ({2:0.00}) | Alerts:{3} Det:{4} Chase:{5:0.0}s Hits:{6}/{7}\n",
+                    snap.ElapsedSec, snap.ReferenceSec, snap.TimeNorm, snap.Alerts, snap.TimesDetected,
+                    snap.ChaseSec, snap.HitsTaken, snap.MaxHits);
+                sb.AppendFormat(CultureInfo.InvariantCulture,
+                    "CansUsed:{0} BatUsed:{1:0.00} Hide:{2} Retries:{3} | RubberBand: {4}\n",
+                    snap.CansUsed, snap.BatteryUsed, tr.HidingEntries, snap.Retries,
+                    string.IsNullOrEmpty(tr.RubberBand.LastEvent) ? "none" : tr.RubberBand.LastEvent);
+            }
+
+            StyleVector lt = pp.LongTerm;
+            sb.AppendFormat(CultureInfo.InvariantCulture,
+                "\n[Player Model] Missions:{0} Conf:{1:P0} Dom:{2} | Policy: {3}\n",
+                pp.MissionCount, pp.Confidence, lt.DominantName(), pol.Summary);
+            sb.AppendFormat(CultureInfo.InvariantCulture,
+                "Styles: Ghost:{0:0.00} Hider:{1:0.00} Distr:{2:0.00} Speed:{3:0.00} Risk:{4:0.00}\n",
+                lt.Ghost, lt.Hider, lt.Distractor, lt.Speedrunner, lt.RiskTaker);
+
+            if (game.ResourcesSpawner != null)
+                sb.Append('\n').Append(game.ResourcesSpawner.FormatReport()).Append('\n');
+
+            if (game.Expedition == null)
+            {
+                RuntimeNavigation nav = game.GetComponent<RuntimeNavigation>();
+                if (nav != null)
+                {
+                    LevelMetrics m = nav.LastMetrics;
+                    sb.AppendFormat(CultureInfo.InvariantCulture,
+                        "\n[Campaign PCG] Score:{0:0.00} Soft:{1:0.00} | L={2:0.0}m C={3:P0} H={4} T={5:0.0}m\n",
+                        nav.LastComplexityScore, m.SoftConstraintScore, m.RouteLength, m.PatrolCoverage,
+                        m.NearbyHidingSpots, m.ClosestPatrolDistance);
+                    if (!string.IsNullOrEmpty(nav.ValidationReport))
+                        sb.Append(nav.ValidationReport).Append('\n');
+                }
+            }
+
+            var viewport = new Rect(872, 76, 530, panel.yMax - 92);
+            string bodyText = sb.ToString();
+            float height = Mathf.Max(viewport.height, line.CalcHeight(new GUIContent(bodyText), 502));
+            f2Scroll = GUI.BeginScrollView(viewport, f2Scroll, new Rect(0, 0, 502, height));
+            GUI.Label(new Rect(0, 0, 502, height), bodyText, line);
+            GUI.EndScrollView();
+        }
+    }
+}

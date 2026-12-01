@@ -130,8 +130,12 @@ namespace SneakHouse
         private void Update()
         {
             float blend = view != null ? view.ViewBlend : 1;
-            RenderSettings.fogDensity = Mathf.Lerp(overheadFog, indoorFog, blend);
-            RenderSettings.ambientLight = Color.Lerp(overheadAmbient, indoorAmbient, blend);
+            DifficultyProfile profile = AdaptiveDdaController.EffectiveProfile;
+            bool adaptLight = AdaptiveDdaController.DdaEnabled || AdaptiveDdaController.OverrideMode != DdaOverrideMode.Auto;
+            float fogScale = adaptLight ? Mathf.Lerp(.82f, 1.18f, profile.D) : 1f;
+            float lampScale = adaptLight ? Mathf.Lerp(1.25f, .78f, profile.D) : 1f;
+            RenderSettings.fogDensity = Mathf.Lerp(overheadFog, indoorFog * fogScale, blend);
+            RenderSettings.ambientLight = Color.Lerp(overheadAmbient, indoorAmbient * lampScale, blend);
             bool live = game.Phase == GameSession.ScreenState.Playing;
             if (live && Input.GetKeyDown(flashlightKey))
             {
@@ -146,7 +150,8 @@ namespace SneakHouse
             float stutter = flickering || haunted ? (Mathf.PerlinNoise(now * 23, 4.1f) > .45f ? 1 : .08f) : 1;
             if (torch != null)
             {
-                bool charged = game.Expedition == null || game.Expedition.Charge > 0f;
+                PlayerPerformanceTracker tracker = game.PerformanceTracker;
+                bool charged = tracker != null ? tracker.FlashlightCharge > 0f : (game.Expedition == null || game.Expedition.Charge > 0f);
                 torch.enabled = charged && FlashlightOn && blend > .5f && (live || game.Phase == GameSession.ScreenState.Paused);
                 torch.intensity = flashlightIntensity * stutter * (.96f + .04f * Mathf.PerlinNoise(now * 4, 1.7f));
             }
@@ -155,7 +160,7 @@ namespace SneakHouse
                 if (lamps[i] == null) continue;
                 float hum = .78f + .22f * Mathf.PerlinNoise(now * 1.7f + i * 3.1f, i * .7f);
                 float drop = Mathf.PerlinNoise(now * 9 + i * 11, 2.3f) > .82f ? .25f : 1;
-                lamps[i].intensity = lampBase[i] * hum * drop * (flickering ? stutter : 1);
+                lamps[i].intensity = lampBase[i] * lampScale * hum * drop * (flickering ? stutter : 1);
             }
         }
 

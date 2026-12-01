@@ -72,13 +72,40 @@ trap 'rm -rf -- "$test_dir"' EXIT
 "$mono_dir/mono" "$test_dir/modular-grid-tests.exe"
 "$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
     -out:"$test_dir/adaptive-pcg-tests.exe" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/DifficultyProfile.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/LevelMetrics.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/WeightedPicker.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/ExpeditionRules.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/ResourceSpawnRules.cs" \
     "$project_dir/Tests/AdaptivePcgRulesTests.cs"
 "$mono_dir/mono" "$test_dir/adaptive-pcg-tests.exe"
 "$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
     -out:"$test_dir/dda-rules.exe" \
-    "$project_dir"/Assets/SneakHouse/Scripts/Adaptive/Dda/*.cs \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/RunConfig.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/DifficultyProfile.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/PlayerPerformance.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/SkillModel.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/DifficultyDirector.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/SkillPredictor.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/RubberBandRules.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/AdaptationSummary.cs" \
     "$project_dir/Tests/DdaRulesTests.cs"
 "$mono_dir/mono" "$test_dir/dda-rules.exe"
+"$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
+    -out:"$test_dir/telemetry-rules.exe" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/RunConfig.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/DifficultyProfile.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/PlayerPerformance.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Telemetry/PlayerProfile.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Telemetry/TelemetryCsv.cs" \
+    "$project_dir/Tests/TelemetryRulesTests.cs"
+"$mono_dir/mono" "$test_dir/telemetry-rules.exe"
+"$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
+    -out:"$test_dir/monster-tactics-rules.exe" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/DifficultyProfile.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/PlayerPerformance.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Telemetry/PlayerProfile.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/RL/HunterContract.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/MonsterTactics.cs" \
+    "$project_dir/Tests/MonsterTacticsRulesTests.cs"
+"$mono_dir/mono" "$test_dir/monster-tactics-rules.exe"

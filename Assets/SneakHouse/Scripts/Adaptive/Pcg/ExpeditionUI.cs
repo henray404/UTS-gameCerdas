@@ -26,6 +26,7 @@ namespace SneakHouse
                     (Screen.height - 900 * scale) / 2, 0), Quaternion.identity, Vector3.one * scale);
                 if (live) Hud(run);
                 else Menu(run, run.DebugVisible ? 98 : 360);
+                if (game.DebugMode && live) AdaptiveDebugUI.DrawGuardCards(game, small);
                 if (run.DebugVisible) Diagnostics(run);
                 else reportScroll = Vector2.zero;
             }
@@ -80,10 +81,18 @@ namespace SneakHouse
             }
             else if (game.Phase == GameSession.ScreenState.Results)
             {
-                GUI.Label(new Rect(x + 28, 220, 664, 70), game.Won ? "DAY CLEARED" : "EXPEDITION LOST", title);
-                LowPolyUI.Inset(new Rect(x + 44, 316, 632, 98));
-                GUI.Label(new Rect(x + 56, 328, 608, 70), $"Day {run.Day}  /  Carried {run.CarriedValue} of {run.Quota}", body);
-                GUI.Label(new Rect(x + 48, 438, 624, 90), run.ResultReason, body);
+                GUI.Label(new Rect(x + 28, 206, 664, 62), game.Won ? "DAY CLEARED" : "EXPEDITION LOST", title);
+                LowPolyUI.Inset(new Rect(x + 44, 282, 632, 82));
+                GUI.Label(new Rect(x + 56, 290, 608, 64), $"Day {run.Day}  /  Carried {run.CarriedValue} of {run.Quota}", body);
+                GUI.Label(new Rect(x + 48, 372, 624, 64), run.ResultReason, body);
+                LowPolyUI.Inset(new Rect(x + 44, 444, 632, 118));
+                string adaptTitle = AdaptiveDdaController.DdaEnabled
+                    ? $"ADAPTATION (Skill {AdaptiveDdaController.CurrentSkill:0.00} | D {AdaptiveDdaController.CurrentD:0.00})"
+                    : "ADAPTATION (OFF — player choice)";
+                GUI.Label(new Rect(x + 58, 452, 604, 26), adaptTitle, small);
+                string adaptSummary = string.IsNullOrEmpty(AdaptiveDdaController.LastAdaptationSummary)
+                    ? "Baseline expedition parameters active." : AdaptiveDdaController.LastAdaptationSummary;
+                GUI.Label(new Rect(x + 58, 480, 604, 74), adaptSummary, line);
                 if (LowPolyUI.Button(new Rect(x + 44, 586, 306, 70), game.Won ? "Next Day" : "Retry Day 1", primary)) game.Restart();
             }
             if (LowPolyUI.Button(new Rect(x + 368, 586, 308, 70), "Main Menu", secondary)) game.ShowMainMenu();
@@ -149,8 +158,12 @@ namespace SneakHouse
                 y += 40;
             }
             GUI.Label(new Rect(872, y, 526, 26), $"Wave: {run.SpawnStatus}", line);
-            GUI.Label(new Rect(872, y + 27, 526, 24), "Candidate report  /  Esc to pause and scroll", line);
-            y += 55;
+            if (!string.IsNullOrEmpty(run.SpawnLog))
+                GUI.Label(new Rect(872, y + 25, 526, 22), $"Spawn: {run.SpawnLog}", line);
+            PlayerProfile pp = TelemetryLog.CurrentProfile;
+            GUI.Label(new Rect(872, y + 48, 526, 24),
+                $"DDA D={game.ActiveDifficulty.D:F2} S={AdaptiveDdaController.CurrentSkill:F2} P(fail)={(AdaptiveDdaController.LastFailProbability >= 0f ? AdaptiveDdaController.LastFailProbability.ToString("F2") : "n/a")} | Style {pp.LongTerm.DominantName()} ({pp.Confidence:P0})", line);
+            y += 74;
             var viewport = new Rect(872, y, 526, panel.yMax - y - 14);
             string text = run.Report ?? string.Empty;
             float height = Mathf.Max(viewport.height, report.CalcHeight(new GUIContent(text), 496));

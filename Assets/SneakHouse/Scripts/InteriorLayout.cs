@@ -46,10 +46,14 @@ namespace SneakHouse
         }
         public bool Generate(int seed)
         {
-            int[] choices = ChoicesForSeed(seed);
+            return GenerateCombination(ChoicesForSeed(seed), seed);
+        }
+        public bool GenerateCombination(int[] choices, int seed = 0)
+        {
+            if (choices == null || choices.Length != rooms.Length) return false;
             for (int i = 0; i < rooms.Length; i++)
             {
-                if (choices[i] < 0) return false;
+                if (choices[i] < 0 || choices[i] >= rooms[i].variants.Length) return false;
                 RoomLayoutVariant prefab = rooms[i].variants[choices[i]];
                 if (prefab == null || prefab.targetSocket == null || prefab.targetApproach == null ||
                     (i == 1 && (prefab.hidingAnchor == null || prefab.hidingApproach == null))) return false;

@@ -112,4 +112,4 @@ python3 ml/train_skill_model.py \
   --report ml/results/skill_model_report.md
 ```
 
-Hasil run 160 misi `ThiefBot` (`159` pasangan berurutan, `fail_rate=0.836`): **5-Fold Stratified CV ROC-AUC = `0.5706`** dibanding rule baseline (`1 - SkillModel.Score`) **`0.5896`** (`ml/results/skill_model_report.md`). Karena setiap episode mengacak level (`1..6`) dan skill bot, inference C# memakai blending aman `0.65·EMA + 0.35·(1 - P(gagal))`.
+Hasil run 160 misi `ThiefBot` (`159` pasangan berurutan, `fail_rate=0.836`): **5-Fold Stratified CV ROC-AUC = `0.5706`** dibanding rule baseline (`1 - SkillModel.Score`) **`0.5896`** (`ml/results/skill_model_report.md`). Karena setiap episode mengacak level (`1..6`) dan skill bot, inference C# memakai blending `0.6·EMA + 0.4·(1 - P(gagal))` (`SkillPredictor.BlendSkill`).

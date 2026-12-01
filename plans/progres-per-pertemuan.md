@@ -120,7 +120,7 @@ Centang setelah selesai dan sebutkan commit-nya. "Sebagian" berarti ada bukti ko
 - [x] P13: 13.1 · 13.2 · 13.3 · 13.4 · 13.5 · 13.6
   - `13.3` & `13.4`: Q-learning 48 state × 6 aksi & `HunterContract.StateIndex` selesai (`4d79b1c`, `9c7a10c`, `e744ed8`).
   - `13.5`: `AdaptiveDebugUI` & `ExpeditionUI` menampilkan Q-value 6 aksi Hunter dan skor Utility pada debug **F1** (`7ad0cc3`).
-  - `13.1`, `13.2`, `13.6`: `TelemetryCollectionRunner` mengumpulkan `160` misi `ThiefBot` (`ml/data/telemetry_missions.csv`, 159 pasangan berurutan, `fail_rate=0.836`), `ml/train_skill_model.py` menghasilkan `Resources/Adaptive/skill_model.json` & `ml/results/skill_model_report.md` (**5-fold CV ROC-AUC `0.5706`** vs baseline aturan **`0.5896`**; dataset mengacak level & skill per misi sehingga `SkillPredictor.BlendSkill` menjaga porsi EMA `0.65` + ML `0.35`). Terverifikasi termuat di `AdaptiveValidation.Run` (`Pfail=0.919`, `0.948`).
+  - `13.1`, `13.2`, `13.6`: `TelemetryCollectionRunner` mengumpulkan `160` misi `ThiefBot` (`ml/data/telemetry_missions.csv`, 159 pasangan berurutan, `fail_rate=0.836`), `ml/train_skill_model.py` menghasilkan `Resources/Adaptive/skill_model.json` & `ml/results/skill_model_report.md` (**5-fold CV ROC-AUC `0.5706`** vs baseline aturan **`0.5896`**; dataset mengacak level & skill per misi dan `SkillPredictor.BlendSkill` memadukan `0.6·EMA + 0.4·(1 - P(gagal))`). Terverifikasi termuat di `AdaptiveValidation.Run` (`Pfail=0.919`, `0.948`).
 - [ ] P14: [x] 14.1 · [x] 14.2 · [ ] 14.3 · [ ] 14.4 · [ ] 14.5 · [x] 14.6 · [x] 14.7
   - `14.1`, `14.2`, `14.6` selesai dari lab sebelumnya (`85992cf`, `e744ed8`).
   - `14.3`–`14.5` sebagian dari lab (`42fbf5f`, `4786edf`); scene khusus `HunterTraining` dan sesi training RL tambahan dikecualikan.

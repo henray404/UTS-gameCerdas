@@ -131,7 +131,7 @@ Baris perilaku inilah yang menjawab poin "adaptasi tidak hanya mengubah angka st
 - Input: fitur telemetri CSV.
 - Label: "gagal di attempt berikutnya".
 - Training offline dengan Python (`ml/train_skill_model.py`, NumPy + SciPy L-BFGS-B), bobot diekspor ke `Resources/Adaptive/skill_model.json`, lalu inference di C# (`SkillPredictor`) berupa dot product + sigmoid.
-- Rumus akhir (`SkillPredictor.BlendSkill`): `S' = 0.65·EMA + 0.35·(1 − P(gagal))` (bobot konservatif agar ketidakpastian model tidak mengganggu kestabilan DDA).
+- Rumus akhir (`SkillPredictor.BlendSkill`): `S' = 0.6·EMA + 0.4·(1 − P(gagal))` (bobot gabungan agar kestabilan DDA tetap terjaga saat dataset masih terbatas).
 - Hasil evaluasi pada 160 misi `ThiefBot` (`159` pasangan berurutan, `fail_rate=0.836`, level & skill diacak tiap misi): **5-Fold Stratified CV ROC-AUC = `0.5706`** dibanding baseline aturan (`1 - SkillModel.Score`) **`0.5896`** (`ml/results/skill_model_report.md`). Catatan jujur: dataset masih kecil dan level misi berikutnya acak sehingga prediktabilitas antar-misi terbatas.
 
 **Opsi B, hanya kalau waktu sisa: RL dengan ML-Agents** untuk satu monster "Hunter".

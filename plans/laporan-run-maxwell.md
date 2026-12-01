@@ -1,5 +1,8 @@
 # Laporan run lab: mulai tugas A (PCG) dan B (DDA)
 
+> Catatan (laptop): bagian A (PCG) dari run ini tidak dipakai. Fazle sudah push PCG-nya sendiri di `521c4cf`, jadi commit PCG lab (`32c9255`: `GeneratedLevel`, `LevelMetrics`, `AdaptiveLayoutPicker`, `PcgRulesTests`) dibuang dan yang dipakai versi Fazle. Bagian B (DDA), progres, dan tes DDA tetap masuk dengan hash baru.
+
+
 Tanggal: 2026-12-01, 14:02 sampai 14:10 WIB, PC lab v-maxwell-pc2. Repo `UTS-gameCerdas`, branch `fp_eas`. Semua commit lokal, belum di-push.
 
 ## Commit

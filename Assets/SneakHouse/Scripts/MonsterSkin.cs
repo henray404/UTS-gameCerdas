@@ -47,9 +47,10 @@ namespace SneakHouse
             // Encounters swap the visual prefab per mission, so re-skin whenever the animator changes.
             if (guard.acting != null && guard.acting.animator != null && guard.acting.animator != skinned) Apply(guard.acting.animator);
             bool chasing = guard.State == GuardBrain.Mode.Chase;
+            bool attacking = guard.State == GuardBrain.Mode.Attack;
             if (glow != null)
-                glow.intensity = (chasing ? 1.5f : .75f) * (.8f + .2f * Mathf.PerlinNoise(Time.time * 3, seed));
-            UpdateGrowl(chasing);
+                glow.intensity = (attacking ? 3.5f : chasing ? 1.5f : .75f) * (.8f + .2f * Mathf.PerlinNoise(Time.time * 3, seed));
+            UpdateGrowl(chasing || attacking);
         }
 
         private void UpdateGrowl(bool chasing)

@@ -86,6 +86,57 @@ public static class DdaRulesTests
         Throws(() => new RunConfig(RunMode.Endless, 1, 10, 6, 3, 5, 60, 2, DifficultyProfile.FromD(.5f)), "Rentang ruang terbalik ditolak");
         Throws(() => new RunConfig(RunMode.Endless, 1, 10, 3, 6, 5, 60, 2, null), "Profile null ditolak");
 
+        // Rubber banding (11.6).
+        var rb = new RubberBandRules();
+        Check(!rb.RecordHit(10f) && !rb.ReliefActive, "1 hit tidak memicu rubber band");
+        Check(!rb.RecordHit(75f) && !rb.ReliefActive, "2 hit > 60 dtk tidak memicu rubber band");
+        Check(rb.RecordHit(90f) && rb.ReliefActive && Near(rb.SuspicionMultiplier, .85f), "2 hit dalam 60 dtk memicu relief");
+        rb.Tick(136f, 10f, .2f);
+        Check(!rb.ReliefActive && Near(rb.SuspicionMultiplier, 1f), "Relief selesai setelah 45 dtk");
+        rb.Tick(140f, 95f, .4f);
+        Check(!rb.PressureHunterActive, "Progress <= 50% tidak memicu pressure Hunter");
+        rb.Tick(145f, 95f, .6f);
+        Check(rb.PressureHunterActive, ">90 dtk tidak terdeteksi + >50% progress memicu Hunter");
+
+        // SkillPredictor & ML blend (13.2).
+        var weights = new float[SkillPredictor.FeatureCount];
+        var means = new float[SkillPredictor.FeatureCount];
+        var scales = new float[SkillPredictor.FeatureCount];
+        for (int i = 0; i < SkillPredictor.FeatureCount; i++) scales[i] = 1f;
+        weights[4] = 2f; // hit_norm
+        weights[8] = -2f; // won
+        var predictor = new SkillPredictor(1, 150, .82f, .71f, 0f, weights, means, scales);
+        string json = predictor.ToJson();
+        Check(SkillPredictor.TryParse(json, out SkillPredictor parsed), "JSON skill model terbaca ulang");
+        float pFailDead = parsed.PredictFailProbability(dead, .5f); // z = 2*1 - 2*0 = 2 => sigmoid(2) ~= .8808
+        float pFailWin = parsed.PredictFailProbability(win, .5f); // z = 2*(1/3) - 2*1 = -1.333 => sigmoid(-1.333) ~= .2086
+        Check(Near(pFailDead, (float)(1.0 / (1.0 + Math.Exp(-2.0)))), "Sigmoid P(gagal) sesuai hitung tangan");
+        Check(pFailDead > pFailWin, "Kalah dengan hit tinggi punya P(gagal) lebih tinggi");
+        Check(Near(SkillPredictor.BlendSkill(.5f, .25f), .6f * .5f + .4f * .75f), "Rumus S' = 0.6*EMA + 0.4*(1-P(gagal))");
+        Check(!SkillPredictor.TryParse("{\"bias\":0,\"weights\":[1,2]}", out _), "Model JSON dimensi salah ditolak");
+
+        // Diff parameter dan simulasi stabilitas 10 misi (11.4 & 11.7).
+        var beforeProf = DifficultyProfile.FromD(.80f);
+        var afterProf = DifficultyProfile.FromD(.20f);
+        string diff = AdaptationSummary.BuildDiff(beforeProf, afterProf, 3, 4, 6.5f, 1, 1);
+        Check(diff.Contains("monsters 4->2") && diff.Contains("vision") && diff.Contains("cans"), "Diff mencakup 3 kelompok parameter");
+
+        var tenLosses = new PlayerPerformance[10];
+        var tenWins = new PlayerPerformance[10];
+        for (int i = 0; i < 10; i++)
+        {
+            tenLosses[i] = new PlayerPerformance(false, true, 160, 100, 4, 3, 40, 3, 3, 2, 8);
+            tenWins[i] = new PlayerPerformance(true, false, 60, 100, 0, 0, 5, 0, 3, 10, 8);
+        }
+        DdaHistoryPoint[] lossSim = AdaptationSummary.SimulateMissions(.5f, .5f, tenLosses);
+        DdaHistoryPoint[] winSim = AdaptationSummary.SimulateMissions(.5f, .5f, tenWins);
+        Check(lossSim[9].D < .5f && winSim[9].D > .5f, "Simulasi 10 misi menurunkan D saat kalah dan menaikkan D saat menang");
+        for (int i = 1; i < 10; i++)
+        {
+            Check(Math.Abs(lossSim[i].D - lossSim[i - 1].D) <= DifficultyDirector.MaxStep + 1e-4f, "Langkah D <= 0.15");
+            Check(Math.Abs(winSim[i].D - winSim[i - 1].D) <= DifficultyDirector.MaxStep + 1e-4f, "Langkah naik D <= 0.15");
+        }
+
         Console.WriteLine("PASS: " + checks + " DDA assertions");
         return 0;
     }

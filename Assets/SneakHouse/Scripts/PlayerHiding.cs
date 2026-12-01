@@ -53,6 +53,8 @@ namespace SneakHouse
             for(int i=0;i<renderers.Length;i++){visible[i]=renderers[i].enabled;renderers[i].enabled=false;}
             player.Move(Vector3.zero,false,false,Time.deltaTime);player.acting.Set("Idle");
             player.RefreshLoot();
+            game.PerformanceTracker?.RecordHidingEntry();
+            game.Telemetry?.LogEvent("Hid", spot.Approach, spot.displayName + (Compromised ? " (compromised)" : ""));
             game.Notify(Compromised?"Spotted entering! This hiding spot is compromised.":spot.HiddenText+". [F] Leave");return true;
         }
         public bool TryExit()
@@ -64,6 +66,7 @@ namespace SneakHouse
             {game.Notify("Exit blocked. Try again.");return false;}
             CurrentSpot.Vacate(this);CurrentSpot=null;Compromised=false;transform.rotation=facing;player.Teleport(entry);
             for(int i=0;i<renderers.Length;i++)renderers[i].enabled=visible[i];
+            game.Telemetry?.LogEvent("LeftHiding", entry);
             game.Notify("Out of hiding.");RefreshNearest();return true;
         }
         private void OnDestroy(){if(CurrentSpot!=null)CurrentSpot.Vacate(this);}

@@ -5,8 +5,10 @@ namespace SneakHouse
     // Small, cached raster shapes; all screens share the same materials and cut corners.
     public static class LowPolyUI
     {
-        public static readonly Color Cream = Hex("D9D2C0"), Ink = Hex("1C1714"), Muted = Hex("4E4842");
-        public static readonly Color Green = Hex("4F5E3A"), Gold = Hex("8E7A4C"), Red = Hex("B3261E"), Blood = Hex("6E1410");
+        public static readonly Color Cream = Hex("FFF0CF"), Ink = Hex("F1E9D7"), Muted = Hex("BECBC4");
+        public static readonly Color Green = Hex("8CC5AA"), Gold = Hex("E2BE81"), Red = Hex("F48372"), Blood = Hex("79292A");
+        private static readonly Color Brass = Hex("987949"), Patina = Hex("495950");
+        private static readonly GUIStyle[] buttons = new GUIStyle[2];
         private static GUIStyle board, shadow, plank, inset;
         private static Texture2D drive, watch, console;
         private static Texture2D[] ornaments;
@@ -33,42 +35,30 @@ namespace SneakHouse
                 new Vector2(s - edge - corner, s - edge), new Vector2(edge + corner, s - edge),
                 new Vector2(edge, s - edge - corner), new Vector2(edge, edge + corner));
         }
-        private static Texture2D Texture(int kind, Color face, bool pressed = false)
+        private static Texture2D Texture(Color face, Color rim, bool engraved = false)
         {
             const int s = 128;
             Color[] p = new Color[s * s];
-            if (kind == 3) Cut(p, s, 0, 10, new Color(.10f, .08f, .04f, .28f));
-            else
+            Cut(p, s, 0, engraved ? 12 : 5, rim);
+            Cut(p, s, 2, engraved ? 11 : 4, face);
+            if (engraved)
             {
-                Cut(p, s, 0, 10, Hex("0D0A09"));
-                Cut(p, s, 2, 9, kind == 0 ? Hex("2A2220") : Color.Lerp(face, Color.black, .40f));
-                Paint(p, s, kind == 0 ? Hex("3B322D") : Color.Lerp(face, Color.white, .26f),
-                    new Vector2(11, 2), new Vector2(117, 2), new Vector2(126, 11), new Vector2(115, 18), new Vector2(13, 18), new Vector2(2, 11));
-                Paint(p, s, kind == 0 ? Hex("171210") : Color.Lerp(face, Color.black, .25f),
-                    new Vector2(126, 11), new Vector2(126, 117), new Vector2(117, 126), new Vector2(110, 114), new Vector2(111, 16));
-                int edge = kind == 0 ? 15 : 7;
-                Cut(p, s, edge, kind == 0 ? 4 : 7, kind == 0 ? Hex("8B8270") : face);
-                Cut(p, s, edge + 2, 4, kind == 0 ? Hex("BDB39C") : face);
-                if (kind == 0)
+                Cut(p, s, 6, 9, Patina);
+                Cut(p, s, 7, 9, face);
+                // Mirror a split spear and a lozenge into the four corners of the frame.
+                for (int y = 3; y <= 26; y++) for (int x = 3; x <= 26; x++)
                 {
-                    Paint(p, s, Hex("B4AA92"), new Vector2(17, 80), new Vector2(73, 111), new Vector2(17, 111));
-                    Paint(p, s, Hex("C6BDA7"), new Vector2(75, 17), new Vector2(111, 17), new Vector2(111, 54));
-                    foreach (Vector2 bolt in new[] { new Vector2(9, 9), new Vector2(119, 9), new Vector2(9, 119), new Vector2(119, 119) })
-                    {
-                        Paint(p, s, Hex("161110"), bolt + new Vector2(-3, -2), bolt + new Vector2(2, -3), bolt + new Vector2(3, 2), bolt + new Vector2(-2, 3));
-                        Paint(p, s, Hex("6B5E4C"), bolt + new Vector2(-2, -2), bolt + new Vector2(1, -2), bolt + new Vector2(1, 0), bolt + new Vector2(-2, 0));
-                    }
-                }
-                else
-                {
-                    Paint(p, s, Color.Lerp(face, Color.white, .12f), new Vector2(12, 8), new Vector2(116, 8), new Vector2(121, 14), new Vector2(7, 14));
-                    Paint(p, s, Color.Lerp(face, Color.black, .14f), new Vector2(7, 93), new Vector2(121, 111), new Vector2(115, 117), new Vector2(13, 117));
-                    if (pressed) Cut(p, s, 7, 7, Color.Lerp(face, Color.black, .13f));
+                    int d = Mathf.Abs(x - 14) + Mathf.Abs(y - 14);
+                    if (d != 5 && !(x == y && (x < 11 || x > 17)) &&
+                        !(x + y == 28 && d <= 10) && !(x == 10 && y >= 19) && !(y == 10 && x >= 19)) continue;
+                    Color c = d == 5 ? Gold : Brass;
+                    p[y * s + x] = p[y * s + s - 1 - x] =
+                        p[(s - 1 - y) * s + x] = p[(s - 1 - y) * s + s - 1 - x] = c;
                 }
             }
             Texture2D texture = new Texture2D(s, s, TextureFormat.RGBA32, false);
-            texture.name = "Sneak House / faceted UI"; texture.hideFlags = HideFlags.HideAndDontSave;
-            texture.SetPixels(p); texture.Apply(); texture.filterMode = FilterMode.Bilinear; texture.wrapMode = TextureWrapMode.Clamp;
+            texture.name = "Hollow House / estate frame"; texture.hideFlags = HideFlags.HideAndDontSave;
+            texture.SetPixels(p); texture.Apply(false, true); texture.filterMode = FilterMode.Bilinear; texture.wrapMode = TextureWrapMode.Clamp;
             return texture;
         }
         private static GUIStyle Surface(Texture2D texture, int border)
@@ -78,10 +68,11 @@ namespace SneakHouse
         private static void Initialize()
         {
             if (board != null) return;
-            board = Surface(Texture(0, Cream), 23);
-            shadow = Surface(Texture(3, Cream), 20);
-            plank = Surface(Texture(1, Hex("3A1210")), 18);
-            inset = Surface(Texture(1, Hex("A69C86")), 15);
+            board = Surface(Texture(Hex("101E20"), Brass, true), 28);
+            Color shade = new Color(0, 0, 0, .48f);
+            shadow = Surface(Texture(shade, shade), 8);
+            plank = Surface(Texture(Hex("081215"), Brass, true), 28);
+            inset = Surface(Texture(Hex("091416"), Patina), 7);
         }
         public static void Fill(Rect rect, Color colour)
         {
@@ -97,18 +88,23 @@ namespace SneakHouse
         public static void Inset(Rect rect) { Initialize(); Draw(inset, rect); }
         public static GUIStyle ButtonStyle(Font font, int size, bool primary)
         {
-            Color face = primary ? Blood : Hex("8F8676");
-            GUIStyle style = new GUIStyle(GUI.skin.button)
+            int index = primary ? 1 : 0;
+            if (buttons[index] == null)
             {
-                font = font, fontSize = size, alignment = TextAnchor.MiddleCenter,
-                border = new RectOffset(18, 18, 18, 18), padding = new RectOffset(20, 20, 10, 14)
-            };
-            style.normal.background = Texture(1, face);
-            style.hover.background = Texture(1, Color.Lerp(face, Color.white, .09f));
-            style.active.background = Texture(1, face, true);
-            style.focused.background = Texture(1, Color.Lerp(face, Gold, .24f));
-            foreach (GUIStyleState state in new[] { style.normal, style.hover, style.active, style.focused }) state.textColor = primary ? Cream : Ink;
-            return style;
+                Color face = primary ? Blood : Hex("192D30");
+                GUIStyle skin = new GUIStyle(GUI.skin.button)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    border = new RectOffset(8, 8, 8, 8), padding = new RectOffset(12, 12, 3, 3)
+                };
+                skin.normal.background = Texture(face, primary ? Brass : Patina);
+                skin.hover.background = Texture(primary ? Hex("963737") : Hex("294346"), Gold);
+                skin.active.background = Texture(Hex("50191B"), Gold);
+                skin.focused.background = Texture(face, Gold);
+                skin.normal.textColor = skin.hover.textColor = skin.active.textColor = skin.focused.textColor = Cream;
+                buttons[index] = skin;
+            }
+            return new GUIStyle(buttons[index]) { font = font, fontSize = size };
         }
         public static bool Button(Rect rect, string label, GUIStyle style)
         {
@@ -118,11 +114,9 @@ namespace SneakHouse
         public static void Title(Rect rect, string label, GUIStyle style, bool light = false)
         {
             Color saved = style.normal.textColor;
-            foreach (GUIStyleState state in new[] { style.normal, style.hover, style.active, style.focused }) state.textColor = Color.black;
-            GUI.Label(new Rect(rect.x + 2, rect.y + 4, rect.width, rect.height), label, style);
-            foreach (GUIStyleState state in new[] { style.normal, style.hover, style.active, style.focused }) state.textColor = light ? Cream : Blood;
+            style.normal.textColor = style.hover.textColor = light ? Cream : Gold;
             GUI.Label(rect, label, style);
-            foreach (GUIStyleState state in new[] { style.normal, style.hover, style.active, style.focused }) state.textColor = saved;
+            style.normal.textColor = style.hover.textColor = saved;
         }
         public static Texture2D LootPortrait(int index)
         {

@@ -194,11 +194,11 @@ namespace SneakHouse.EditorTools
             guard.Step(0, now);
             Check(guard.State == GuardBrain.Mode.Attack && guard.IsThreat, "Facing the player starts a visible windup");
             game.player.Teleport(origin + forward * 1.6f);
-            guard.Step(0, now + MonsterTactics.AttackTelegraphSec + .01f);
+            guard.Step(0, now + guard.Windup + .01f);
             Check(guard.State == GuardBrain.Mode.Retreat && game.PerformanceTracker.HitsTaken == 0,
                 "Stepping beyond reach during windup avoids damage");
             game.player.Teleport(origin - forward * .65f);
-            guard.Step(0, now + .5f);
+            guard.Step(0, now + guard.Windup + .05f);
             game.EmitNoise(origin, 10f, "Running footsteps");
             Check(guard.State == GuardBrain.Mode.Retreat, "Footsteps do not cancel recovery");
         }

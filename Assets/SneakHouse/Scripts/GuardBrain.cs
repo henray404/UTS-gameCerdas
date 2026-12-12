@@ -42,8 +42,12 @@ namespace SneakHouse
         public float AttackCooldown { get; internal set; } = 2.5f;
         public static DecoyMemory SharedDecoys { get; } = new DecoyMemory();
         // A resting guard sees a shorter, narrower cone and builds suspicion slowly.
-        public float EffectiveVision => Idling ? visionDistance * .75f : visionDistance;
-        public float EffectiveFieldOfView => Idling ? fieldOfView * .6f : fieldOfView;
+        internal MonsterKind Kind { get; set; }
+        private MonsterKind Behaviour => HunterDecision.Looping ? MonsterKind.Training : Kind;
+        internal float Windup => MonsterTactics.AttackTelegraphSec * (Kind == MonsterKind.Glutton ? 1.6f : 1f);
+        internal float StrikeProgress => State == Mode.Attack ? Mathf.Clamp01(1f - (attackWindupUntil - Time.time) / Windup) : 0f;
+        public float EffectiveVision => visionDistance * (Idling ? .75f : 1f) * (Behaviour == MonsterKind.Hare ? .72f : 1f);
+        public float EffectiveFieldOfView => fieldOfView * (Idling ? .6f : 1f) * (Behaviour == MonsterKind.Warden ? .74f : 1f);
         public Mode State { get; private set; } = Mode.Patrol;
         internal bool IsThreat => State == Mode.Chase || State == Mode.Attack;
         private bool Committed => State == Mode.Attack || State == Mode.Retreat || State == Mode.Flee;
@@ -72,6 +76,7 @@ namespace SneakHouse
         private void Awake()
         {
             Agent = GetComponent<NavMeshAgent>(); cone = GetComponent<VisionCone>();
+            Kind = HouseCast.Kind(MonsterSkin.NameFor(characterName));
             candidatePath = new NavMeshPath();
             pathLine = gameObject.AddComponent<LineRenderer>();
             pathLine.material = new Material(Shader.Find("Sprites/Default"));
@@ -192,6 +197,15 @@ namespace SneakHouse
                 case Mode.Chase:
                     Role = TacticalRole.Chaser;
                     DecisionReason = CanSeePlayer ? "Direct visual pursuit" : "Pursuing last known velocity";
+                    if (Behaviour == MonsterKind.Sentry)
+                    {
+                        // A straight, visible run builds momentum; a corner costs the bull its charge.
+                        bool straight = CanSeePlayer && Vector3.Dot(transform.forward, (LastKnownPosition - transform.position).normalized) > .93f;
+                        float target = straight ? 1.27f : .68f;
+                        Agent.speed = Mathf.MoveTowards(Agent.speed, chaseSpeed * target, delta * (straight ? 1.5f : 9f));
+                    }
+                    else if (Behaviour == MonsterKind.Hollow)
+                        Agent.speed = chaseSpeed * (illuminated ? .48f : 1.15f);
                     if (CanSeePlayer)
                         Go(LastKnownPosition + player.Velocity * .35f);
                     else if (now - lastVisible > loseSightSeconds)
@@ -204,7 +218,8 @@ namespace SneakHouse
                     {
                         if (CanSeePlayer && playerDist <= MonsterTactics.AttackRangeMeters)
                         {
-                            bool died = tracker != null && tracker.ApplySanityDamage(SanityDamage, out _);
+                            float damage = SanityDamage * (Kind == MonsterKind.Glutton ? 1.3f : 1f);
+                            bool died = tracker != null && tracker.ApplySanityDamage(damage, out _);
                             if (died || tracker == null)
                             {
                                 CaughtPlayer = true;
@@ -279,7 +294,8 @@ namespace SneakHouse
             // Thrown cans are loud and exact; footsteps are scaled by level and their source is only roughly located.
             bool decoy = source == "Dropped can";
             float attenuation = Physics.Linecast(transform.position + Vector3.up, point + Vector3.up, 1 << 8, QueryTriggerInteraction.Ignore) ? .65f : 1;
-            if (Vector3.Distance(transform.position, point) > radius * (decoy ? 1f : hearingScale) * attenuation) return;
+            float ears = Behaviour == MonsterKind.Hare ? 1.4f : Behaviour == MonsterKind.Crawler ? .75f : 1f;
+            if (Vector3.Distance(transform.position, point) > radius * (decoy ? 1f : hearingScale * ears) * attenuation) return;
             if (decoy && GameSession.Instance.IgnoreCan(point, out int repeatCount))
             {
                 DecisionReason = "Distractor policy: ignored repeat can #" + repeatCount;
@@ -311,7 +327,7 @@ namespace SneakHouse
             }
             GameSession game = GameSession.Instance;
             bool extraHiding = game != null && (game.ActiveDifficulty.ChecksNearbyHiding || TelemetryLog.CurrentPolicy.BoostHidingChecks);
-            float checkDist = extraHiding ? 2.4f : 1.1f;
+            float checkDist = Behaviour == MonsterKind.Crawler ? 3.1f : extraHiding ? 2.4f : 1.1f;
             // Investigate evidence near a hiding spot; casual patrols do not reveal occupants.
             foreach(HidingSpot spot in FindObjectsByType<HidingSpot>(FindObjectsSortMode.None))
                 if(HasMemory && Vector3.Distance(spot.Approach,LastKnownPosition)<checkDist && TryInspect(spot))return true;
@@ -354,12 +370,16 @@ namespace SneakHouse
             checkingSpot = null;
             Idling = false; peekIndex = -1;
             Agent.speed = mode == Mode.Chase ? chaseSpeed : mode == Mode.Flee ? chaseSpeed * 1.15f : mode == Mode.Patrol ? 1.15f : 1.65f;
-            if (mode == Mode.Chase) hunter?.OnChase(now);
+            if (mode == Mode.Chase)
+            {
+                if (Behaviour == MonsterKind.Glutton) Agent.speed *= .86f;
+                hunter?.OnChase(now);
+            }
             if (mode == Mode.Attack)
             {
-                attackWindupUntil = now + MonsterTactics.AttackTelegraphSec;
+                attackWindupUntil = now + Windup;
                 Agent.isStopped = true;
-                DecisionReason = "Attack telegraph (0.45s)";
+                DecisionReason = Kind == MonsterKind.Glutton ? "Heavy lunge (0.72s)" : "Attack telegraph (0.45s)";
                 return;
             }
             if (mode == Mode.Flee || mode == Mode.Retreat)
@@ -437,7 +457,8 @@ namespace SneakHouse
         }
         private void BeginDwell(float now)
         {
-            Idling = peekIndex < 0 && idleMax > 0 && Random.value < idleChance;
+            float rest = Behaviour == MonsterKind.Warden ? .35f : 1f;
+            Idling = peekIndex < 0 && idleMax > 0 && Random.value < idleChance * rest;
             dwellUntil = now + (Idling ? Random.Range(idleMin, idleMax) : patrolPause);
         }
         // Home loop; every peekEvery laps the guard also walks the peek waypoints once.

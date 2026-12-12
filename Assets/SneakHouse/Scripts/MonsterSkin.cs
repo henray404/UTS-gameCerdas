@@ -1,20 +1,21 @@
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace SneakHouse
 {
-    // Turns a patrol guard into a shadow creature: wet black skin, glowing eyes and an idle growl.
-    // The guard's AI is untouched; only its look and sound change.
     [DisallowMultipleComponent, RequireComponent(typeof(GuardBrain))]
     public class MonsterSkin : MonoBehaviour
     {
-        private static Material skin, eyeMaterial;
         private GuardBrain guard;
         private Animator skinned;
         private AudioSource growl;
         private Light glow;
-        private float seed;
-        private bool growlStarted;
+        private float seed, stalk, reach, nextClick;
+        private bool growlStarted, winding;
+        private AudioClip click;
+        private Transform head, chest, left, right, jaw;
+        private Quaternion headBase, chestBase, leftBase, rightBase, jawBase;
+        private bool posed;
+        internal Transform Head => head;
 
         public static string NameFor(string original)
         {
@@ -36,125 +37,94 @@ namespace SneakHouse
             guard.characterName = NameFor(guard.characterName);
             growl = gameObject.AddComponent<AudioSource>();
             growl.clip = Resources.Load<AudioClip>("Horror/Audio/monster-loop");
+            click = Resources.Load<AudioClip>("Horror/Audio/estate-latch");
             growl.loop = true; growl.playOnAwake = false; growl.dopplerLevel = 0;
             growl.spatialBlend = 1; growl.rolloffMode = AudioRolloffMode.Linear;
             growl.minDistance = 1; growl.maxDistance = 13;
-            growl.pitch = Random.Range(.82f, 1.08f);
         }
 
-        private void LateUpdate()
+        // Remove last frame's additive offsets before Animator sampling, including bones without curves.
+        private void Update()
         {
-            // Encounters swap the visual prefab per mission, so re-skin whenever the animator changes.
-            if (guard.acting != null && guard.acting.animator != null && guard.acting.animator != skinned) Apply(guard.acting.animator);
-            bool chasing = guard.State == GuardBrain.Mode.Chase;
-            bool attacking = guard.State == GuardBrain.Mode.Attack;
-            if (glow != null)
-                glow.intensity = (attacking ? 3.5f : chasing ? 1.5f : .75f) * (.8f + .2f * Mathf.PerlinNoise(Time.time * 3, seed));
-            UpdateGrowl(chasing || attacking);
-        }
-
-        private void UpdateGrowl(bool chasing)
-        {
-            if (growl.clip == null) return;
-            GameSession game = GameSession.Instance;
-            if (game == null || game.Phase != GameSession.ScreenState.Playing) { if (growl.isPlaying) growl.Pause(); return; }
-            if (!growl.isPlaying)
-            {
-                if (growlStarted) growl.UnPause();
-                else { growl.time = Random.Range(0, growl.clip.length * .9f); growl.Play(); growlStarted = true; }
-            }
-            growl.volume = Mathf.MoveTowards(growl.volume, chasing ? .85f : .45f, Time.deltaTime);
+            if (!posed || head == null) return;
+            head.localRotation = headBase;
+            chest.localRotation = chestBase;
+            left.localRotation = leftBase;
+            right.localRotation = rightBase;
+            if (jaw != null) jaw.localRotation = jawBase;
+            posed = false;
         }
 
         private void Apply(Animator animator)
         {
             skinned = animator;
-            Material body = Skin();
-            bool face = false;
-            foreach (Renderer renderer in animator.GetComponentsInChildren<Renderer>(true))
+            var rig = HouseCast.Dress(animator, HouseCast.Model(guard.Kind), guard.hunter != null);
+            bool armored = guard.Kind == MonsterKind.Sentry;
+            head = rig["head"]; chest = rig[armored ? "spine" : "chest"];
+            left = rig[armored ? "upperarm.L" : "upper_arm.L"];
+            right = rig[armored ? "upperarm.R" : "upper_arm.R"];
+            rig.TryGetValue(armored ? "jaw" : "face_mouth_open", out jaw);
+            glow = new GameObject("Eye glow").AddComponent<Light>();
+            glow.transform.position = head.position + transform.forward * .28f + Vector3.up * .09f;
+            glow.transform.SetParent(head, true);
+            glow.type = LightType.Point;
+            glow.color = guard.hunter != null ? new Color(.55f, .82f, 1) : new Color(1, .13f, .06f);
+            glow.range = 1.6f; glow.shadows = LightShadows.None;
+            growl.pitch = guard.Kind switch
             {
-                // Each cast model draws its pupils, nose and mouth with a "*_FaceDark" material; those slots glow red.
-                Material[] originals = renderer.sharedMaterials;
-                Material[] shadows = new Material[Mathf.Max(1, originals.Length)];
-                for (int i = 0; i < shadows.Length; i++)
+                MonsterKind.Hare => 1.43f, MonsterKind.Crawler => 1.18f, MonsterKind.Glutton => .66f,
+                MonsterKind.Sentry => .74f, MonsterKind.Hollow => 1.04f, _ => .87f
+            };
+        }
+
+        private void LateUpdate()
+        {
+            if (guard.acting == null || guard.acting.animator == null || HunterDecision.Looping) return;
+            if (guard.acting.animator != skinned) Apply(guard.acting.animator);
+            bool attacking = guard.State == GuardBrain.Mode.Attack;
+            glow.intensity = (attacking ? 2.4f : guard.IsThreat ? 1.1f : .52f) * (.8f + .2f * Mathf.PerlinNoise(Time.time * 3, seed));
+            GameSession game = GameSession.Instance;
+            bool live = game != null && game.Phase == GameSession.ScreenState.Playing;
+            if (!live && growl.isPlaying) growl.Pause();
+            if (live)
+            {
+                if (!growl.isPlaying)
                 {
-                    bool features = i < originals.Length && originals[i] != null && originals[i].name.Contains("FaceDark");
-                    shadows[i] = features ? EyeMaterial() : body;
-                    face |= features;
+                    if (growlStarted) growl.UnPause();
+                    else { growl.time = Random.Range(0, growl.clip.length * .9f); growl.Play(); growlStarted = true; }
                 }
-                renderer.sharedMaterials = shadows;
+                growl.volume = Mathf.MoveTowards(growl.volume, guard.IsThreat ? .85f : .45f, Time.deltaTime);
+                if ((attacking && !winding) || (guard.hunter != null && Time.time >= nextClick))
+                {
+                    growl.PlayOneShot(click, attacking ? 1f : .55f);
+                    nextClick = Time.time + 2.8f;
+                }
+                winding = attacking;
             }
-            if (face) AddGlow(animator, HeadPoint(animator));
-            else AddEyes(animator);
+            Pose(attacking);
         }
 
-        private Vector3 HeadPoint(Animator animator)
+        private void Pose(bool attacking)
         {
-            Renderer[] renderers = animator.GetComponentsInChildren<Renderer>(true);
-            if (renderers.Length == 0) return transform.position + Vector3.up * guard.eyeHeight;
-            Bounds bounds = renderers[0].bounds;
-            foreach (Renderer renderer in renderers) bounds.Encapsulate(renderer.bounds);
-            return new Vector3(transform.position.x, bounds.max.y - bounds.size.y * .24f, transform.position.z);
-        }
-
-        private void AddGlow(Animator animator, Vector3 eyes)
-        {
-            glow = new GameObject("Eye glow").AddComponent<Light>();
-            glow.transform.position = eyes + transform.forward * .12f;
-            Transform head = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Head) : FindByName(animator.transform, "head");
-            glow.transform.SetParent(head != null ? head : animator.transform, true);
-            glow.type = LightType.Point; glow.color = new Color(1, .12f, .05f);
-            glow.range = 2.4f; glow.shadows = LightShadows.None;
-        }
-
-        private void AddEyes(Animator animator)
-        {
-            Transform head = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Head) : null;
-            if (head == null) head = FindByName(animator.transform, "head");
-            Transform eyes = new GameObject("Monster eyes").transform;
-            eyes.SetPositionAndRotation(transform.position + Vector3.up * guard.eyeHeight * .97f + transform.forward * .16f, transform.rotation);
-            eyes.SetParent(head != null ? head : animator.transform, true);
-            foreach (float side in new[] { -1f, 1f })
-            {
-                GameObject eye = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                eye.name = "Eye"; eye.layer = 2;
-                Destroy(eye.GetComponent<Collider>());
-                eye.transform.SetParent(eyes, false);
-                eye.transform.localPosition = new Vector3(side * .055f, 0, 0);
-                eye.transform.localScale = new Vector3(.05f, .028f, .03f);
-                Renderer renderer = eye.GetComponent<Renderer>();
-                renderer.sharedMaterial = EyeMaterial(); renderer.shadowCastingMode = ShadowCastingMode.Off;
-            }
-            glow = new GameObject("Eye glow").AddComponent<Light>();
-            glow.transform.SetParent(eyes, false);
-            glow.transform.localPosition = Vector3.forward * .08f;
-            glow.type = LightType.Point; glow.color = new Color(1, .12f, .05f);
-            glow.range = 2.4f; glow.shadows = LightShadows.None;
-        }
-
-        private static Transform FindByName(Transform root, string part)
-        {
-            foreach (Transform child in root.GetComponentsInChildren<Transform>(true))
-                if (child.name.ToLowerInvariant().Contains(part)) return child;
-            return null;
-        }
-
-        private static Material Skin()
-        {
-            if (skin != null) return skin;
-            skin = new Material(Shader.Find("Standard")) { name = "Monster shadow skin" };
-            skin.color = new Color(.03f, .027f, .034f);
-            skin.SetFloat("_Glossiness", .38f);
-            skin.SetFloat("_Metallic", 0);
-            return skin;
-        }
-
-        private static Material EyeMaterial()
-        {
-            if (eyeMaterial != null) return eyeMaterial;
-            // Sprites/Default is always included in builds and ignores scene lighting.
-            eyeMaterial = new Material(Shader.Find("Sprites/Default")) { name = "Monster eyes", color = new Color(1, .16f, .08f) };
-            return eyeMaterial;
+            headBase = head.localRotation; chestBase = chest.localRotation;
+            leftBase = left.localRotation; rightBase = right.localRotation;
+            if (jaw != null) jawBase = jaw.localRotation;
+            posed = true;
+            bool tracking = guard.State is GuardBrain.Mode.Investigate or GuardBrain.Mode.Search or GuardBrain.Mode.CheckHidingSpot;
+            stalk = Mathf.MoveTowards(stalk, tracking ? 1 : 0, Time.deltaTime * 3);
+            float t = guard.StrikeProgress;
+            float wind = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / .78f));
+            reach = attacking ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.63f, .96f, t)) : Mathf.MoveTowards(reach, 0, Time.deltaTime * 4);
+            float sway = Mathf.Sin(Time.time * (guard.Kind == MonsterKind.Hare ? 5 : 2) + seed);
+            float tilt = guard.Kind == MonsterKind.Hollow ? 17f : guard.Kind == MonsterKind.Hare ? -9f : 0;
+            Vector3 axis = transform.right;
+            chest.rotation = Quaternion.AngleAxis((guard.Kind == MonsterKind.Crawler ? 23 : 0) + 10 * stalk - 15 * wind + 22 * reach, axis) * chest.rotation;
+            head.rotation = Quaternion.AngleAxis(tilt + sway * (2 + 12 * stalk), transform.forward) *
+                Quaternion.AngleAxis(8 * wind - 11 * reach - 6 * stalk, axis) * head.rotation;
+            float sweep = 18 * stalk + 34 * wind + 78 * reach;
+            left.rotation = Quaternion.AngleAxis(-sweep, axis) * left.rotation;
+            right.rotation = Quaternion.AngleAxis(-sweep * .88f, axis) * right.rotation;
+            if (jaw != null) jaw.rotation = Quaternion.AngleAxis(23 * wind + 32 * reach, axis) * jaw.rotation;
         }
 
         private void OnDisable() { if (growl != null) growl.Pause(); }

@@ -50,8 +50,18 @@ namespace SneakHouse
         private static void ResetHistory() { previousSignature = null; }
         private void Awake()
         {
-            if (!GameSession.LoadingCampaign) return;
             GameSession game = GetComponent<GameSession>();
+            if ((GameSession.LoadingCampaign || GameSession.LoadingExpedition) && !HunterDecision.Looping)
+            {
+                // The double uses the player's skeleton and clips, never the player's controller or scripts.
+                Array.Resize(ref roster, roster.Length + 1);
+                roster[roster.Length - 1] = new Character
+                {
+                    id = "hollow", displayName = "The Hollow Man", visualPrefab = game.player.acting.animator.gameObject,
+                    eyeHeight = 1.48f, bodyHeight = 1.78f, spawnWeight = .8f
+                };
+            }
+            if (!GameSession.LoadingCampaign) return;
             IReadOnlyList<GuardBeat> beats = PatrolPlans.For(GameSession.SelectedLevel.Number);
             // Level beats first; if they fail validation (stale layout, blocked node) fall back to the authored room routes.
             for (int pass = 0; pass < 2; pass++)
@@ -276,10 +286,16 @@ namespace SneakHouse
             Destroy(old);
             GameObject visual = Instantiate(character.visualPrefab, guard.transform, false);
             visual.name = "Visual / " + character.displayName;
+            if (character.id == "hollow")
+            {
+                foreach (Transform child in visual.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = 9;
+                visual.transform.localScale *= 1.08f;
+            }
             guard.acting.animator = visual.GetComponent<Animator>();
             guard.acting.walkReferenceSpeed = 1.4f;
             guard.acting.runReferenceSpeed = 3.2f;
             guard.characterName = MonsterSkin.NameFor(character.displayName);
+            guard.Kind = HouseCast.Kind(guard.characterName);
             guard.eyeHeight = character.eyeHeight;
             guard.GetComponent<NavMeshAgent>().height = character.bodyHeight;
         }
@@ -288,7 +304,7 @@ namespace SneakHouse
         {
             if (CurrentPlan == null) return "";
             var names = new string[CurrentPlan.assignments.Length];
-            for (int i = 0; i < names.Length; i++) names[i] = roster[CurrentPlan.assignments[i].characterIndex].displayName;
+            for (int i = 0; i < names.Length; i++) names[i] = MonsterSkin.NameFor(roster[CurrentPlan.assignments[i].characterIndex].displayName);
             return string.Join(" / ", names);
         }
     }

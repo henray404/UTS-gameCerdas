@@ -90,7 +90,16 @@ public static class ModularGridTests
                     if ((c.Openings & Bits[bit]) != 0) openingEdges++;
             if (openingEdges / 2 > cells12.Length - 1) loopsObserved++;
         }
-        Check(loopsObserved > 0, "Larger modular grids should form occasional stealth loops");
+        Check(loopsObserved >= 20, "Most houses need an alternative return route");
+        Check(ModularGrid.TopologySignature(ModularGrid.Generate(42, 16)) !=
+            ModularGrid.TopologySignature(ModularGrid.Generate(-42, 16)), "Signed seeds must not alias by absolute value");
+        // No circulation room beyond the safe zone: a remote vault has to double as a patrol stop.
+        var vault = new[] { new GridCell(0, 0, 1, GridRoomRole.Entrance),
+            new GridCell(0, 1, 5), new GridCell(0, 2, 4, GridRoomRole.LootCache) };
+        var shared = GridSpawnPlan.Build(vault, 1);
+        Check(Array.Exists(shared, p => p.Kind == GridSpawnKind.Patrol && p.RoomIndex == 2) &&
+            Array.Exists(shared, p => p.Kind == GridSpawnKind.Loot && p.RoomIndex == 2),
+            "Single eligible vault must provide both loot and a patrol candidate");
         float[] eastOnly = { 0, 1, 0, 0 };
         GridCell[] eastBiased = ModularGrid.Generate(42, 16, eastOnly);
         foreach (GridCell cell in eastBiased)
@@ -194,7 +203,6 @@ public static class ModularGridTests
             int candidatePatrols = 0;
             int candidateLoot = 0;
             int candidateResources = 0;
-            bool fallbackSharesLoot = false;
             foreach (GridSpawnPoint point in candidatePlan)
             {
                 if (point.Kind == GridSpawnKind.Loot) candidateLoot++;
@@ -205,8 +213,6 @@ public static class ModularGridTests
                 foreach (GridSpawnPoint item in candidatePlan)
                 {
                     if (item.Kind != GridSpawnKind.Loot && item.Kind != GridSpawnKind.Resource) continue;
-                    if (point.RoomIndex == item.RoomIndex && item.Kind == GridSpawnKind.Loot)
-                        fallbackSharesLoot = true;
                     GridCell itemRoom = candidateGrid[item.RoomIndex];
                     float dx = (patrolRoom.X + point.LocalX - itemRoom.X - item.LocalX) * 6f;
                     float dz = (patrolRoom.Z + point.LocalZ - itemRoom.Z - item.LocalZ) * 6f;
@@ -216,8 +222,6 @@ public static class ModularGridTests
             }
             Check(candidateLoot > 0, "Every multi-room seed offers loot candidates");
             Check(candidatePatrols > 0, "Every 12/16-room candidate has at least one patrol point beyond the safe zone");
-            if (seed == 4)
-                Check(fallbackSharesLoot, "Seed 4 exercises the item-room patrol fallback");
         }
 
         int distinctRetryChains = 0;

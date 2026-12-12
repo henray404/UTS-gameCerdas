@@ -245,16 +245,16 @@ namespace SneakHouse.EditorTools
                 if (!rejectedBlockedSpawn)
                     throw new InvalidOperationException("Blocked spawn candidate was not rejected: " + blockedSpawn);
                 Renderer[] floors = blocked.GetComponentsInChildren<Renderer>();
-                var centers = new List<Vector3>();
-                foreach (Renderer floor in floors)
-                    if (floor.name == "Floor") centers.Add(floor.bounds.center + Vector3.up * .1f);
-                if (centers.Count != 2) throw new InvalidOperationException("Expected two floors.");
+                int direction = 0;
+                while ((blocked.Cells[0].Openings & (1 << direction)) == 0) direction++;
+                var opening = blocked.Door(0, direction);
                 GameObject barrier = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 barrier.name = "Validation barrier";
                 barrier.layer = LayerMask.NameToLayer("Architecture");
                 barrier.transform.SetParent(blocked.transform, false);
-                barrier.transform.position = (centers[0] + centers[1]) * .5f + Vector3.up * 1.5f;
-                barrier.transform.localScale = new Vector3(3f, 3f, 3f);
+                barrier.transform.localPosition = opening.Center + Vector3.up * 1.5f;
+                barrier.transform.localScale = (direction & 1) == 0
+                    ? new Vector3(opening.Width, 3f, .2f) : new Vector3(.2f, 3f, opening.Width);
                 string rejection;
                 if (ValidateNavigation(blocked, out rejection) || !rejection.Contains("unreachable"))
                     throw new InvalidOperationException("Blocked candidate was not rejected for an unreachable room: " + rejection);
@@ -447,10 +447,14 @@ namespace SneakHouse.EditorTools
             }
             if (!foundLoot) throw new InvalidOperationException("Metric fixture has no loot candidate.");
             Vector3[] duplicateHiding = { hiding, hiding };
+            int withinFiveMetres = 0;
+            foreach (GridSpawnPoint point in view.SpawnPoints)
+                if (point.Kind == GridSpawnKind.Loot && (view.SpawnPosition(point) - hiding).sqrMagnitude <= 25f)
+                    withinFiveMetres++;
             if (!LevelMetricsSampler.TryMeasure(view, duplicateHiding,
                 out LevelMetrics duplicateMetrics, out string duplicateFailure) ||
                 duplicateMetrics.NearbyHidingSpots != 1 ||
-                duplicateMetrics.LootCandidatesWithNearbyHidingSpotCount != 1 ||
+                duplicateMetrics.LootCandidatesWithNearbyHidingSpotCount != withinFiveMetres ||
                 duplicateMetrics.LootCandidateCount == 0)
                 throw new InvalidOperationException("Duplicate hiding approaches were not deduplicated: " + duplicateFailure);
 

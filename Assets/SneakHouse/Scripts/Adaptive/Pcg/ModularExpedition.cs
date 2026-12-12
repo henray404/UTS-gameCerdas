@@ -6,7 +6,6 @@ using Object = UnityEngine.Object;
 
 namespace SneakHouse.Pcg
 {
-    internal enum ExpeditionItemKind { Drive, Watch, Console, Mask, Vase, Battery, Pills }
 
     internal sealed class ModularPickup
     {
@@ -14,12 +13,12 @@ namespace SneakHouse.Pcg
         {
             "Cursed Drive", "Grave Watch", "Ghost Console", "Mourning Mask", "Burial Vase", "Spare Battery", "Sanity Pills"
         };
-        internal readonly ExpeditionItemKind Kind;
+        internal readonly EstatePickup Kind;
         internal readonly GameObject Root;
         internal string Label => Labels[(int)Kind];
         internal int Value { get; }
 
-        internal ModularPickup(ExpeditionItemKind kind, int value, Transform parent, Vector3 position, ModularHouseArt art)
+        internal ModularPickup(EstatePickup kind, int value, Transform parent, Vector3 position, ModularHouseArt art)
         {
             Kind = kind;
             Value = value;
@@ -100,6 +99,7 @@ namespace SneakHouse.Pcg
             try
             {
                 Transform root = Layout.View.transform;
+                art.ActivateWing(Layout.View);
                 int resourceIndex = 0;
                 var lootRandom = new System.Random(Layout.View.GeneratedSeed ^ 0x4C007);
                 var patrol = new List<Transform>();
@@ -109,12 +109,12 @@ namespace SneakHouse.Pcg
                     {
                         case GridSpawnKind.Loot:
                             int lootKind = WeightedPicker.Select(LootWeights, lootRandom);
-                            pickups.Add(new ModularPickup((ExpeditionItemKind)lootKind,
+                            pickups.Add(new ModularPickup((EstatePickup)lootKind,
                                 ExpeditionRules.LootValue(point.RoomDepth), root, point.Position, art));
                             break;
                         case GridSpawnKind.Resource:
-                            pickups.Add(new ModularPickup(resourceIndex++ % 2 == 0 ? ExpeditionItemKind.Battery :
-                                ExpeditionItemKind.Pills, 0, root, point.Position, art));
+                            pickups.Add(new ModularPickup(resourceIndex++ % 2 == 0 ? EstatePickup.Battery :
+                                EstatePickup.Pills, 0, root, point.Position, art));
                             break;
                         case GridSpawnKind.Patrol:
                             patrol.Add(Node(root, "Patrol waypoint", point.Position));
@@ -154,7 +154,7 @@ namespace SneakHouse.Pcg
                 game.player.GetComponent<PlayerHiding>().spots = Layout.Hiding;
                 PlayerDistraction distraction = game.player.GetComponent<PlayerDistraction>();
                 if (distraction != null) distraction.SetStartingCans(Math.Max(1, Math.Max(2, 4 - pressure / 2) + profile.ExtraCans));
-                FrameHouse(Layout.View, Layout.Exit);
+                FrameHouse(Layout.View);
             }
             catch
             {
@@ -174,10 +174,9 @@ namespace SneakHouse.Pcg
             ModularHouseArt art = ModularHouseArt.Load();
             if (art != null)
             {
-                art.Dress(view);
                 art.DressSelected(view);
             }
-            FrameHouse(view, view.EntranceExitPosition);
+            FrameHouse(view);
             return root;
         }
 
@@ -194,17 +193,17 @@ namespace SneakHouse.Pcg
             if (Camera.main != null && Camera.main.TryGetComponent(out ChaseCamera chase)) chase.roomShell = null;
         }
 
-        internal static void FrameHouse(ModularGridView view, Vector3 exit)
+        private static void FrameHouse(ModularGridView view)
         {
             Camera camera = Camera.main;
             if (camera == null || view == null) return;
-            Bounds bounds = new Bounds(exit, Vector3.zero);
-            for (int i = 0; i < view.Cells.Count; i++) bounds.Encapsulate(view.RoomCenter(i));
-            float span = Mathf.Max(bounds.size.x, bounds.size.z) + ModularGridView.CellSize;
+            Rect bounds = view.Footprint;
+            Vector3 center = view.transform.TransformPoint(new Vector3(bounds.center.x, 0f, bounds.center.y));
+            float span = Mathf.Max(bounds.width / camera.aspect, bounds.height);
             camera.orthographic = true;
             camera.orthographicSize = span * .58f;
             camera.farClipPlane = Mathf.Max(camera.farClipPlane, 3f * span);
-            camera.transform.SetPositionAndRotation(bounds.center + new Vector3(0f, span, -span * .40f),
+            camera.transform.SetPositionAndRotation(center + new Vector3(0f, span, -span * .40f),
                 Quaternion.Euler(68f, 0f, 0f));
             if (camera.TryGetComponent(out ChaseCamera chase)) chase.missionEnterDuration = .65f;
         }
@@ -353,9 +352,9 @@ namespace SneakHouse.Pcg
             ConfirmingExit = false;
             ModularPickup pickup = FindPickup();
             if (pickup == null) return false;
-            if (pickup.Kind == ExpeditionItemKind.Battery || pickup.Kind == ExpeditionItemKind.Pills)
+            if (pickup.Kind == EstatePickup.Battery || pickup.Kind == EstatePickup.Pills)
             {
-                bool battery = pickup.Kind == ExpeditionItemKind.Battery;
+                bool battery = pickup.Kind == EstatePickup.Battery;
                 float level = battery ? Charge : Sanity;
                 if (level >= .995f) { game.Notify(battery ? "Battery already full." : "Sanity already full."); return false; }
                 if (game.PerformanceTracker != null)

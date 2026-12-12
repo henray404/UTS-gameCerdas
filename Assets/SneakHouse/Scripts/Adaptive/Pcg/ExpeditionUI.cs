@@ -147,7 +147,7 @@ namespace SneakHouse
                 GUI.Label(new Rect(872, y + 78, 526, 25), $"Loot near hiding: {metrics.LootCandidatesWithNearbyHidingSpotCount}/{metrics.LootCandidateCount}    Route out of LOS: {(metrics.HasRouteSampleOutsidePatrolLineOfSight ? "yes" : "no")}", line);
                 LowPolyUI.Inset(new Rect(868, 192, 534, 278));
                 if (Event.current.type == EventType.Repaint) Map(run, new Rect(880, 200, 510, 262));
-                GUI.Label(new Rect(868, 474, 534, 26), "X Exit    S Spawn candidate    P Patrol point    · Door gap", small);
+                GUI.Label(new Rect(868, 474, 534, 26), "X Exit    S Spawn    P Patrol    A Upper archive    · Door", small);
                 y = 505;
             }
             else
@@ -174,44 +174,54 @@ namespace SneakHouse
         {
             var layout = run.Layout;
             var view = layout.View;
-            Vector3 exit = view.transform.InverseTransformPoint(layout.Exit) / ModularGridView.CellSize;
-            float minX = exit.x, maxX = exit.x, minZ = exit.z, maxZ = exit.z;
-            foreach (GridCell cell in view.Cells)
-            {
-                minX = Mathf.Min(minX, cell.X);
-                maxX = Mathf.Max(maxX, cell.X);
-                minZ = Mathf.Min(minZ, cell.Z);
-                maxZ = Mathf.Max(maxZ, cell.Z);
-            }
-            float size = Mathf.Min(area.width / (maxX - minX + 1), area.height / (maxZ - minZ + 1));
-            float originX = area.center.x - (minX + maxX) * size / 2;
-            float originY = area.center.y + (minZ + maxZ) * size / 2;
+            Rect bounds = view.Footprint;
+            float size = Mathf.Min(area.width / bounds.width, area.height / bounds.height);
+            float originX = area.center.x - bounds.center.x * size;
+            float originY = area.center.y + bounds.center.y * size;
             Vector2 ScreenPoint(float x, float z) => new Vector2(originX + x * size, originY - z * size);
-
-            foreach (GridCell cell in view.Cells)
-            {
-                Vector2 center = ScreenPoint(cell.X, cell.Z);
-                Room(center, size, cell.Role == GridRoomRole.Entrance ? LowPolyUI.Gold : LowPolyUI.Muted);
-                if ((cell.Openings & 1) != 0)
-                    LowPolyUI.Fill(new Rect(center.x - size / 6, center.y - size / 2 - 2, size / 3, 4), LowPolyUI.Cream);
-                if ((cell.Openings & 2) != 0)
-                    LowPolyUI.Fill(new Rect(center.x + size / 2 - 2, center.y - size / 6, 4, size / 3), LowPolyUI.Cream);
-            }
+            Vector3 exit = view.transform.InverseTransformPoint(layout.Exit);
             Vector2 porch = ScreenPoint(exit.x, exit.z);
-            Room(porch, size, LowPolyUI.Green);
-            LowPolyUI.Fill(new Rect(porch.x - size / 6, porch.y - size / 2 - 2, size / 3, 4), LowPolyUI.Cream);
+            Room(porch, Vector2.one * (ModularGridView.CellSize * size), LowPolyUI.Green);
+            for (int i = 0; i < view.Cells.Count; i++)
+            {
+                Rect room = view.RoomRect(i);
+                Room(ScreenPoint(room.center.x, room.center.y), room.size * size,
+                    i == 0 ? LowPolyUI.Gold : LowPolyUI.Muted);
+            }
+            for (int i = 0; i < view.Cells.Count; i++)
+                for (int d = 0; d < (i == 0 ? 3 : 2); d++)
+                {
+                    var door = view.Door(i, d);
+                    if (door.Width == 0f) continue;
+                    Vector2 p = ScreenPoint(door.Center.x, door.Center.z);
+                    float span = door.Width * size - (door.Continuous ? 2f : 0f);
+                    LowPolyUI.Fill(d == 1 ? new Rect(p.x - 2, p.y - span / 2, 4, span) :
+                        new Rect(p.x - span / 2, p.y - 2, span, 4),
+                        door.Continuous ? LowPolyUI.Muted : LowPolyUI.Cream);
+                }
+            void Wing(float width, float start, float end)
+            {
+                Rect section = ModularAnnex.Project(view.Annex, Rect.MinMaxRect(-width / 2, start, width / 2, end));
+                Room(ScreenPoint(section.center.x, section.center.y), section.size * size, LowPolyUI.Gold);
+            }
+            Wing(ModularAnnex.StairWidth, 0, ModularAnnex.StairEnd);
+            Wing(ModularAnnex.BalconyWidth, ModularAnnex.StairEnd, ModularAnnex.BalconyEnd);
+            Wing(ModularAnnex.CorridorWidth, ModularAnnex.BalconyEnd, ModularAnnex.CorridorEnd);
+            Wing(ModularAnnex.RoomWidth, ModularAnnex.CorridorEnd, ModularAnnex.RoomEnd);
+            Vector3 archive = view.transform.InverseTransformPoint(view.Annex.TransformPoint(ModularAnnex.RoomCenter));
+            Mark(ScreenPoint(archive.x, archive.z), "A");
             Mark(porch, "X");
             foreach (var point in layout.Placements)
             {
                 string label = point.Kind == GridSpawnKind.Enemy ? "S" : point.Kind == GridSpawnKind.Patrol ? "P" : null;
                 if (label == null) continue;
-                Vector3 local = view.transform.InverseTransformPoint(point.Position) / ModularGridView.CellSize;
+                Vector3 local = view.transform.InverseTransformPoint(point.Position);
                 Mark(ScreenPoint(local.x, local.z), label);
             }
         }
 
-        private static void Room(Vector2 center, float size, Color color) =>
-            LowPolyUI.Fill(new Rect(center.x - size / 2 + 1, center.y - size / 2 + 1, size - 2, size - 2), color);
+        private static void Room(Vector2 center, Vector2 size, Color color) =>
+            LowPolyUI.Fill(new Rect(center - size * .5f + Vector2.one, size - Vector2.one * 2f), color);
 
         private void Mark(Vector2 center, string text)
         {

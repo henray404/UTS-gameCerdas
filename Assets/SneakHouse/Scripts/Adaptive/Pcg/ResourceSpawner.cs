@@ -149,17 +149,23 @@ namespace SneakHouse.Pcg
             {
                 if (p.Kind == GridSpawnKind.Patrol)
                     patrols.Add(new ResourcePoint(p.Position.x, p.Position.y, p.Position.z));
+                else if (p.Kind == GridSpawnKind.Loot)
+                    already.Add(new ResourcePoint(p.Position.x, p.Position.y, p.Position.z));
                 else if (p.Kind == GridSpawnKind.Resource)
                 {
                     already.Add(new ResourcePoint(p.Position.x, p.Position.y, p.Position.z));
-                    decisions.Add(new ResourcePlacementDecision(ResourceKind.Battery, p.Position.x, p.Position.y, p.Position.z,
+                    var kind = AcceptedCount % 2 == 0 ? ResourceKind.Battery : ResourceKind.SanityPills;
+                    decisions.Add(new ResourcePlacementDecision(kind, p.Position.x, p.Position.y, p.Position.z,
                         true, false, "base expedition resource"));
                     AcceptedCount++;
                 }
             }
 
-            // Generate extra resource candidates from room centers for DDA-scaled batteries/pills.
-            if (layout.View != null)
+
+            ResourceSpawnRules.ComputeTargetCounts(profile, 1, 1, 0, out int targetBat, out int targetPills, out _);
+            int missingBatteries = Math.Max(0, targetBat - (AcceptedCount + 1) / 2);
+            int missingPills = Math.Max(0, targetPills - AcceptedCount / 2);
+            if (missingBatteries + missingPills > 0)
             {
                 for (int i = 0; i < layout.View.Cells.Count; i++)
                 {
@@ -167,15 +173,7 @@ namespace SneakHouse.Pcg
                     TrySampleValidCandidate(center + new Vector3(1.2f, 0f, 1.2f), candidates, already);
                     TrySampleValidCandidate(center + new Vector3(-1.2f, 0f, -1.2f), candidates, already);
                 }
-            }
-
-            ResourceSpawnRules.ComputeTargetCounts(profile, 1, 1, 0, out int targetBat, out int targetPills, out _);
-            int extraNeeded = Math.Max(0, (targetBat + targetPills) - AcceptedCount);
-            if (extraNeeded > 0 && candidates.Count > 0)
-            {
-                var reqs = new List<ResourceKind>();
-                for (int i = 0; i < extraNeeded; i++)
-                    reqs.Add(i % 2 == 0 ? ResourceKind.Battery : ResourceKind.SanityPills);
+                var reqs = BuildRequestList(missingBatteries, missingPills, 0);
                 float minPatrol = profile != null ? profile.ResourceMinPatrolDistance : 4f;
                 List<ResourcePlacementDecision> plan = ResourceSpawnRules.Plan(candidates, patrols, hides, reqs, minPatrol, repairLogs);
                 foreach (ResourcePlacementDecision d in plan)
@@ -185,7 +183,7 @@ namespace SneakHouse.Pcg
                     AcceptedCount++;
                     if (pickups != null && art != null && parent != null)
                     {
-                        ExpeditionItemKind kind = d.Kind == ResourceKind.Battery ? ExpeditionItemKind.Battery : ExpeditionItemKind.Pills;
+                        EstatePickup kind = d.Kind == ResourceKind.Battery ? EstatePickup.Battery : EstatePickup.Pills;
                         pickups.Add(new ModularPickup(kind, 0, parent, new Vector3(d.X, d.Y, d.Z), art));
                     }
                 }
@@ -240,7 +238,8 @@ namespace SneakHouse.Pcg
             go.transform.position = position;
             if (art != null)
             {
-                ExpeditionItemKind itemKind = kind == ResourceKind.Battery ? ExpeditionItemKind.Battery : ExpeditionItemKind.Pills;
+                EstatePickup itemKind = kind == ResourceKind.Battery ? EstatePickup.Battery :
+                    kind == ResourceKind.SanityPills ? EstatePickup.Pills : EstatePickup.Can;
                 art.DressPickup(itemKind, go.transform);
             }
             else

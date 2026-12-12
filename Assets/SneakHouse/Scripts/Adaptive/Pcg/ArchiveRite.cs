@@ -40,6 +40,8 @@ namespace SneakHouse.Pcg
             Vector3 landing = new Vector3(0, ModularAnnex.UpperFloor, (ModularAnnex.StairEnd + ModularAnnex.BalconyEnd) * .5f);
             mark = ModularHouseArt.FloorRing(annex, Title, rite == Rite.Seal ? landing : Memorial, .82f, .053f,
                 EstateArt.SignalMaterial, new Color(1f, .65f, .2f));
+            if (rite == Rite.Toll)
+                EstateArt.AddMemorialBell(annex, new Vector3(.31f, ModularAnnex.UpperFloor + 1.175f, ModularAnnex.RoomEnd - .30f));
             voice = mark.gameObject.AddComponent<AudioSource>();
             voice.playOnAwake = false;
             voice.clip = Resources.Load<AudioClip>("Horror/Audio/" + (rite == Rite.Toll ? "estate-votive" : "estate-clockwork"));

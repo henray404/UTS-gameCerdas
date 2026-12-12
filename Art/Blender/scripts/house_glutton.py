@@ -248,7 +248,7 @@ rig.select_set(True)
 obj.select_set(True)
 bpy.context.view_layer.objects.active = rig
 bpy.ops.export_scene.fbx(filepath=str(out),use_selection=True,object_types={'ARMATURE','MESH'},
-                         bake_anim=False,add_leaf_bones=False,apply_scale_options='FBX_SCALE_UNITS')
+                         bake_anim=False,add_leaf_bones=False,apply_scale_options='FBX_SCALE_NONE')
 meta = Path(str(base)+'.meta').read_text()
 Path(str(out)+'.meta').write_text(meta.replace('99fb3d3af3fc09a44a9edbac79204e6d','fb2576f9db2a45dba491898a5073fbe6').replace('importAnimation: 1','importAnimation: 0'))
 

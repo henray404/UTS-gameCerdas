@@ -111,7 +111,7 @@ namespace SneakHouse
             {
                 if (flashlightOn && FlashlightCharge > 0f)
                 {
-                    float drain = Mathf.Min(FlashlightCharge, delta * .006f);
+                    float drain = Mathf.Min(FlashlightCharge, delta * .006f * (isExpedition ? HouseProgress.DrainMultiplier : 1f));
                     FlashlightCharge = Mathf.Max(0f, FlashlightCharge - drain);
                     BatteryUsed = Mathf.Clamp01(BatteryUsed + drain);
                 }

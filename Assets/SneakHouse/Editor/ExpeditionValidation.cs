@@ -340,6 +340,7 @@ namespace SneakHouse.EditorTools
                     Check(game.Expedition.Day == 2 && game.Expedition.Quota > ExpeditionRules.Quota(1),
                         "Winning Day 1 advances to Day 2 with higher quota");
                     game.BeginMission();
+                    CheckArchiveRites(game);
                     game.player.Teleport(game.Expedition.Layout.Exit + Vector3.up * .03f);
                     Check(game.Expedition.TryInteract() && game.Expedition.TryInteract() && game.Finished && !game.Won,
                         "Day 2 under-quota extraction loses the expedition");
@@ -366,6 +367,31 @@ namespace SneakHouse.EditorTools
                     Finish();
                     break;
             }
+        }
+
+        private static void CheckArchiveRites(GameSession game)
+        {
+            var run = game.Expedition;
+            Transform annex = run.Layout.View.Annex;
+            Vector3 memorial = annex.TransformPoint(ModularAnnex.RoomCenter + Vector3.forward);
+            Check(!run.ObjectiveComplete && run.ActionPrompt == null, "No remote rite at the porch");
+            game.player.Teleport(memorial);
+            Check(run.ActionPrompt != null && run.TryInteract() && run.ObjectiveComplete && !run.CanExtract,
+                "Toll completes once without bypassing the quota");
+            Check(run.ActionPrompt == null, "Bell cannot be rung repeatedly");
+            var vigil = new ArchiveRite(game, annex, 3);
+            vigil.Tick(2, false);
+            vigil.Tick(1, true);
+            vigil.Tick(2, false);
+            Check(!vigil.Complete, "Light interrupts a dark vigil");
+            vigil.Tick(1.1f, false);
+            Check(vigil.Complete, "Three uninterrupted dark seconds complete the vigil");
+            var seal = new ArchiveRite(game, annex, 4);
+            Check(!seal.Interact(), "Cannot skip the upper landing");
+            game.player.Teleport(annex.TransformPoint(new Vector3(0, ModularAnnex.UpperFloor, 7.6f)));
+            Check(seal.Interact() && !seal.Complete && !seal.Interact(), "Seal needs two distinct locations");
+            game.player.Teleport(memorial);
+            Check(seal.Interact() && seal.Complete, "Seal resolves at the memorial");
         }
 
         private static void CheckNearSpawnDeferral(GameSession game)

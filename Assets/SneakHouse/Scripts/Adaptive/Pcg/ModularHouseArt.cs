@@ -600,7 +600,7 @@ namespace SneakHouse.Pcg
             else Box(art, "Porch rail", center, size, timber);
         }
 
-        private static void FloorRing(Transform parent, string label, Vector3 position,
+        internal static LineRenderer FloorRing(Transform parent, string label, Vector3 position,
             float radius, float width, Material material, Color tint)
         {
             Transform mark = Child(parent, label, position + Vector3.up * .035f);
@@ -618,6 +618,7 @@ namespace SneakHouse.Pcg
                 float angle = i * (2f * Mathf.PI / ring.positionCount);
                 ring.SetPosition(i, new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * radius);
             }
+            return ring;
         }
 
         internal void DressPickup(EstatePickup kind, Transform pickup)

@@ -85,7 +85,7 @@ namespace SneakHouse
             if (player.IsHidden) { calmTime = 0; wasChasing = false; SetFirstPerson(alwaysFirstPerson); return; }
             bool chasing = false;
             foreach (GuardBrain guard in game.guards)
-                if (guard != null && guard.isActiveAndEnabled && guard.State == GuardBrain.Mode.Chase)
+                if (guard != null && guard.isActiveAndEnabled && guard.IsThreat)
                 { chasing = true; break; }
             if (chasing && !wasChasing && alwaysFirstPerson && IsFirstPerson) game.Notify("It has seen you. RUN!");
             wasChasing = chasing;

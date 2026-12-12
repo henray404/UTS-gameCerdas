@@ -280,6 +280,7 @@ namespace SneakHouse.EditorTools
                     SetStep(13);
                     break;
                 case 13:
+                    Check(game.Expedition.AtExit, "Player remains on the porch after the first movement frames");
                     var voice = game.transform.Find("Estate landmark voice")?.GetComponent<AudioSource>();
                     Check(voice != null && voice.spatialBlend == 1f, "Spatial estate voice created");
                     if (voice.clip == null && game.Elapsed < 3f) return;
@@ -308,6 +309,9 @@ namespace SneakHouse.EditorTools
                     Check(game.Expedition.AtExit, "Player at exit porch");
                     Check(game.Expedition.TryInteract(), "First exit press requests confirmation");
                     Check(game.Expedition.ConfirmingExit, "Confirmation flag set");
+                    typeof(GameSession).GetProperty(nameof(GameSession.Elapsed), Members).SetValue(game, game.Elapsed + 5f);
+                    Check(!game.Expedition.ConfirmingExit && game.Expedition.TryInteract() && !game.Finished,
+                        "An expired exit prompt cannot lose the run on the next press");
                     SetStep(15);
                     break;
                 case 15:
@@ -563,7 +567,13 @@ namespace SneakHouse.EditorTools
                 if (taken < 4)
                 {
                     if (firstLoot == null) firstLoot = item;
+                    Vector3 here = item.Root.transform.position;
+                    Check(game.TryAmbushPoint(here, out Vector3 active) && active == here,
+                        "Guard targets a real expedition relic");
                     Check(game.Expedition.TryInteract(), $"Pickup relic #{taken + 1} succeeds");
+                    Check(!game.TryAmbushPoint(here, out Vector3 remaining) || remaining != here,
+                        "Packed relic is no longer an ambush target");
+                    Check(game.Expedition.NextSpawnAt <= game.Elapsed + 6f, "Early theft advances the first wave");
                     taken++;
                 }
                 else

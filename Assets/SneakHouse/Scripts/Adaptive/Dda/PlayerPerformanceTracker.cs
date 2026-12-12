@@ -77,7 +77,7 @@ namespace SneakHouse
             foreach (GuardBrain g in game.guards)
             {
                 if (g == null || !g.isActiveAndEnabled) continue;
-                if (g.State == GuardBrain.Mode.Chase) chasing = true;
+                if (g.IsThreat) chasing = true;
                 if (g.CanSeePlayer) seeing = true;
             }
             IsChasedNow = chasing;

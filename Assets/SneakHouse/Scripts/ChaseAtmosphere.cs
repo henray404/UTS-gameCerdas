@@ -61,7 +61,7 @@ namespace SneakHouse
             GuardBrain nearest = null;
             foreach (GuardBrain guard in game.guards)
             {
-                if (guard == null || !guard.isActiveAndEnabled || guard.State != GuardBrain.Mode.Chase) continue;
+                if (guard == null || !guard.isActiveAndEnabled || !guard.IsThreat) continue;
                 float distance = Vector3.Distance(game.player.transform.position, guard.transform.position);
                 BeingChased = true;
                 if (distance < NearestChaserDistance) { NearestChaserDistance = distance; nearest = guard; }

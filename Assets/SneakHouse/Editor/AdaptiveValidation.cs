@@ -94,6 +94,7 @@ namespace SneakHouse.EditorTools
                     SessionState.SetFloat(Prefix + "visionBefore", game.guards[0].visionDistance);
                     SessionState.SetInt(Prefix + "cansBefore", game.player.Distractions.Remaining);
                     game.BeginMission();
+                    CheckStealth(game);
                     // Test mid-mission rubber band: 2 hits within 60s triggers 45s relief, then fatal 3rd hit + alerts.
                     Check(!game.PerformanceTracker.ApplySanityDamage(20f, out bool r1) && !r1, "1st hit does not trigger relief");
                     Check(!game.PerformanceTracker.ApplySanityDamage(20f, out bool r2) && r2, "2nd hit triggers 45s relief");
@@ -167,6 +168,39 @@ namespace SneakHouse.EditorTools
                     Finish();
                     break;
             }
+        }
+
+        private static void CheckStealth(GameSession game)
+        {
+            GuardBrain guard = game.guards[0];
+            Vector3 origin = guard.transform.position;
+            game.EmitNoise(origin, 200f, "Dropped can");
+            Check(guard.State == GuardBrain.Mode.Investigate && game.guards[1].State == GuardBrain.Mode.Investigate,
+                "One can draws multiple guards");
+            GuardBrain.SharedDecoys.RegisterCanAndCheckIgnore(origin.x, origin.z, Time.time, TelemetryLog.CurrentPolicy, out int count);
+            Check(count == 2, "Two impacts count twice, not once per listening guard");
+
+            Vector3 forward = guard.transform.forward;
+            for (int i = 0; i < 4 && !guard.Sees(origin + forward * .65f); i++)
+            {
+                guard.transform.Rotate(0, 90, 0);
+                forward = guard.transform.forward;
+            }
+            float now = Time.time;
+            game.player.Teleport(origin - forward * .65f);
+            guard.Step(0, now);
+            Check(!guard.IsThreat, "A silent approach behind a guard does not trigger an attack");
+            game.player.Teleport(origin + forward * .65f);
+            guard.Step(0, now);
+            Check(guard.State == GuardBrain.Mode.Attack && guard.IsThreat, "Facing the player starts a visible windup");
+            game.player.Teleport(origin + forward * 1.6f);
+            guard.Step(0, now + MonsterTactics.AttackTelegraphSec + .01f);
+            Check(guard.State == GuardBrain.Mode.Retreat && game.PerformanceTracker.HitsTaken == 0,
+                "Stepping beyond reach during windup avoids damage");
+            game.player.Teleport(origin - forward * .65f);
+            guard.Step(0, now + .5f);
+            game.EmitNoise(origin, 10f, "Running footsteps");
+            Check(guard.State == GuardBrain.Mode.Retreat, "Footsteps do not cancel recovery");
         }
 
         private static void ValidatePrivacyDeletion()

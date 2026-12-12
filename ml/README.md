@@ -98,6 +98,8 @@ Training panjang dijalankan di lab `dnp` lewat `gpurun` dengan build Linux headl
 
 Model prediksi kegagalan misi berikutnya (`SkillPredictor`) menggunakan logistic regression (NumPy + SciPy L-BFGS-B) atas pasangan misi berurutan dari `ml/data/telemetry_missions.csv`:
 
+Before collecting telemetry, prepare the disposable project and player identity described in [Tests/README.md](../Tests/README.md#unity-integration). Do not run collection against your normal game profile.
+
 ```bash
 # Kumpulkan 160 misi ThiefBot secara batch (di salinan /tmp terisolasi):
 Unity -batchmode -nographics -projectPath /tmp/sneakhouse-level-validation \

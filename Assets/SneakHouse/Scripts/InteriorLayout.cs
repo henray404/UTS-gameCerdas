@@ -38,6 +38,12 @@ namespace SneakHouse
             CurrentSeed = GameSession.LayoutSeed;
             if (!Generate(CurrentSeed)) UseFallback("Invalid room catalogue");
         }
+        private void Start()
+        {
+            // The navigation result survives Awake; the scene-loading flags do not.
+            if (Validated && !UsingFallback && CurrentRooms.Length == 3)
+                gameObject.AddComponent<CampaignRoomDressing>().Dress(CurrentRooms, GetComponent<HouseShell>());
+        }
         public int[] ChoicesForSeed(int seed)
         {
             var random = new System.Random(seed); int[] choices = new int[rooms.Length];

@@ -98,6 +98,13 @@ namespace SneakHouse
         {
             GameSession game = FindFirstObjectByType<GameSession>();
             if (game == null || game.guards == null || game.guards.Length == 0 || game.guards[0] == null) return;
+            // The menu showcase disables every guard; a guard's Update cannot start a training session there.
+            if (Looping && game.Phase == GameSession.ScreenState.MainMenu)
+            {
+                if (!LoopComplete) game.StartLevel(NextLevel());
+                else if (!Application.isEditor) Application.Quit();
+                return;
+            }
             GuardBrain first = game.guards[0];
             if (first.GetComponent<HunterDecision>() != null) return;
             HunterDecision decision = first.gameObject.AddComponent<HunterDecision>();
@@ -274,6 +281,8 @@ namespace SneakHouse
         }
         private static void Flat(Vector3 v, out float x, out float z) { x = v.x; z = v.z; }
 
+        private static bool LoopComplete => TargetEpisodes > 0 && CompletedEpisodes >= TargetEpisodes;
+
         private void Update()
         {
             GameSession game = GameSession.Instance;
@@ -285,22 +294,21 @@ namespace SneakHouse
                 offset.y = 0;
                 if (offset.magnitude < ExitRadius) exitTime += Time.deltaTime;
             }
+            if (Looping && game.Phase == GameSession.ScreenState.Playing && !ended && game.Elapsed > MaxMissionSeconds)
+            {
+                timedOut = true;
+                game.End(false);
+            }
             if (game.Finished && !ended) EndMission(game);
             if (!Looping) return;
-            if (game.Phase == GameSession.ScreenState.Playing && !ended && game.Elapsed > MaxMissionSeconds)
-            {
-                timedOut = true; EndMission(game); game.Restart(); return;
-            }
-            bool done = TargetEpisodes > 0 && CompletedEpisodes >= TargetEpisodes;
-            if (game.Phase == GameSession.ScreenState.MainMenu) game.StartLevel(NextLevel());
-            else if (game.Phase == GameSession.ScreenState.Briefing && game.MissionReady)
+            if (game.Phase == GameSession.ScreenState.Briefing && game.MissionReady)
             {
                 game.PersistRecords = false; game.BeginMission(); Time.timeScale = TrainSpeed;
             }
             else if (game.Phase == GameSession.ScreenState.Results && ended && Time.unscaledTime >= restartAt)
             {
                 // The editor runner exits itself; a player build has nothing else to stop it.
-                if (done) { if (!Application.isEditor) Application.Quit(); }
+                if (LoopComplete) { if (!Application.isEditor) Application.Quit(); }
                 else game.StartLevel(NextLevel());
             }
         }

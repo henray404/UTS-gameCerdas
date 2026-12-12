@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using SneakHouse;
+using SneakHouse.EditorTools;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -31,17 +32,10 @@ namespace SneakHouseEditor
             }
             try
             {
-                string project = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-                if (project != "/tmp/sneakhouse-level-validation" ||
-                    PlayerSettings.companyName != "SneakHouse Validation" ||
-                    PlayerSettings.productName != "Campaign Validation")
-                    throw new InvalidOperationException("Use /tmp/sneakhouse-level-validation with company " +
-                        "SneakHouse Validation and product Campaign Validation. Source profile must remain untouched.");
-                if (EditorApplication.isPlayingOrWillChangePlaymode)
-                    throw new InvalidOperationException("Start validation from Edit Mode.");
+                ValidationSandbox.Require();
                 PlayerPrefs.DeleteKey(GameSession.ProgressKey);
                 ScoreStore.Delete();
-                TelemetryLog.DeleteAllLocalData();
+                if (!TelemetryLog.DeleteAllLocalData()) throw new IOException("Could not clear validation telemetry.");
                 TelemetryLog.SetWritingEnabled(false);
                 AdaptiveDdaController.SetDdaEnabled(false);
                 PlayerPrefs.Save();

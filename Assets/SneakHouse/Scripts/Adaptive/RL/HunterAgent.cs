@@ -40,7 +40,12 @@ namespace SneakHouse
             if (inference)
             {
                 ModelAsset model = Resources.Load<ModelAsset>(ModelResource);
-                if (model != null) { behavior.Model = model; behavior.BehaviorType = BehaviorType.InferenceOnly; }
+                if (model != null)
+                {
+                    behavior.Model = model;
+                    behavior.BehaviorType = BehaviorType.InferenceOnly;
+                    Debug.Log("HUNTER PPO: loaded shipped model '" + model.name + "' for inference.");
+                }
                 else Debug.LogWarning("HUNTER: no Resources/" + ModelResource + ".onnx; PPO eval falls back to the GoLastKnown heuristic.");
             }
             return guard.AddComponent<HunterAgent>();

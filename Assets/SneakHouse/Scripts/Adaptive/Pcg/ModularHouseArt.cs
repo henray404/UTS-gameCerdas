@@ -18,6 +18,7 @@ namespace SneakHouse.Pcg
         private static Mesh cubeMesh, ceilingMesh, cylinderMesh;
         private readonly Dictionary<GameObject, Bounds> modelBounds = new Dictionary<GameObject, Bounds>();
         private static readonly Color WarmLight = new Color(1f, .64f, .34f);
+        private static readonly Color MoonLight = new Color(.60f, .69f, .86f);
         private static readonly Color RelicLight = new Color(.27f, .96f, .80f);
         private static readonly Color BatteryLight = new Color(.31f, .82f, 1f);
 
@@ -72,7 +73,7 @@ namespace SneakHouse.Pcg
                 CollectClosedWalls(cell, i == 0, closed);
                 if (closed.Count > 0)
                 {
-                    int primaryIdx = Math.Abs(roomHash) % closed.Count;
+                    int primaryIdx = (int)(Math.Abs((long)roomHash) % closed.Count);
                     int primaryWall = closed[primaryIdx];
                     Transform primary = WallUnit(art, center, span, primaryWall,
                         LateralOffset(cell, primaryWall, roomHash));
@@ -107,6 +108,127 @@ namespace SneakHouse.Pcg
             DressPorch(art, art.InverseTransformPoint(view.EntranceExitPosition));
             return hides.ToArray();
         }
+
+        // Called after candidate selection. All mounts face +X and sit against a closed wall.
+        internal void DressSelected(ModularGridView view)
+        {
+            Transform gallery = Child(view.transform, "Estate collections", Vector3.zero);
+            var closed = new List<int>(4);
+            for (int i = 0; i < view.Cells.Count; i++)
+            {
+                GridCell cell = view.Cells[i];
+                CollectClosedWalls(cell, i == 0, closed);
+                if (closed.Count == 0) continue;
+                int hash = unchecked(view.GeneratedSeed * 397 ^ i * 0x45D9F3B);
+                int wall = closed[(int)(Math.Abs((long)hash) % closed.Count)];
+                float furniture = LateralOffset(cell, wall, hash);
+                float side = furniture == 0f ? ((hash & 8) == 0 ? -1f : 1f) : -Mathf.Sign(furniture);
+                Transform unit = WallUnit(gallery, gallery.InverseTransformPoint(view.RoomCenter(i)),
+                    ModularGridView.CellSize, wall, side * 1.50f);
+                Transform mount = Child(unit, "Estate wall collection", new Vector3(-.36f, 1.68f, 0f));
+                switch (cell.Role)
+                {
+                    case GridRoomRole.Entrance: EstatePortrait(mount, hash); break;
+                    case GridRoomRole.ResourceCache: PressureStation(mount, hash); break;
+                    case GridRoomRole.EnemyNest: MourningShrine(mount, hash); break;
+                    case GridRoomRole.LootCache: MeridianCase(mount, hash); break;
+                    default:
+                        if ((hash & 32) == 0) FolioRack(mount, hash);
+                        else EstatePortrait(mount, hash);
+                        break;
+                }
+            }
+
+            Vector3 porch = gallery.InverseTransformPoint(view.EntranceExitPosition);
+            Transform gate = Child(gallery, "Carriage bell pavilion", porch +
+                new Vector3(0f, 0f, -ModularGridView.CellSize * .5f + .12f));
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Box(gate, "Bell post", new Vector3(side * 1.05f, 1.25f, 0f), new Vector3(.18f, 2.5f, .18f), timber);
+                Box(gate, "Signal collar", new Vector3(side * 1.05f, 1.70f, 0f), new Vector3(.20f, .06f, .20f), teal);
+            }
+            Box(gate, "Bell yoke", Vector3.up * 2.44f, new Vector3(2.46f, .18f, .24f), warmWood);
+            Cylinder(gate, "Bell crown", 2.24f, .21f, .24f, stone);
+            Cylinder(gate, "Bell shoulder", 2.09f, .35f, .18f, stone);
+            Cylinder(gate, "Flared bell mouth", 1.97f, .49f, .10f, warmWood);
+            Cylinder(gate, "Signal clapper", 1.86f, .12f, .14f, teal);
+        }
+
+        private void EstatePortrait(Transform p, int hash)
+        {
+            Box(p, "Portrait moulding", Vector3.zero, new Vector3(.08f, 1.22f, .90f), warmWood);
+            Box(p, "Stone cameo ground", Vector3.right * .055f, new Vector3(.05f, 1.08f, .76f), stone);
+            float facing = (hash & 16) == 0 ? 1f : -1f;
+            Medallion(p, "Ancestor in profile", .10f, .16f, facing * .05f, .35f, plaster);
+            Box(p, "Profile nose", new Vector3(.11f, .15f, facing * .22f), new Vector3(.05f, .07f, .09f), plaster);
+            Medallion(p, "Shoulder relief", .10f, -.16f, 0f, .40f, plaster);
+            Box(p, "Accession plate", new Vector3(.10f, -.46f, 0f), new Vector3(.03f, .045f, .26f), amber);
+        }
+
+        private void FolioRack(Transform p, int hash)
+        {
+            Box(p, "Archive cabinet back", Vector3.zero, new Vector3(.065f, 1.06f, 1.13f), timber);
+            for (int row = 0; row < 2; row++)
+            {
+                float y = -.47f + row * .51f;
+                Box(p, "Catalogue shelf", new Vector3(.11f, y, 0f), new Vector3(.29f, .07f, 1.22f), warmWood);
+                for (int file = 0; file < 4; file++)
+                {
+                    float h = .24f + .035f * ((hash >> (file + row * 4)) & 3);
+                    float z = -.39f + file * .25f;
+                    Box(p, "Bound estate ledger", new Vector3(.13f, y + .035f + h * .5f, z),
+                        new Vector3(.20f, h, .20f), ((file + row) & 1) == 0 ? warmWood : stone);
+                    Box(p, "Paper spine label", new Vector3(.238f, y + .15f, z),
+                        new Vector3(.012f, .085f, .12f), plaster);
+                }
+            }
+        }
+
+        private void MeridianCase(Transform p, int hash)
+        {
+            Box(p, "Meridian shadow box", Vector3.zero, new Vector3(.08f, 1.19f, 1.11f), timber);
+            Medallion(p, "Instrument bezel", .065f, .04f, 0f, .90f, warmWood);
+            Medallion(p, "Slate instrument dial", .12f, .04f, 0f, .79f, stone);
+            for (int i = 0; i < 2; i++)
+                Surface(p, "Engraved meridian", CubeMesh, new Vector3(.16f, .04f, 0f),
+                    new Vector3(.02f, .74f, .022f), Quaternion.Euler(45f + i * 90f, 0f, 0f), plaster);
+            Surface(p, "Alidade", CubeMesh, new Vector3(.18f, .04f, 0f), new Vector3(.04f, .86f, .05f),
+                Quaternion.Euler(15f + ((hash >> 3) & 7) * 18f, 0f, 0f), amber);
+            Medallion(p, "Pivot boss", .21f, .04f, 0f, .12f, warmWood);
+        }
+
+        private void MourningShrine(Transform p, int hash)
+        {
+            Surface(p, "Funerary lozenge", CubeMesh, Vector3.zero, new Vector3(.08f, .74f, .74f),
+                Quaternion.Euler(45f, 0f, 0f), timber);
+            Medallion(p, "Eclipse disc", .07f, .04f, 0f, .49f, plaster);
+            Medallion(p, "Eclipse shadow", .12f, .075f, (hash & 16) == 0 ? .07f : -.07f, .43f, stone);
+            for (int i = -1; i <= 1; i++)
+            {
+                float drop = i == 0 ? .53f : .32f;
+                Box(p, "Votive chain", new Vector3(.065f, -.26f - drop * .5f, i * .23f),
+                    new Vector3(.024f, drop, .025f), warmWood);
+                Medallion(p, "Votive token", .075f, -.26f - drop, i * .23f, .10f, amber);
+            }
+        }
+
+        private void PressureStation(Transform p, int hash)
+        {
+            Box(p, "Boiler plate", Vector3.zero, new Vector3(.08f, .74f, 1.02f), stone);
+            for (int i = 0; i < 2; i++)
+            {
+                float z = i == 0 ? -.24f : .24f;
+                Box(p, "Steam riser", new Vector3(.07f, -.40f, z), new Vector3(.08f, .94f, .09f), warmWood);
+                Medallion(p, "Gauge rim", .12f, .10f, z, .36f, timber);
+                Medallion(p, "Porcelain gauge", .17f, .10f, z, .29f, plaster);
+                Surface(p, "Gauge needle", CubeMesh, new Vector3(.21f, .10f, z),
+                    new Vector3(.02f, .22f, .027f), Quaternion.Euler((hash >> (i * 4) & 7) * 19f, 0f, 0f), timber);
+            }
+        }
+
+        private static void Medallion(Transform p, string name, float x, float y, float z, float diameter,
+            Material material) => Surface(p, name, CylinderMesh, new Vector3(x, y, z),
+            new Vector3(diameter, .046f, diameter), Quaternion.Euler(0f, 0f, 90f), material);
 
         private void DressRoomStructure(Transform art, Vector3 center, float span, int roomIndex)
         {
@@ -213,6 +335,8 @@ namespace SneakHouse.Pcg
             Vector3 post = alongX ? new Vector3(.16f, sill, .32f) : new Vector3(.32f, sill, .16f);
             lintel.y = sill + .095f;
             Box(art, "Timber header", lintel, head, warmWood);
+            Box(art, "Estate lintel seal", lintel, alongX ? new Vector3(.21f, .11f, .34f) :
+                new Vector3(.34f, .11f, .21f), amber);
             lintel.y = sill * .5f;
             Vector3 jamb = along * (width * .5f + .05f);
             Box(art, "Timber jamb", lintel + jamb, post, warmWood);
@@ -298,7 +422,7 @@ namespace SneakHouse.Pcg
                 else
                 {
                     Place(lantern, unit, top, new Vector3(.27f, .37f, .27f));
-                    Lamp(unit, "Cabinet lantern", top + new Vector3(.22f, .31f, 0f), WarmLight, 4.6f, 1.55f);
+                    Lamp(unit, "Cabinet lantern", top + new Vector3(.32f, .31f, 0f), MoonLight, 5.2f, 2.15f);
                     if ((roomHash & 8) == 0)
                         Place(radio, unit, new Vector3(0f, bounds.max.y + .006f, .34f), new Vector3(.30f, .26f, .30f), 95f);
                 }
@@ -349,8 +473,8 @@ namespace SneakHouse.Pcg
         {
             Box(parent, "Lantern shelf", ledge - Vector3.up * .05f, new Vector3(.44f, .10f, .42f), timber);
             Place(lantern, parent, ledge, new Vector3(.29f, .39f, .29f), yaw);
-            Lamp(parent, "Wall lantern", ledge + Quaternion.Euler(0f, yaw, 0f) * new Vector3(.27f, .25f, 0f),
-                WarmLight, 4.8f, 1.32f);
+            Lamp(parent, "Wall lantern", ledge + Quaternion.Euler(0f, yaw, 0f) * new Vector3(.42f, .25f, 0f),
+                WarmLight, 5.4f, 2.05f);
         }
 
         private void DressPorch(Transform art, Vector3 porch)

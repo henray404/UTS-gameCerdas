@@ -117,12 +117,11 @@ Baris perilaku inilah yang menjawab poin "adaptasi tidak hanya mengubah angka st
 
 | Yang harus ditunjukkan | Cara menunjukkannya |
 |---|---|
-| PCG menghasilkan variasi | Panel F2 menampilkan kandidat layout dan skornya, plus layout yang terpilih. Tool capture menyimpan 2 layout dengan D berbeda. |
-| DDA membaca performa | Panel F2 menampilkan metrik live (alert, hit, waktu chase, baterai) beserta P dan S. |
-| DDA mengubah lebih dari 1 parameter | Layar hasil menambah bagian **"Adaptation"** berisi diff sebelum → sesudah, contohnya: `D .58 → .44: monster 3→2, vision 6.5→5.6 m, kaleng 3→4, baterai 1→2, monster kabur dari senter`. |
-| NPC punya decision making | F1: state HFSM, skor utility, peran (pengejar/pencegat), isi memori. |
-| Dampak terlihat | Tombol F3 (khusus mode debug) memaksa profil rendah atau tinggi, untuk perbandingan langsung di video. |
-| ML (kalau dipakai) | F2 menampilkan P(gagal) dari model dan bobotnya terhadap S. |
+| Variasi PCG dan spawn aman | Di briefing Expedition, tekan F3 untuk Low lalu High dan buka F2 lagi setelah reload. Bandingkan seed, skor layout, kandidat, waktu kedatangan, dan log spawn. |
+| Data performa dan DDA | Biarkan F3 di `Auto`. Main Campaign sampai kewalahan, lihat F2 (alert, hit, detik chase) dan catat perbedaan D serta parameter di Results dan briefing berikutnya. |
+| Deteksi, memori, dan keputusan | Di Campaign 5/6, tunjukkan tiga atau lebih penjaga aktif. Perlihatkan dinding memutus FOV, bunyi kaleng memicu Investigate, lalu Chase → Search di F1 bersama memori, peran, dan skor Utility. |
+| Navigasi dan extraction | Di Expedition, isi empat slot, keluar dengan kuota tercapai, lalu lanjut Day 2. Perlihatkan pengambilan item, rute kembali ke teras berlonceng, dan apa yang terjadi jika kuota tidak terpenuhi. |
+| ML dan batas bukti | F2 menampilkan P(gagal). Laporkan AUC vs baseline dan bahwa data berasal dari bot. F3 hanya pembanding; perubahan `Auto` adalah bukti adaptasi. |
 
 ## 7. ML (pengembangan)
 
@@ -161,4 +160,4 @@ Pemetaan fase ini ke materi Pertemuan 9–14 dan pembagian tugas 3 orang ada di 
 - **Pemain sengaja kalah supaya lebih mudah:** bisa diterima untuk tugas ini, cukup disebutkan di laporan.
 - **Penilaian 27 × N kandidat lambat:** dibagi ke beberapa frame di layar briefing.
 - **Monster terasa curang di D tinggi:** setiap serangan wajib ada tanda (telegraph), dan monster tidak boleh menembus dinding.
-- **Dokumen lain belum sinkron:** `LAPORAN-SISTEM-LEVEL.md`, `PANDUAN-DEMO-TIGA-ORANG.md`, dan `script.md` masih menjelaskan versi top-down tanpa DDA. Perlu ditulis ulang di Fase 6.
+- **Bukti demo:** gunakan skenario pada bagian 6 untuk versi first person saat ini. Naskah lama bukan sumber untuk kontrol, arsitektur, atau hasil uji versi ini.

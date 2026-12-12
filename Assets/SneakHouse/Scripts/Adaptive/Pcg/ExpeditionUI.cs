@@ -7,6 +7,10 @@ namespace SneakHouse
     {
         private readonly GameSession game;
         private GUIStyle title, body, small, line, slot, marker, report, primary, secondary;
+        private GUIStyle status, prompt, warning;
+        private static readonly Color Shade = new Color(.035f, .029f, .023f, .88f);
+        private static readonly Color Brass = new Color(.91f, .72f, .41f);
+        private readonly GUIContent interaction = new GUIContent();
         private Vector2 reportScroll;
 
         internal ExpeditionUI(GameSession game) { this.game = game; }
@@ -39,7 +43,11 @@ namespace SneakHouse
             body = Label(game.bodyFont, 24);
             small = Label(game.bodyFont, 19);
             line = new GUIStyle(small) { alignment = TextAnchor.MiddleLeft };
-            slot = new GUIStyle(small) { fontSize = 17, clipping = TextClipping.Clip };
+            slot = Label(null, 23);
+            slot.normal.textColor = LowPolyUI.Cream;
+            status = new GUIStyle(slot) { alignment = TextAnchor.MiddleLeft };
+            prompt = new GUIStyle(slot) { fontSize = 25, fontStyle = FontStyle.Bold };
+            warning = new GUIStyle(prompt) { normal = { textColor = new Color(1f, .59f, .42f) } };
             marker = Label(null, 12);
             marker.fontStyle = FontStyle.Bold;
             report = new GUIStyle(line) { alignment = TextAnchor.UpperLeft };
@@ -61,12 +69,14 @@ namespace SneakHouse
             {
                 bool ready = run.Layout != null;
                 GUI.Label(new Rect(x + 28, 206, 664, 70), "ENDLESS EXPEDITION", title);
-                GUI.Label(new Rect(x + 36, 289, 648, 40), $"Day {run.Day}  /  Quota {run.Quota}   |   {AdaptiveDebugUI.DifficultyLabel(run.TargetDifficulty)}", body);
+                GUI.Label(new Rect(x + 36, 284, 648, 40), $"Day {run.Day}   /   Quota {run.Quota}   /   4 slots", body);
                 string details = ready
-                    ? "Fill four slots with valuables and bring enough back to the entrance porch. Batteries restore flashlight charge; pills restore sanity.\n\nE  Take / exit     F  Hide / leave     T  Flashlight\n1–4  Select slot     G  Drop     Q  Drop can"
+                    ? "Meet the quota and return to the porch.\nTaking a relic wakes the house.\n\nWASD  Move     Shift  Run     C  Sneak\nE  Take / exit     F  Hide     T  Flashlight\n1–4  Select     G  Drop     Q  Distract"
                     : "No playable layout was selected.\n" + (string.IsNullOrEmpty(run.ResultReason) ? game.Message : run.ResultReason);
-                GUI.Label(new Rect(x + 44, 333, 632, 180), details, body);
-                GUI.Label(new Rect(x + 36, 518, 648, 36), "F2 Layout diagnostics  /  F3 Reroll with next difficulty", small);
+                GUI.Label(new Rect(x + 44, 329, 632, 205), details, body);
+                GUI.Label(new Rect(x + 36, 532, 648, 36), run.DebugVisible
+                    ? AdaptiveDebugUI.DifficultyLabel(run.TargetDifficulty) + "   /   F3 Reroll difficulty"
+                    : "Batteries restore charge. Pills restore sanity.", small);
                 if (LowPolyUI.Button(new Rect(x + 44, 586, 306, 70), ready ? "Begin" : "Reroll", primary))
                 {
                     if (ready) game.BeginMission();
@@ -98,37 +108,68 @@ namespace SneakHouse
 
         private void Hud(ModularExpedition run)
         {
-            LowPolyUI.Board(new Rect(22, 22, 408, 134));
-            string wave = run.NextSpawnAt is float due ? MissionFlowUI.FormatTime(Mathf.Max(0, due - game.Elapsed)) : "none scheduled";
-            GUI.Label(new Rect(38, 34, 376, 33), $"Day {run.Day}  /  Carried {run.CarriedValue} of {run.Quota}", body);
-            GUI.Label(new Rect(38, 74, 376, 24), $"Charge {run.Charge:P0}    Sanity {run.Sanity:P0}", line);
-            GUI.Label(new Rect(38, 98, 376, 24), $"Enemies {run.ActiveEnemies}    Next wave: {wave}", line);
-            GUI.Label(new Rect(38, 122, 376, 24), $"Elapsed {MissionFlowUI.FormatTime(game.Elapsed)}    F2  Diagnostics", line);
+            if (Event.current.type != EventType.Repaint) return;
+            bool met = run.CarriedValue >= run.Quota;
+            LowPolyUI.Fill(new Rect(22, 22, 394, 99), Shade);
+            LowPolyUI.Fill(new Rect(22, 22, 5, 99), Brass);
+            GUI.Label(new Rect(44, 31, 350, 36), $"Day {run.Day}     Quota   {run.CarriedValue} / {run.Quota}", status);
+            LowPolyUI.Fill(new Rect(44, 69, 350 * Mathf.Clamp01(run.CarriedValue / (float)run.Quota), 4), Brass);
+            GUI.Label(new Rect(44, 77, 350, 36), $"Charge {run.Charge:P0}     Sanity {run.Sanity:P0}", status);
 
-            LowPolyUI.Board(new Rect(328, 752, 784, 128));
-            PlayerHiding hiding = game.player != null ? game.player.Hiding : null;
-            ModularPickup nearest = run.NearestPickup;
-            string hint = hiding != null && hiding.IsHidden
-                ? hiding.Compromised ? "Spotted in hiding. [F] Leave" : "Hidden. [F] Leave"
-                : run.ConfirmingExit ? "[E] Again: confirm exit"
-                : run.AtExit ? run.CarriedValue >= run.Quota ? "[E] Exit with quota met" : "[E] Exit below quota (ends expedition)"
-                : nearest != null ? $"[E] Take {nearest.Label}" + (nearest.Value > 0 ? $" (+{nearest.Value})" : "")
-                : !string.IsNullOrEmpty(game.Message) ? game.Message : "Return to the entrance porch with enough loot.";
-            if (hiding != null && !hiding.IsHidden && hiding.NearestSpot != null)
-                hint += "    [F] Hide";
-            GUI.Label(new Rect(342, 756, 756, 31), hint, small);
-            for (int i = 0; i < 4; i++)
+            PlayerStamina stamina = game.player.Stamina;
+            if (stamina != null && stamina.Normalized < 1f)
             {
-                var item = run.Slots[i];
-                bool selected = i == run.SelectedSlot;
-                var box = new Rect(342 + 190 * i, 789, 184, 53);
-                LowPolyUI.Inset(box);
-                if (selected) LowPolyUI.Fill(new Rect(box.x + 5, box.y + 4, box.width - 10, 3), LowPolyUI.Green);
-                string label = item == null ? "Empty" : item.Value > 0 ? $"{item.Label} (+{item.Value})" : item.Label;
-                GUI.Label(box, $"{i + 1}{(selected ? "  Selected" : "")}\n{label}", slot);
+                LowPolyUI.Fill(new Rect(22, 128, 394, 44), Shade);
+                GUI.Label(new Rect(44, 131, 155, 36), stamina.Exhausted ? "Recovering" : "Stamina", status);
+                LowPolyUI.Fill(new Rect(198, 146, 196, 8), LowPolyUI.Muted);
+                LowPolyUI.Fill(new Rect(198, 146, 196 * stamina.Normalized, 8), stamina.Exhausted ? LowPolyUI.Red : Brass);
             }
-            int cans = game.player != null && game.player.Distractions != null ? game.player.Distractions.Remaining : 0;
-            GUI.Label(new Rect(342, 844, 756, 27), $"1–4  Select    G  Drop    Q  Drop can ({cans})    T  Flashlight    Esc  Pause", small);
+
+            PlayerHiding hiding = game.player.Hiding;
+            string hint = null;
+            if (hiding.IsHidden) hint = hiding.Compromised ? "Spotted!  [F] Leave" : "Hidden   [F] Leave";
+            else if (run.AtExit)
+            {
+                if (run.ConfirmingExit)
+                    hint = met ? "[E] Confirm extraction" : "[E] Confirm loss of expedition. Step away to cancel.";
+                else if (run.CarriedValue == 0) hint = $"Find relics worth {run.Quota}. Return here to escape.";
+                else hint = met ? "[E] Leave with quota met" : "[E] Leave early and lose expedition";
+            }
+            else
+            {
+                ModularPickup item = run.NearestPickup;
+                if (item != null) hint = item.Value > 0 ? $"[E] Take {item.Label}  +{item.Value}" : $"[E] Use {item.Label}";
+                if (hiding.NearestSpot != null) hint = hint == null ? "[F] Hide" : hint + "     [F] Hide";
+            }
+            if (hint != null)
+            {
+                interaction.text = hint;
+                float width = Mathf.Min(1080, prompt.CalcSize(interaction).x + 52);
+                Rect box = new Rect(720 - width / 2, 526, width, 54);
+                LowPolyUI.Fill(box, Shade);
+                bool losing = !met && run.AtExit && (run.ConfirmingExit || run.CarriedValue > 0);
+                GUI.Label(box, interaction, losing || hiding.Compromised ? warning : prompt);
+            }
+
+            if (game.HasNotification || met)
+            {
+                Rect notice = new Rect(225, 682, 990, 54);
+                LowPolyUI.Fill(notice, Shade);
+                GUI.Label(notice, game.HasNotification ? game.Message : "Quota met. Follow the lantern back to the porch.", slot);
+            }
+            for (int i = 0; i < run.Slots.Count; i++)
+            {
+                ModularPickup item = run.Slots[i];
+                bool selected = i == run.SelectedSlot;
+                Rect box = new Rect(225 + 249 * i, 744, 243, 82);
+                LowPolyUI.Fill(box, selected ? LowPolyUI.Blood : Shade);
+                if (selected) LowPolyUI.Fill(new Rect(box.x, box.y, box.width, 4), Brass);
+                string label = item == null ? $"{i + 1}\nEmpty" : $"{i + 1}    +{item.Value}\n{item.Label}";
+                GUI.Label(box, label, slot);
+            }
+            int cans = game.player.Distractions.Remaining;
+            LowPolyUI.Fill(new Rect(225, 832, 990, 46), Shade);
+            GUI.Label(new Rect(225, 832, 990, 46), $"1–4  Select      G  Drop      Q  Distract ({cans})      T  Flashlight      Esc  Pause", slot);
         }
 
         private void Diagnostics(ModularExpedition run)
@@ -155,9 +196,9 @@ namespace SneakHouse
                 GUI.Label(new Rect(872, y, 526, 34), $"No layout selected  /  D {run.TargetDifficulty:F3}", line);
                 y += 40;
             }
-            GUI.Label(new Rect(872, y, 526, 26), $"Wave: {run.SpawnStatus}", line);
-            if (!string.IsNullOrEmpty(run.SpawnLog))
-                GUI.Label(new Rect(872, y + 25, 526, 22), $"Spawn: {run.SpawnLog}", line);
+            string wave = run.NextSpawnAt is float due ? MissionFlowUI.FormatTime(Mathf.Max(0, due - game.Elapsed)) : "none";
+            GUI.Label(new Rect(872, y, 526, 25), $"Enemies {run.ActiveEnemies}   Next: {wave}   Time: {MissionFlowUI.FormatTime(game.Elapsed)}", line);
+            GUI.Label(new Rect(872, y + 25, 526, 22), string.IsNullOrEmpty(run.SpawnLog) ? run.SpawnStatus : run.SpawnLog, line);
             PlayerProfile pp = TelemetryLog.CurrentProfile;
             GUI.Label(new Rect(872, y + 48, 526, 24),
                 $"DDA D={game.ActiveDifficulty.D:F2} S={AdaptiveDdaController.CurrentSkill:F2} P(fail)={(AdaptiveDdaController.LastFailProbability >= 0f ? AdaptiveDdaController.LastFailProbability.ToString("F2") : "n/a")} | Style {pp.LongTerm.DominantName()} ({pp.Confidence:P0})", line);

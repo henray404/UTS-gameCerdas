@@ -126,12 +126,16 @@ namespace SneakHouse
             if (Button(new Rect(200, 446, 380, 56), "Select Level", false)) OpenLevels();
             if (Button(new Rect(200, 512, 380, 56), "Leaderboard", false)) OpenRecords();
             if (Button(new Rect(200, 578, 380, 52), "How to Play", false)) showGuide = true;
-            if (Button(new Rect(200, 640, 380, 50), "Endless Expedition")) game.StartExpedition();
-            string ddaLabel = "DDA: " + (AdaptiveDdaController.DdaEnabled ? "ON" : "OFF");
-            if (Button(new Rect(200, 700, 184, 44), ddaLabel, false))
+            if (Button(new Rect(200, 640, 380, 50), "Endless Expedition", false)) game.StartExpedition();
+            string ddaLabel = "Adaptive difficulty: " + (AdaptiveDdaController.DdaEnabled ? "ON" : "OFF");
+            if (Button(new Rect(200, 700, 380, 48), ddaLabel, false))
                 AdaptiveDdaController.SetDdaEnabled(!AdaptiveDdaController.DdaEnabled);
-            if (Button(new Rect(394, 700, 186, 44), "Privacy", false)) { privacyStatus = string.Empty; showPrivacy = true; }
-            if (Button(new Rect(200, 754, 380, 44), "Quit", false)) Quit();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (Button(new Rect(200, 754, 380, 46), "Privacy", false)) { privacyStatus = string.Empty; showPrivacy = true; }
+#else
+            if (Button(new Rect(200, 754, 184, 46), "Privacy", false)) { privacyStatus = string.Empty; showPrivacy = true; }
+            if (Button(new Rect(394, 754, 186, 46), "Quit", false)) Quit();
+#endif
             RecordPreview(new Rect(650, 236, 620, 584));
             LowPolyUI.Ornament(new Rect(372, 52, 120, 120), 0, -14);
             LowPolyUI.Ornament(new Rect(950, 58, 124, 124), 1, 12);
@@ -151,6 +155,18 @@ namespace SneakHouse
         {
             ScoreProfile scores = game.Scores;
             Card(area);
+            if (game.Progress.HighestCompleted == 0)
+            {
+                Text(area.x + 30, area.y + 30, area.width - 60, 60, "FIRST NIGHT", heading);
+                Text(area.x + 44, area.y + 108, area.width - 88, 112,
+                    "Steal the console and return to the entrance. Stay quiet when a patrol is near.", body);
+                LowPolyUI.Inset(new Rect(area.x + 40, area.y + 244, area.width - 80, 192));
+                Text(area.x + 52, area.y + 250, area.width - 104, 180,
+                    "WASD   Move      Mouse   Look\nC   Sneak      Shift   Run\nE   Take      F   Hide\nQ   Distract      T   Flashlight", body);
+                Text(area.x + 42, area.y + 452, area.width - 84, 96,
+                    "Endless Expedition: a new layout each run. Meet the daily quota or start over.", small);
+                return;
+            }
             int size = heading.fontSize; heading.fontSize = 30;
             Text(area.x + 30, area.y + 18, area.width - 60, 52, "BEST RECORDS", heading);
             heading.fontSize = size;

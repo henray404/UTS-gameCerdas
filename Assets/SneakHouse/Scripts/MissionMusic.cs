@@ -43,7 +43,7 @@ namespace SneakHouse
             bool threat = false;
             if (!game.player.IsHidden)
                 foreach (GuardBrain guard in game.guards)
-                    if (guard != null && guard.isActiveAndEnabled && guard.State == GuardBrain.Mode.Chase)
+                    if (guard != null && guard.isActiveAndEnabled && guard.IsThreat)
                     { threat = true; break; }
             if (threat) threatHold = calmDelay;
             else if (game.player.IsHidden) threatHold = 0;

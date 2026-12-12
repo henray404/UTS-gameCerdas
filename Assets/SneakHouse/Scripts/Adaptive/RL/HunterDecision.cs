@@ -52,7 +52,7 @@ namespace SneakHouse
         private float pendingReward, lastReacquire = -100, lastGiveUp = -100, restartAt;
         private bool timedOut;
         private float exitTime; // game seconds this guard spent within ExitRadius of the extraction zone (camping check)
-        private LootTarget nearestTarget;
+        private Vector3 ambushPoint;
         private HidingSpot nearestSpot;
         private readonly int[] histogram = new int[HunterContract.ActionCount];
         private NavMeshPath path;
@@ -175,7 +175,7 @@ namespace SneakHouse
                 case HunterAction.SweepSector: point += SweepOffsets[sweep++ % SweepOffsets.Length] * 1.7f; break;
                 case HunterAction.InterceptExit: point = InterceptPoint(guard.LastKnownPosition); break;
                 case HunterAction.AmbushTarget:
-                    point = nearestTarget != null ? ThiefBot.ApproachOf(nearestTarget, GameSession.Instance) : guard.LastKnownPosition;
+                    point = ambushPoint;
                     break;
                 case HunterAction.CheckHidingSpot: CheckingSpot = nearestSpot; point = nearestSpot.Approach; break;
                 case HunterAction.GiveUp: lastGiveUp = now; return false;
@@ -207,26 +207,18 @@ namespace SneakHouse
             var s = new HunterSituation
             {
                 MemoryAge = now - guard.LastEvidenceTime, Memory = HunterContract.KindFromSource(guard.MemorySource),
-                Suspicion = guard.Suspicion, CollectedRatio = game.Collected / (float)Mathf.Max(1, game.RequiredTargetCount),
+                Suspicion = guard.Suspicion, CollectedRatio = game.Expedition != null
+                    ? Mathf.Clamp01(game.Expedition.CarriedValue / (float)game.Expedition.Quota)
+                    : game.Collected / (float)Mathf.Max(1, game.RequiredTargetCount),
                 HasPrevious = hasPrevious, Previous = LastAction
             };
             Flat(last - self, out s.ToLastKnownX, out s.ToLastKnownZ);
             if (s.Memory == MemoryKind.Vision) Flat(guard.LastSeenVelocity, out s.LastSeenVelocityX, out s.LastSeenVelocityZ);
             if (TryGetExitPos(game, out Vector3 exitPos)) Flat(exitPos - last, out s.LastKnownToExitX, out s.LastKnownToExitZ);
-            nearestTarget = null; float best = float.PositiveInfinity;
-            if (game.Expedition == null)
-            {
-                foreach (LootTarget loot in game.targets)
-                {
-                    if (loot == null || loot.Collected || !game.IsRequiredTarget(loot)) continue;
-                    float distance = (loot.transform.position - self).sqrMagnitude;
-                    if (distance < best) { best = distance; nearestTarget = loot; }
-                }
-            }
-            s.HasTarget = nearestTarget != null;
-            if (s.HasTarget) Flat(nearestTarget.transform.position - self, out s.ToTargetX, out s.ToTargetZ);
+            s.HasTarget = game.TryAmbushPoint(self, out ambushPoint);
+            if (s.HasTarget) Flat(ambushPoint - self, out s.ToTargetX, out s.ToTargetZ);
             if (spots == null || spots.Length == 0) spots = FindObjectsByType<HidingSpot>(FindObjectsSortMode.None);
-            nearestSpot = null; best = HunterContract.HidingScale;
+            nearestSpot = null; float best = HunterContract.HidingScale;
             foreach (HidingSpot spot in spots)
             {
                 if (spot == null || !spot.isActiveAndEnabled) continue;

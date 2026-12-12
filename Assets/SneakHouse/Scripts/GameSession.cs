@@ -78,8 +78,11 @@ namespace SneakHouse
         private static bool reopenBriefing;
         private static bool reopenLevels;
         private float messageUntil;
+        internal bool HasNotification => messageUntil > Time.time;
+        private int heardCanCount;
+        private bool ignoreCan;
         private HorrorDirector horror;
-        private GUIStyle title, text, small, button, secondaryButton, marker;
+        private GUIStyle title, text, small, button, secondaryButton, marker, interaction;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -185,6 +188,22 @@ namespace SneakHouse
             foreach (int required in Level.TargetIndices) if (required == index) return true;
             return false;
         }
+        internal bool TryAmbushPoint(Vector3 from, out Vector3 point)
+        {
+            if (Expedition != null) return Expedition.TryAmbushPoint(from, out point);
+            LootTarget nearest = null;
+            float best = float.PositiveInfinity;
+            foreach (LootTarget target in targets)
+            {
+                if (target == null || target.Collected || !target.isActiveAndEnabled || !IsRequiredTarget(target)) continue;
+                float distance = (target.transform.position - from).sqrMagnitude;
+                if (distance >= best) continue;
+                best = distance;
+                nearest = target;
+            }
+            point = nearest != null ? ThiefBot.ApproachOf(nearest, this) : default;
+            return nearest != null;
+        }
         private void SetScreen(ScreenState screen)
         {
             Phase = screen;
@@ -240,7 +259,10 @@ namespace SneakHouse
         public void BeginMission()
         {
             if (Phase == ScreenState.Briefing && (Expedition != null || UnlockAll || Progress.IsUnlocked(Level.Number)) && MissionReady)
+            {
+                Expedition?.EnterHouse();
                 SetScreen(ScreenState.Playing);
+            }
         }
         internal void CycleBriefingDifficulty()
         {
@@ -277,7 +299,7 @@ namespace SneakHouse
             if (Expedition != null) Expedition.ReadInput();
             if (messageUntil > 0 && Time.time > messageUntil)
             {
-                Message = Expedition != null ? "Follow the lantern back when you're ready."
+                Message = Expedition != null ? string.Empty
                     : Collected == RequiredTargetCount ? "All relics taken. Get back to the entrance."
                     : "Something is listening. Running makes noise.";
                 messageUntil = 0;
@@ -294,8 +316,18 @@ namespace SneakHouse
         }
         public void EmitNoise(Vector3 point, float radius, string kind)
         {
+            heardCanCount = 0;
             LastNoiseTime = Time.time; Noise?.Invoke(point, radius, kind);
             NoisePulse.Show(point, radius);
+        }
+        // Noise dispatch is synchronous. Only the first guard in earshot records this impact.
+        internal bool IgnoreCan(Vector3 point, out int repeatCount)
+        {
+            if (heardCanCount == 0)
+                ignoreCan = GuardBrain.SharedDecoys.RegisterCanAndCheckIgnore(point.x, point.z, Time.time,
+                    TelemetryLog.CurrentPolicy, out heardCanCount);
+            repeatCount = heardCanCount;
+            return ignoreCan;
         }
         public void Broadcast(GuardBrain sender, Vector3 point, float timestamp)
         {
@@ -458,11 +490,18 @@ namespace SneakHouse
             marker = new GUIStyle(small) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
             foreach (GUIStyleState state in new[] { marker.normal, marker.hover, marker.active, marker.focused })
                 state.textColor = LowPolyUI.Cream;
+            interaction = new GUIStyle(marker) { fontSize = 24 };
         }
         private static void Rect(Rect r, Color colour)
         {
             Color old = GUI.color; GUI.color = colour; GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = old;
         }
+        private void DrawInteraction(Rect area, string label)
+        {
+            Rect(area, new Color(.02f, .01f, .01f, .85f));
+            GUI.Label(area, label, interaction);
+        }
+
         private void OnGUI()
         {
             if (Expedition != null || (Phase != ScreenState.Playing && Phase != ScreenState.Paused)) return;
@@ -470,17 +509,17 @@ namespace SneakHouse
             float scale = Mathf.Min(Screen.width / 1440f, Screen.height / 900f);
             Matrix4x4 old = GUI.matrix; GUI.matrix = Matrix4x4.Scale(Vector3.one * scale);
             float w = Screen.width / scale, h = Screen.height / scale;
-            LowPolyUI.Board(new Rect(24, 22, 300, 106));
+            LowPolyUI.Board(new Rect(24, 22, 300, 120));
             int portrait = 0;
             for (int i = 0; i < targets.Length; i++)
             {
                 if (!IsRequiredTarget(targets[i])) continue;
                 LowPolyUI.Portrait(new Rect(46 + portrait * 58, 42, 44, 44), i);
-                if (targets[i].Collected) GUI.Label(new Rect(51 + portrait * 58, 86, 44, 24), "OK", small);
+                if (targets[i].Collected) GUI.Label(new Rect(51 + portrait * 58, 82, 44, 24), "OK", small);
                 portrait++;
             }
             GUI.Label(new Rect(232, 55, 72, 36), Collected + " / " + RequiredTargetCount, text);
-            GUI.Label(new Rect(42, 112, 240, 28), "LEVEL " + Level.Number + " / " + CampaignLevels.Count, small);
+            GUI.Label(new Rect(46, 104, 240, 24), "LEVEL " + Level.Number + " / " + CampaignLevels.Count, small);
             FloorCutaway floor = GetComponent<FloorCutaway>();
             if (GetComponent<HouseShell>() != null && GetComponent<HouseShell>().HasUpperFloor && floor != null)
                 GUI.Label(new Rect(232,89,72,28),floor.FloorNumber+"F",small);
@@ -522,7 +561,8 @@ namespace SneakHouse
             {
                 HidingSpot spot=player.Hiding.NearestSpot;Vector3 p=Camera.main.WorldToScreenPoint(spot.Approach+Vector3.up*.45f);
                 bool firstPerson=player.View!=null && player.View.FirstPersonControls;
-                if(firstPerson || p.z>0)GUI.Label(firstPerson?new Rect(w/2-150,h/2+74,360,40):new Rect(p.x/scale-115,(Screen.height-p.y)/scale-30,300,45),"[F] Hide: "+spot.displayName,small);
+                if(firstPerson || p.z>0) DrawInteraction(firstPerson ? new Rect(w/2-180,h/2+86,360,40)
+                    : new Rect(p.x/scale-150,(Screen.height-p.y)/scale-30,300,45),"[F] Hide: "+spot.displayName);
             }
             if (player != null && !player.IsHidden && !Finished && !Paused && (player.NearestLoot != null || player.NearestResource != null))
             {
@@ -530,7 +570,8 @@ namespace SneakHouse
                 string promptLabel = player.NearestLoot != null ? player.NearestLoot.Label : player.NearestResource.Label;
                 Vector3 p = Camera.main.WorldToScreenPoint(targetTransform.position + Vector3.up * .45f);
                 bool firstPerson=player.View!=null && player.View.FirstPersonControls;
-                if(firstPerson || p.z>0)GUI.Label(firstPerson?new Rect(w/2-150,h/2+38,360,40):new Rect(p.x / scale - 115, (Screen.height - p.y) / scale - 45, 260, 60), "[E] " + promptLabel, small);
+                if(firstPerson || p.z>0) DrawInteraction(firstPerson ? new Rect(w/2-180,h/2+38,360,40)
+                    : new Rect(p.x / scale - 130, (Screen.height - p.y) / scale - 45, 260, 60), "[E] " + promptLabel);
             }
             if (Phase == ScreenState.Playing && !Finished && !Paused && player != null && !player.IsHidden)
                 DrawTargetMarkers(w, h, scale);

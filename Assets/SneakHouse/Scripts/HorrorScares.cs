@@ -159,7 +159,7 @@ namespace SneakHouse
         {
             if (game.guards != null)
                 foreach (GuardBrain guard in game.guards)
-                    if (guard != null && guard.isActiveAndEnabled && guard.State == GuardBrain.Mode.Chase) return ChaseDuck;
+                    if (guard != null && guard.isActiveAndEnabled && guard.IsThreat) return ChaseDuck;
             return atmosphere != null ? Mathf.Lerp(1, .5f, atmosphere.Intensity) : 1;
         }
 

@@ -29,7 +29,7 @@ Menu utama (Continue / Select Level / Leaderboard) → pilih level terbuka → b
 
 Campaign dapat dijeda, diulang, atau ditinggalkan lewat menu. Retry memakai bentuk rumah dan seed dasar level yang sama, tapi pemilih layout dan encounter bisa menyesuaikan difficulty run berikutnya.
 
-Campaign mempertahankan objektif relik per level dan progres buka-kunci. **Endless Expedition** memakai rumah modular, kuota nilai relik, dan empat slot. Lolos dengan kuota membuka hari berikutnya; gagal mengembalikan run ke Day 1.
+Campaign mempertahankan objektif relik per level dan progres buka-kunci. Di **Endless Expedition**, penuhi kuota nilai relik dengan maksimal empat barang. Mengambil relik lebih awal mempercepat kedatangan musuh pertama, tetapi musuh tetap harus muncul di luar pandangan dan cukup jauh darimu. Kembali ke teras dan tekan E dua kali dalam empat detik. Menjauh membatalkan konfirmasi. Lolos dengan kuota membuka hari berikutnya; keluar di bawah kuota mengulang ekspedisi dari hari pertama.
 
 Setiap level punya bentuk rumah dan seed interior dasar. Ruang tamu, kantor, dan koleksi masing-masing punya tiga tata letak, sehingga katalog mendukung 27 kombinasi per bentuk rumah. Pada vila, kantor berpindah ke sayap perpustakaan; pada estate, ruang koleksi berpindah ke galeri. Loft Villa menempatkan kantor di lantai atas. Tangga dapat dipakai pemain dan penjaga. Courtyard memberi jalur alternatif lewat pintu samping. Target menempati meja atau display; tempat sembunyi mengikuti meja kantor. Jalur menuju target, tempat sembunyi, dan pintu keluar diperiksa sebelum misi dimulai. Jika tidak ada kandidat yang valid, misi tidak bisa dimulai.
 
@@ -37,6 +37,7 @@ Setiap level punya bentuk rumah dan seed interior dasar. Ruang tamu, kantor, dan
 
 - **Penanda target:** setiap barang wajib yang belum diambil memiliki garis luar emas, cincin berdenyut, lampu sorot kecil, dan penanda berlian yang melayang. Label nama serta jarak juga tampil di layar, termasuk panah tepi layar saat barang berada di luar pandangan.
 - **Mengendap:** bergerak lebih pelan tanpa mengeluarkan suara langkah. Berlari menghasilkan suara lebih besar dan dapat menarik perhatian penjaga.
+- **Menghindari serangan:** menyelinap di belakang penjaga tidak langsung memicu serangan. Saat matanya menyala terang, segera mundur keluar dari jangkauan atau putuskan kontak visual sebelum serangannya mengenai kamu.
 - **Distraksi:** gunakan persediaan kaleng sesuai level untuk memancing penjaga memeriksa lokasi bunyi benturan. Kaleng terpisah dari barang target misi.
 - **Bersembunyi:** manfaatkan semak, tenda, atau kolong meja. Saat bersembunyi, pemain tidak dapat bergerak, mengambil target, atau menjatuhkan kaleng.
 - **Risiko ketahuan:** penjaga yang melihat pemain masuk ke tempat persembunyian tetap mengingat lokasinya dan dapat memeriksanya. Suara di dekat tempat persembunyian juga dapat memicu pemeriksaan.

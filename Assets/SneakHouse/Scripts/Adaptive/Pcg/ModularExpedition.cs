@@ -64,7 +64,8 @@ namespace SneakHouse.Pcg
         internal string SpawnStatus { get; private set; }
         internal string SpawnLog { get; private set; } = string.Empty;
         internal bool DebugVisible { get; private set; }
-        internal bool ConfirmingExit { get; private set; }
+        private float confirmUntil;
+        internal bool ConfirmingExit => game.Elapsed < confirmUntil && AtExit;
         internal string ResultReason { get; private set; }
         internal bool WasCaught { get; private set; }
         internal bool AtExit => Layout != null && !game.player.IsHidden && IsExitPosition(game.player.transform.position);
@@ -150,7 +151,6 @@ namespace SneakHouse.Pcg
                 SpawnStatus = guardLimit < desired ? "Spawn cap reduced: only " + guardLimit + " viable homes and roster entries."
                     : "House quiet. First arrival pending.";
 
-                game.player.transform.SetPositionAndRotation(Layout.Exit + Vector3.up * .03f, Quaternion.identity);
                 game.player.GetComponent<PlayerHiding>().spots = Layout.Hiding;
                 PlayerDistraction distraction = game.player.GetComponent<PlayerDistraction>();
                 if (distraction != null) distraction.SetStartingCans(Math.Max(1, Math.Max(2, 4 - pressure / 2) + profile.ExtraCans));
@@ -241,13 +241,20 @@ namespace SneakHouse.Pcg
             return count;
         }
 
+        internal void EnterHouse()
+        {
+            // The CharacterController is ready after the briefing, not during layout generation.
+            game.player.transform.rotation = Layout.View.transform.rotation;
+            game.player.Teleport(Layout.Exit + Vector3.up * .03f);
+        }
+
         internal void Tick(float seconds, bool torchRequested)
         {
             if (!AtExit && game.PerformanceTracker == null)
             {
                 if (torchRequested) fallbackCharge = Mathf.Max(0f, fallbackCharge - seconds * .006f);
                 bool chased = false;
-                for (int i = 0; i < spawned; i++) chased |= game.guards[i].State == GuardBrain.Mode.Chase;
+                for (int i = 0; i < spawned; i++) chased |= game.guards[i].IsThreat;
                 fallbackSanity = Mathf.Max(0f, fallbackSanity - seconds * (chased ? .013f : .0028f));
             }
             if (!AtExit && Sanity <= 0f)
@@ -328,7 +335,7 @@ namespace SneakHouse.Pcg
         {
             if (Input.GetKeyDown(KeyCode.F2)) DebugVisible = !DebugVisible;
             if (game.Phase != GameSession.ScreenState.Playing) return;
-            if (ConfirmingExit && !AtExit) ConfirmingExit = false;
+            if (!AtExit) confirmUntil = 0;
             for (int i = 0; i < slots.Length; i++)
                 if (Input.GetKeyDown(KeyCode.Alpha1 + i)) SelectSlot(i);
             if (Input.GetKeyDown(KeyCode.G)) DropSelected();
@@ -344,12 +351,12 @@ namespace SneakHouse.Pcg
             if (game.Phase != GameSession.ScreenState.Playing || game.player.IsHidden) return false;
             if (AtExit)
             {
-                if (!ConfirmingExit) { ConfirmingExit = true; return true; }
+                if (!ConfirmingExit) { confirmUntil = game.Elapsed + 4f; return true; }
                 bool enough = CarriedValue >= Quota;
                 game.EndExpedition(enough, enough ? "Quota met. You made it out alive." : "You left without enough relic value.");
                 return true;
             }
-            ConfirmingExit = false;
+            confirmUntil = 0;
             ModularPickup pickup = FindPickup();
             if (pickup == null) return false;
             if (pickup.Kind == EstatePickup.Battery || pickup.Kind == EstatePickup.Pills)
@@ -378,7 +385,12 @@ namespace SneakHouse.Pcg
             CarriedValue += pickup.Value;
             pickup.Root.SetActive(false);
             game.Telemetry?.LogEvent("LootTaken", pickup.Root.transform.position, pickup.Label + ":" + pickup.Value);
-            game.Notify("Packed " + pickup.Label + " (" + pickup.Value + ").");
+            if (spawned == 0 && NextSpawnAt > game.Elapsed + 6f)
+            {
+                NextSpawnAt = game.Elapsed + 6f;
+                game.Notify("Packed " + pickup.Label + ". Something stirs inside the house.");
+            }
+            else game.Notify("Packed " + pickup.Label + " (" + pickup.Value + ").");
             return true;
         }
 
@@ -406,6 +418,22 @@ namespace SneakHouse.Pcg
             return true;
         }
 
+        internal bool TryAmbushPoint(Vector3 from, out Vector3 point)
+        {
+            point = default;
+            float best = float.PositiveInfinity;
+            foreach (ModularPickup item in pickups)
+            {
+                if (item.Value <= 0 || !item.Root.activeInHierarchy) continue;
+                Vector3 position = item.Root.transform.position;
+                float distance = (position - from).sqrMagnitude;
+                if (distance >= best) continue;
+                best = distance;
+                point = position;
+            }
+            return best < float.PositiveInfinity;
+        }
+
         private ModularPickup FindPickup()
         {
             Vector3 player = game.player.transform.position;
@@ -430,7 +458,7 @@ namespace SneakHouse.Pcg
         {
             ResultReason = reason;
             WasCaught = caught;
-            ConfirmingExit = false;
+            confirmUntil = 0;
         }
 
         public void Dispose()

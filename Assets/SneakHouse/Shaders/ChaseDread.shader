@@ -27,7 +27,7 @@ Shader "Hidden/SneakHouse/ChaseDread"
                 rgb = lerp(rgb, lightness.xxx, _Intensity * .29);
                 rgb *= lerp(float3(1, 1, 1), float3(.72, .80, .94), _Intensity);
                 float tunnel = 1 - edge * _Intensity * (.91 + _Pulse * .04);
-                rgb *= tunnel * tunnel;
+                rgb *= tunnel;
                 rgb += float3(.065, .005, .003) * edge * _Intensity * _Pulse;
                 float noise = frac(sin(dot(floor(uv * _ScreenParams.xy / 2), float2(12.9898, 78.233)) + floor(_Clock * 16)) * 43758.5453);
                 rgb += (noise - .5) * _Intensity * .01;

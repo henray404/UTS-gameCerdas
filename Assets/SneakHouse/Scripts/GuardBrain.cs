@@ -45,6 +45,8 @@ namespace SneakHouse
         public float EffectiveVision => Idling ? visionDistance * .75f : visionDistance;
         public float EffectiveFieldOfView => Idling ? fieldOfView * .6f : fieldOfView;
         public Mode State { get; private set; } = Mode.Patrol;
+        internal bool IsThreat => State == Mode.Chase || State == Mode.Attack;
+        private bool Committed => State == Mode.Attack || State == Mode.Retreat || State == Mode.Flee;
         public bool CanSeePlayer { get; private set; }
         public float Suspicion { get; private set; }
         public bool HasMemory { get; private set; }
@@ -119,7 +121,7 @@ namespace SneakHouse
                     new Vector3(player.transform.position.x, 0, player.transform.position.z));
                 Suspicion = Mathf.Min(1, Suspicion + delta * rubberSuspicion * CampaignLevel.SuspicionGain(
                     suspicionRate * (Idling ? .6f : 1f), player.Sneaking, flatDistance, visionDistance));
-                if (Suspicion >= 1 && State != Mode.Chase && State != Mode.Attack && State != Mode.Retreat && State != Mode.Flee)
+                if (Suspicion >= 1 && State != Mode.Chase && !Committed)
                 {
                     SetMode(Mode.Chase, now);
                     game.Broadcast(this, LastKnownPosition, now);
@@ -137,8 +139,7 @@ namespace SneakHouse
                 DecisionReason = "D>=0.75 light immune -> turn toward beam";
                 if (State == Mode.Patrol) SetMode(Mode.Investigate, now);
             }
-            else if (State != Mode.Flee && State != Mode.Attack && State != Mode.Retreat &&
-                MonsterTactics.ShouldFleeLight(FlashlightExposure, profile))
+            else if (!Committed && MonsterTactics.ShouldFleeLight(FlashlightExposure, profile))
             {
                 FlashlightExposure = 0f;
                 SetMode(Mode.Flee, now);
@@ -146,19 +147,16 @@ namespace SneakHouse
             }
 
             float playerDist = Vector3.Distance(transform.position, player.transform.position);
-            bool clearLos = !Physics.Linecast(transform.position + Vector3.up, player.transform.position + Vector3.up, 1 << 8, QueryTriggerInteraction.Ignore);
             if (HunterDecision.Looping)
             {
-                if (!player.IsHidden && playerDist < .72f && clearLos)
+                if (!player.IsHidden && playerDist < .72f &&
+                    !Physics.Linecast(transform.position + Vector3.up, player.transform.position + Vector3.up, 1 << 8, QueryTriggerInteraction.Ignore))
                 { CaughtPlayer = true; game.End(false); return; }
             }
-            else if (State != Mode.Attack && State != Mode.Retreat && State != Mode.Flee && now >= attackCooldownUntil)
+            else if (!Committed && now >= attackCooldownUntil && CanSeePlayer && playerDist <= MonsterTactics.AttackRangeMeters)
             {
-                if (!player.IsHidden && playerDist <= MonsterTactics.AttackRangeMeters && clearLos)
-                {
-                    SetMode(Mode.Attack, now);
-                    return;
-                }
+                SetMode(Mode.Attack, now);
+                return;
             }
 
             switch (State)
@@ -204,8 +202,7 @@ namespace SneakHouse
                     Face(player.transform.position, delta * 2.5f);
                     if (now >= attackWindupUntil)
                     {
-                        if (!player.IsHidden && Vector3.Distance(transform.position, player.transform.position) <= 1.75f &&
-                            !Physics.Linecast(transform.position + Vector3.up, player.transform.position + Vector3.up, 1 << 8, QueryTriggerInteraction.Ignore))
+                        if (CanSeePlayer && playerDist <= MonsterTactics.AttackRangeMeters)
                         {
                             bool died = tracker != null && tracker.ApplySanityDamage(SanityDamage, out _);
                             if (died || tracker == null)
@@ -278,12 +275,12 @@ namespace SneakHouse
         }
         public void Hear(Vector3 point, float radius, string source)
         {
-            if (GameSession.Instance == null || GameSession.Instance.Finished || CanSeePlayer) return;
+            if (GameSession.Instance == null || GameSession.Instance.Finished || CanSeePlayer || Committed) return;
             // Thrown cans are loud and exact; footsteps are scaled by level and their source is only roughly located.
             bool decoy = source == "Dropped can";
             float attenuation = Physics.Linecast(transform.position + Vector3.up, point + Vector3.up, 1 << 8, QueryTriggerInteraction.Ignore) ? .65f : 1;
             if (Vector3.Distance(transform.position, point) > radius * (decoy ? 1f : hearingScale) * attenuation) return;
-            if (decoy && SharedDecoys.RegisterCanAndCheckIgnore(point.x, point.z, Time.time, TelemetryLog.CurrentPolicy, out int repeatCount))
+            if (decoy && GameSession.Instance.IgnoreCan(point, out int repeatCount))
             {
                 DecisionReason = "Distractor policy: ignored repeat can #" + repeatCount;
                 return;
@@ -331,7 +328,7 @@ namespace SneakHouse
         }
         private void ReceiveAlert(GuardBrain sender, Vector3 point, float timestamp)
         {
-            if (sender == this || State == Mode.Chase || CanSeePlayer || Time.time - timestamp > searchDuration ||
+            if (sender == this || State == Mode.Chase || Committed || CanSeePlayer || Time.time - timestamp > searchDuration ||
                 (HasMemory && LastEvidenceTime > timestamp)) return;
             if (Vector3.Distance(sender.transform.position, transform.position) > alertRadius) return;
             Remember(point, timestamp, "Shared alert");
@@ -354,6 +351,7 @@ namespace SneakHouse
         private void SetMode(Mode mode, float now)
         {
             State = mode; stateSince = now; dwellUntil = 0; searchSince = -1; Agent.isStopped = false;
+            checkingSpot = null;
             Idling = false; peekIndex = -1;
             Agent.speed = mode == Mode.Chase ? chaseSpeed : mode == Mode.Flee ? chaseSpeed * 1.15f : mode == Mode.Patrol ? 1.15f : 1.65f;
             if (mode == Mode.Chase) hunter?.OnChase(now);
@@ -505,7 +503,7 @@ namespace SneakHouse
             foreach (GuardBrain other in game.guards)
             {
                 if (other == null || other == this || !other.isActiveAndEnabled) continue;
-                if (other.State == Mode.Chase) teammateChasing = true;
+                if (other.IsThreat) teammateChasing = true;
                 if (other.State == Mode.Intercept || other.Role == TacticalRole.Interceptor) teammateIntercepting = true;
                 if (other.State == Mode.Ambush || other.Role == TacticalRole.Ambusher) teammateAmbushing = true;
             }
@@ -523,15 +521,10 @@ namespace SneakHouse
                 ? game.Expedition.Layout.Exit
                 : (FindFirstObjectByType<ExtractionZone>() != null ? FindFirstObjectByType<ExtractionZone>().transform.position : LastKnownPosition);
 
-            LootTarget ambushLoot = null;
-            float bestLootDist = float.PositiveInfinity;
-            foreach (LootTarget t in game.targets)
-            {
-                if (t == null || t.Collected || !game.IsRequiredTarget(t)) continue;
-                float d = (t.transform.position - transform.position).sqrMagnitude;
-                if (d < bestLootDist) { bestLootDist = d; ambushLoot = t; }
-            }
-
+            bool canAmbush = !teammateAmbushing && ((profile != null && profile.AmbushUnclaimedLoot) ||
+                (policy.Active && policy.BoostAmbushChase));
+            Vector3 ambushPoint = default;
+            bool hasLoot = canAmbush && game.TryAmbushPoint(transform.position, out ambushPoint);
             var ctx = new TacticalContext
             {
                 DistanceToLastKnown = Vector3.Distance(transform.position, LastKnownPosition),
@@ -540,14 +533,14 @@ namespace SneakHouse
                 HasMemory = HasMemory,
                 HasHidingSpotNearEvidence = nearSpot != null,
                 HidingSpotDistance = bestSpotDist,
-                HasUnclaimedTarget = ambushLoot != null,
+                HasUnclaimedTarget = hasLoot,
                 TeammateChasing = teammateChasing,
                 TeammateIntercepting = teammateIntercepting,
                 TeammateAmbushing = teammateAmbushing,
                 DifficultyD = profile != null ? profile.D : .5f,
                 ChecksNearbyHiding = (profile != null && profile.ChecksNearbyHiding) || (policy.Active && policy.BoostHidingChecks),
                 InterceptorEnabled = (profile != null && profile.InterceptorRole) || (policy.Active && policy.BoostExitIntercept) || pressureHunter,
-                AmbushEnabled = (profile != null && profile.AmbushUnclaimedLoot) || (policy.Active && policy.BoostAmbushChase),
+                AmbushEnabled = canAmbush,
                 Policy = policy
             };
 
@@ -574,12 +567,12 @@ namespace SneakHouse
                     Go(Vector3.Lerp(LastKnownPosition, exitPoint, .60f));
                     UpdateTravelBudget();
                     break;
-                case UtilityAction.Ambush when ambushLoot != null:
+                case UtilityAction.Ambush when hasLoot:
                     State = Mode.Ambush;
                     stateSince = now;
                     Agent.isStopped = false;
                     Agent.speed = 1.65f;
-                    Go(ambushLoot.transform.position);
+                    Go(ambushPoint);
                     UpdateTravelBudget();
                     break;
                 case UtilityAction.Return:
@@ -605,8 +598,7 @@ namespace SneakHouse
         }
         private bool Reached()
         {
-            Vector3 flat = transform.position - destination; flat.y = 0;
-            return !Agent.pathPending && flat.sqrMagnitude < .40f * .40f;
+            return !Agent.pathPending && (transform.position - destination).sqrMagnitude < .40f * .40f;
         }
         private void Face(Vector3 point, float delta)
         {

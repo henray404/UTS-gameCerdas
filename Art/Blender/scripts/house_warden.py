@@ -206,7 +206,9 @@ bpy.ops.object.select_all(action='DESELECT')
 obj.select_set(True)
 arm.select_set(True)
 bpy.context.view_layer.objects.active=obj
-bpy.ops.export_scene.fbx(filepath=str(out),use_selection=True,bake_anim=False,add_leaf_bones=False,use_mesh_modifiers=False)
+# Match the original rig's metre FBX units. Unity reuses its bone transforms, not this file's armature.
+bpy.ops.export_scene.fbx(filepath=str(out),use_selection=True,bake_anim=False,add_leaf_bones=False,
+                         use_mesh_modifiers=False,apply_scale_options='FBX_SCALE_UNITS')
 meta=out.with_suffix('.fbx.meta')
 if not meta.exists():
     text=src.with_suffix('.fbx.meta').read_text().replace('importAnimation: 1','importAnimation: 0')

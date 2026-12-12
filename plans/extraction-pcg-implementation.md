@@ -6,21 +6,20 @@
 
 ## 1. Tujuan dan ruang lingkup
 
-Pemain menjelajahi bangunan horor yang susunan ruangannya berubah tiap run, membawa maksimal empat barang bernilai, lalu memilih keluar. Keluar dengan nilai loot yang dibawa memenuhi quota menghasilkan kemenangan; mati atau keluar dengan nilai kurang menghasilkan kegagalan. Ancaman musuh meningkat seiring waktu.
+Endless Expedition adalah mode extraction: jelajahi rumah modular, pilih maksimal empat barang bernilai, dan keluar ketika nilai barang yang dibawa memenuhi kuota. Ancaman meningkat saat monster mulai masuk bertahap.
 
-Dua mode memakai generator, inventory, loot, dan sistem musuh bersama:
+Campaign tetap punya kontrak relik wajib pada enam level. Mode ini tidak memakai inventory empat slot atau kuota nilai Expedition. Keduanya berbagi DDA, kebijakan monster, dan resource adaptif, tetapi tujuan dan progres sengaja berbeda.
 
-| Aturan | Campaign | Endless |
+| Aturan | Campaign | Endless Expedition |
 |---|---|---|
-| Mulai | Pilih dari enam level yang terbuka | Mulai Day 1 |
-| Berhasil | Keluar dengan nilai loot >= quota level; buka level berikutnya jika ada | Keluar dengan nilai loot >= quota day; lanjut ke day berikutnya |
-| Gagal | Mati atau keluar di bawah quota; level tetap bisa dipilih dan diulang | Mati atau keluar di bawah quota; kembali ke Day 1 |
-| Retry | Run baru dengan map, loot, dan spawn baru | Run baru dari Day 1 dengan map, loot, dan spawn baru |
-| Penyimpanan progres | Unlock campaign disimpan | Day berlaku untuk run endless yang sedang berlangsung; gagal meresetnya |
+| Mulai | Pilih level yang sudah terbuka | Mulai Day 1 |
+| Berhasil | Ambil semua relik wajib dan kembali ke pintu masuk | Konfirmasi keluar dengan nilai loot yang dibawa ≥ kuota |
+| Gagal | Tertangkap; level bisa diulang | Tertangkap, kehabisan sanity, atau keluar di bawah kuota; kembali ke Day 1 |
+| Progres | Unlock, skor, dan rekor waktu disimpan | Hari berlaku untuk satu expedition |
 
-Barang loot memakai satu slot. Kapasitas empat slot. Pemain memilih barang yang dijatuhkan; tidak ada penggantian otomatis. Hanya barang yang masih dibawa saat keluar yang dihitung. Usulan: tombol keluar menampilkan konfirmasi nilai dan quota sebelum mengakhiri run.
+Barang Expedition memakai satu slot. Pemain memilih barang yang dijatuhkan; hanya barang yang masih dibawa saat konfirmasi keluar yang dihitung.
 
-**Bukan target:** menyalin aset atau desain Lethal Company; multiplayer; sistem berat barang; perubahan menjadi game open world. Arsitektur ini tidak mengubah kebutuhan DDA, player modeling, AI, dan bukti materi P9–P14 yang sudah dibagi ke tim.
+**Di luar scope:** menyalin desain Lethal Company, multiplayer, berat barang, dan open world.
 
 ## 2. Baseline branch `fp_eas`
 
@@ -240,12 +239,11 @@ Setiap tahap menghasilkan perilaku yang bisa diuji. Jalankan tes terfokus dan ca
 
 **Pemilik:** B; A/C mendukung integrasi run config dan reset.
 
-- [ ] Pertahankan pemilihan enam level dan unlock campaign; hubungkan quota masing-masing.
-- [ ] Tambah endless dengan day meningkat setiap menang; gagal mengakhiri progres endless dan kembali ke Day 1.
-- [ ] Reset inventory, loot dunia, timer, encounter, NavMesh dan seed saat run baru tanpa mereset unlock campaign.
-- [ ] Tes menang/gagal kedua mode, retry level campaign yang sudah terbuka, gagal endless pada day > 1, dan pemisahan progres.
+- Campaign: pertahankan enam level, unlock, dan relik wajib per level.
+- Expedition: day naik setelah kuota terpenuhi; gagal mengembalikan run ke Day 1.
+- Run baru memuat ulang inventory, loot, timer, encounter, NavMesh dan seed tanpa mereset unlock Campaign.
 
-**Selesai jika:** aturan mode sesuai tabel bagian 1, termasuk setelah kembali ke menu dan memulai run lain.
+Lihat `CampaignValidation.Run` dan `ExpeditionValidation.RunPlayModeBatch` untuk pemeriksaan regresi kedua mode.
 
 ### Tahap 6 — Metrik, bobot dan adaptasi
 
@@ -263,10 +261,10 @@ Setiap tahap menghasilkan perilaku yang bisa diuji. Jalankan tes terfokus dan ca
 
 **Pemilik:** semua.
 
-- [x] Jalankan uji unit/logika dan uji Unity Play Mode terfokus pada interaksi lintas sistem (`Tests/run-campaign-rules.sh`, `CampaignValidation` 677 assertions, `ExpeditionValidation` 30 seed + 43 Play Mode assertions, `AdaptiveValidation` 24 assertions).
+- [x] Uji Unity di Windows: `CampaignValidation` (677 assertion, enam level), `ExpeditionValidation` (30 seed, 63 pemeriksaan, 48 assertion Play Mode), dan `AdaptiveValidation` (26 assertion). Lihat [hasil pengujian](../Tests/README.md#adaptive-ai-telemetry-monster-tactics--report-verification).
 - [x] Uji kumpulan seed terdokumentasi dan ekspor tabel metrik ke `Tests/reports/level-metrics-27x4.csv` (108 kombinasi, 95 valid), `modular-seed-metrics.csv` (20 seed Low/High D), dan `weighted-frequency-100seeds.csv` (`LevelMetricsReportBuilder.RunBatch`).
 - [ ] Playtest manusia bersama tim: rasakan waktu generasi, keterbacaan quota/slot, rasa adil spawn, tingkat berhasil tiap level/day, dan kalibrasi akhir.
-- [ ] Rekaman video demo interaktif lengkap untuk presentasi UAS; screenshot headless (`Tests/screenshots/horror-*.png`) sudah terverifikasi.
+- [x] Rekam bukti teknis ekstraksi: pengendali uji memakai gerak dan interaksi game tanpa teleport, membawa 114 dari kuota 96, lalu membuka Day 2. Video dan panduan presentasi ada di paket bukti build Windows.
 - [x] Perbarui README, panduan test, rencana EAS/PCG, dan status tugas P9–P14 (`plans/progres-per-pertemuan.md`).
 
 **Selesai jika:** seluruh alur playable di kedua mode, hasil tes dan batasan dicatat, dan bukti demo sesuai perilaku nyata.

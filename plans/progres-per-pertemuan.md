@@ -104,7 +104,7 @@ Setiap anggota memegang folder sendiri supaya tidak saling menimpa. Bagian yang 
 
 ## Status
 
-Centang setelah selesai dan sebutkan commit-nya. "Sebagian" berarti ada bukti kode atau hasil, tetapi bukti demo di tabel belum lengkap. (Training RL baru pada P14.3–14.5 dikecualikan dari eksekusi sesi ini; mengacu pada hasil training lab sebelumnya.)
+Status mengikuti versi FP. P14 memakai Hunter sebagai padanan latihan RL; proyek praktikum `MoveToTarget` dan scene arena khusus bukan bagian build Hollow House.
 
 - [x] P9: 9.1 · 9.2 · 9.3 · 9.4
   - `521c4cf`: layout modular & endless expedition, `WeightedPicker`, `LevelMetrics`, `ExpeditionRules`, `ModularGridTests` (`101238` assertions) & `AdaptivePcgRulesTests` (`234` assertions).
@@ -121,7 +121,6 @@ Centang setelah selesai dan sebutkan commit-nya. "Sebagian" berarti ada bukti ko
   - `13.3` & `13.4`: Q-learning 48 state × 6 aksi & `HunterContract.StateIndex` selesai (`4d79b1c`, `9c7a10c`, `e744ed8`).
   - `13.5`: `AdaptiveDebugUI` & `ExpeditionUI` menampilkan Q-value 6 aksi Hunter dan skor Utility pada debug **F1** (`7ad0cc3`).
   - `13.1`, `13.2`, `13.6`: `TelemetryCollectionRunner` mengumpulkan `160` misi `ThiefBot` (`ml/data/telemetry_missions.csv`, 159 pasangan berurutan, `fail_rate=0.836`), `ml/train_skill_model.py` menghasilkan `Resources/Adaptive/skill_model.json` & `ml/results/skill_model_report.md` (**5-fold CV ROC-AUC `0.5706`** vs baseline aturan **`0.5896`**; dataset mengacak level & skill per misi dan `SkillPredictor.BlendSkill` memadukan `0.6·EMA + 0.4·(1 - P(gagal))`). Terverifikasi termuat di `AdaptiveValidation.Run` (`Pfail=0.919`, `0.948`).
-- [ ] P14: [x] 14.1 · [x] 14.2 · [ ] 14.3 · [ ] 14.4 · [ ] 14.5 · [x] 14.6 · [x] 14.7
-  - `14.1`, `14.2`, `14.6` selesai dari lab sebelumnya (`85992cf`, `e744ed8`).
-  - `14.3`–`14.5` sebagian dari lab (`42fbf5f`, `4786edf`); scene khusus `HunterTraining` dan sesi training RL tambahan dikecualikan.
-  - `14.7` selesai (`7ad0cc3`): `HunterDecision.EnsureDdaHunter` mengaktifkan Hunter di `GuardBrain` saat `D >= 0.6` (atau tekanan rubber-band akhir misi), terverifikasi di `AdaptiveValidation.Run` (D=0.50 Hunter OFF -> F3 ForceHigh D=0.85 Hunter active).
+- [x] P14 untuk FP: setup, kontrak agent, pelatihan paralel, kurikulum, pengukuran, evaluasi, dan integrasi.
+  - Pelatihan memakai enam proses headless dan layout acak. Kurikulum PPO melewati L1 → L3 → L5 → L6. [Laporan lab v2](../ml/results/v2/summary.md) memuat kurva reward, lama training, hasil held-out, dan batas pembanding; policy belum menunjukkan kenaikan signifikan di atas heuristik sejenis.
+  - Dalam permainan normal, Hunter memakai Q-table pada `D >= 0.6` atau saat tekanan rubber-band aktif. `-hunter-ppo-eval` memilih ONNX. Smoke Win64 memuat model `HunterGuard`, mendapat keputusan dari policy, dan selesai setelah dua misi.

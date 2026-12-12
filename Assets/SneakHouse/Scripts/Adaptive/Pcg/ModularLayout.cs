@@ -175,6 +175,7 @@ namespace SneakHouse.Pcg
                         metrics.SoftConstraintScore));
                 }
                 report += "\n" + attempts.ToString().TrimEnd();
+                art.DressSelected(winner.View);
                 layout = winner;
                 return true;
             }

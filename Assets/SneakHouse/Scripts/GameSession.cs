@@ -154,17 +154,6 @@ namespace SneakHouse
             PlayerDistraction distraction = player.GetComponent<PlayerDistraction>();
             if (distraction != null) distraction.SetStartingCans(Mathf.Max(1, Level.Cans + profile.ExtraCans));
         }
-        public void ReapplyLiveDifficulty()
-        {
-            int day = Expedition != null ? Expedition.Day : 0;
-            ActiveRunConfig = AdaptiveDdaController.BuildRunConfig(this, day);
-            CampaignLevel tuning = Expedition != null
-                ? CampaignLevels.Get(Mathf.Min(CampaignLevels.Count, day + (day < CampaignLevels.Count ? 1 : 0)))
-                : Level;
-            foreach (GuardBrain guard in guards)
-                if (guard != null) ConfigureGuard(guard, tuning, ActiveRunConfig.Difficulty);
-            HunterDecision.EnsureDdaHunter(this);
-        }
         internal static void ConfigureGuard(GuardBrain guard, CampaignLevel level, DifficultyProfile profile = null)
         {
             float visionMul = profile != null ? profile.VisionMul : 1f;
@@ -253,6 +242,12 @@ namespace SneakHouse
             if (Phase == ScreenState.Briefing && (Expedition != null || UnlockAll || Progress.IsUnlocked(Level.Number)) && MissionReady)
                 SetScreen(ScreenState.Playing);
         }
+        internal void CycleBriefingDifficulty()
+        {
+            if (Phase != ScreenState.Briefing) return;
+            AdaptiveDdaController.CycleOverride();
+            Restart();
+        }
         public void TogglePause()
         {
             if (Phase == ScreenState.Playing) SetScreen(ScreenState.Paused);
@@ -263,13 +258,13 @@ namespace SneakHouse
             if ((Phase == ScreenState.Playing || Phase == ScreenState.Paused) && Input.GetKeyDown(KeyCode.F1)) DebugMode = !DebugMode;
             if (Expedition == null && (Phase == ScreenState.Briefing || Phase == ScreenState.Playing || Phase == ScreenState.Paused) && Input.GetKeyDown(KeyCode.F2))
                 DdaDebugVisible = !DdaDebugVisible;
-            if ((Phase == ScreenState.Briefing || Phase == ScreenState.Playing || Phase == ScreenState.Paused) && Input.GetKeyDown(KeyCode.F3))
+            if (Phase == ScreenState.Briefing && Input.GetKeyDown(KeyCode.F3))
             {
-                DdaOverrideMode mode = AdaptiveDdaController.CycleOverride();
-                ReapplyLiveDifficulty();
-                Notify("DDA Override: " + mode + " (D=" + ActiveDifficulty.D.ToString("0.00") + ")");
+                CycleBriefingDifficulty();
+                return;
             }
-            if ((Phase == ScreenState.Playing || Phase == ScreenState.Paused || Finished) && Input.GetKeyDown(KeyCode.R)) Restart();
+            if (Expedition == null && (Phase == ScreenState.Playing || Phase == ScreenState.Paused || Finished)
+                && Input.GetKeyDown(KeyCode.R)) Restart();
             if (Input.GetKeyDown(KeyCode.Escape)) TogglePause();
             if (Phase == ScreenState.Playing)
             {

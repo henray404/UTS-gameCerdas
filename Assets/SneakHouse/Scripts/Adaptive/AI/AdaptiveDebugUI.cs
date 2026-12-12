@@ -12,6 +12,22 @@ namespace SneakHouse
         private static readonly string[] ActionShort = { "GoLast", "Sweep", "Intcp", "Ambush", "Hide", "GiveUp" };
         private static Vector2 f2Scroll;
 
+        internal static string DifficultyLabel(float activeDifficulty)
+        {
+            var mode = AdaptiveDdaController.OverrideMode;
+            if (mode == DdaOverrideMode.Auto && !AdaptiveDdaController.DdaEnabled) return "DDA off";
+            return $"D {activeDifficulty:0.00} / {mode}";
+        }
+
+        internal static string ResultsTitle(float activeDifficulty)
+        {
+            if (AdaptiveDdaController.OverrideMode != DdaOverrideMode.Auto)
+                return "ADAPTATION (DEBUG " + DifficultyLabel(activeDifficulty) + ")";
+            return AdaptiveDdaController.DdaEnabled
+                ? $"ADAPTATION (Skill {AdaptiveDdaController.CurrentSkill:0.00} | D {AdaptiveDdaController.CurrentD:0.00})"
+                : "ADAPTATION (OFF — player choice)";
+        }
+
         public static void DrawGuardCards(GameSession game, GUIStyle small)
         {
             if (game == null || small == null) return;

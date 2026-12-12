@@ -1,7 +1,9 @@
 @echo off
-set "UNITY_EDITOR=C:\Program Files\Unity\Hub\Editor\6000.2.10f1\Editor\Unity.exe"
+setlocal
+for /f "tokens=2" %%V in ('findstr /B /C:"m_EditorVersion:" "%~dp0ProjectSettings\ProjectVersion.txt"') do set "UNITY_VERSION=%%V"
+if not defined UNITY_EDITOR set "UNITY_EDITOR=%ProgramFiles%\Unity\Hub\Editor\%UNITY_VERSION%\Editor\Unity.exe"
 if not exist "%UNITY_EDITOR%" (
-  echo Unity 6000.2.10f1 tidak ditemukan. Buka folder project melalui Unity Hub.
+  echo Unity %UNITY_VERSION% tidak ditemukan. Pasang melalui Unity Hub atau set UNITY_EDITOR.
   pause
   exit /b 1
 )

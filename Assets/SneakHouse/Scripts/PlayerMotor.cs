@@ -29,6 +29,8 @@ namespace SneakHouse
         private void Awake()
         {
             controller = GetComponent<CharacterController>();
+            if (acting != null && acting.animator != null && !HunterDecision.Looping)
+                HouseCast.Dress(acting.animator, "pilgrim");
             footsteps = GetComponent<FootstepAudio>();
             Stamina = GetComponent<PlayerStamina>();
             if (Stamina == null) Stamina = gameObject.AddComponent<PlayerStamina>();

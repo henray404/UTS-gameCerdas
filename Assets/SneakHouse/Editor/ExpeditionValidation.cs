@@ -340,6 +340,7 @@ namespace SneakHouse.EditorTools
                     Check(game.Expedition.Day == 2 && game.Expedition.Quota > ExpeditionRules.Quota(1),
                         "Winning Day 1 advances to Day 2 with higher quota");
                     game.BeginMission();
+                    CheckWalkingCast(game);
                     CheckArchiveRites(game);
                     game.player.Teleport(game.Expedition.Layout.Exit + Vector3.up * .03f);
                     Check(game.Expedition.TryInteract() && game.Expedition.TryInteract() && game.Finished && !game.Won,
@@ -367,6 +368,37 @@ namespace SneakHouse.EditorTools
                     Finish();
                     break;
             }
+        }
+
+        // Blender can round-trip a mesh in metres or centimetres. Unity must animate it on the original rig.
+        private static void CheckWalkingCast(GameSession game)
+        {
+            var mesh = new Mesh();
+            foreach (var member in game.GetComponent<GuardEncounter>().roster)
+            {
+                var visual = Object.Instantiate(member.visualPrefab);
+                visual.transform.position = Vector3.zero;
+                var actor = visual.GetComponent<Animator>();
+                HouseCast.Dress(actor, HouseCast.Model(HouseCast.Kind(MonsterSkin.NameFor(member.displayName))));
+                actor.Play("Walk", 0, .35f);
+                actor.Update(0);
+                var renderer = actor.GetComponentInChildren<SkinnedMeshRenderer>();
+                renderer.BakeMesh(mesh);
+                Bounds bounds = new Bounds();
+                Vector3[] vertices = mesh.vertices;
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    // BakeMesh already includes actor and FBX scale. Only rotate into the scene axes.
+                    Vector3 point = renderer.transform.rotation * vertices[i];
+                    if (i == 0) bounds.center = point;
+                    else bounds.Encapsulate(point);
+                }
+                Vector3 size = bounds.size;
+                Check(size.x > .38f && size.x < 2.7f && size.y > 1.15f && size.y < 2.6f && size.z > .24f && size.z < 1.9f,
+                    $"Walking {member.displayName} retains human-scale volume: {size}");
+                Object.DestroyImmediate(visual);
+            }
+            Object.DestroyImmediate(mesh);
         }
 
         private static void CheckArchiveRites(GameSession game)

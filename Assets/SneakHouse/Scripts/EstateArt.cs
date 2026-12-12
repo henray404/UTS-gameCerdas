@@ -14,7 +14,7 @@ namespace SneakHouse
         private static readonly Dictionary<GameObject, Bounds> envelopes = new Dictionary<GameObject, Bounds>();
         private static Material panel, serviceWall, runner, signalMaterial, paintedRelics;
         private static readonly Mesh[] pickups = new Mesh[8];
-        private static Mesh objectiveMarker;
+        private static Mesh objectiveMarker, bell;
         private static readonly Color Walnut = new Color(.38f, .25f, .17f);
         private static readonly Color Brass = new Color(.65f, .47f, .27f);
         private static readonly Color Parchment = new Color(.83f, .73f, .53f);
@@ -50,13 +50,33 @@ namespace SneakHouse
 
             int index = (int)kind;
             if (pickups[index] == null) pickups[index] = BuildPickup(kind);
-            if (paintedRelics == null)
+            return EstateMesh.Attach(parent, pickups[index], PaintedMaterial(), Vector3.zero);
+        }
+
+        private static Material PaintedMaterial()
+        {
+            if (paintedRelics != null) return paintedRelics;
+            paintedRelics = new Material(Shader.Find("SneakHouse/EstateProp")) { name = "Painted estate relics" };
+            paintedRelics.EnableKeyword("ESTATE_PAINTED");
+            paintedRelics.SetFloat("_PaintedGlow", .16f);
+            return paintedRelics;
+        }
+
+        internal static void AddMemorialBell(Transform parent, Vector3 position)
+        {
+            if (bell == null)
             {
-                paintedRelics = new Material(Shader.Find("SneakHouse/EstateProp")) { name = "Painted estate relics" };
-                paintedRelics.EnableKeyword("ESTATE_PAINTED");
-                paintedRelics.SetFloat("_PaintedGlow", .16f);
+                var shape = new EstateMesh();
+                shape.Round(.018f, .135f, .036f, Walnut);
+                shape.Round(.046f, .123f, .023f, Brass, .6f);
+                shape.Round(.075f, .102f, .04f, Petrol, .5f);
+                shape.Round(.106f, .088f, .054f, Brass, .45f);
+                shape.Round(.139f, .064f, .032f, Brass, .55f);
+                shape.Round(.17f, .022f, .049f, Ink);
+                shape.Round(.197f, .052f, .026f, Brass, .65f);
+                bell = shape.Bake("Memorial bell");
             }
-            return EstateMesh.Attach(parent, pickups[index], paintedRelics, Vector3.zero);
+            EstateMesh.Attach(parent, bell, PaintedMaterial(), position);
         }
 
         internal static Transform AddObjectiveSeal(Transform parent, Vector3 position)

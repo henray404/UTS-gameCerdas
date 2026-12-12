@@ -61,13 +61,6 @@ namespace SneakHouse
         public void Dispose()
         {
             foreach (Texture2D symbol in symbols) if (symbol != null) Object.Destroy(symbol);
-            // ButtonStyle creates private texture backgrounds; Resources map assets remain shared.
-            foreach (GUIStyle style in new[] { card, selectedCard, action, secondary })
-            {
-                if (style == null) continue;
-                foreach (GUIStyleState state in new[] { style.normal, style.hover, style.active, style.focused })
-                    if (state.background != null) Object.Destroy(state.background);
-            }
         }
 
         private GUIStyle Label(int size, Font font, TextAnchor alignment)
@@ -84,10 +77,10 @@ namespace SneakHouse
         private void Styles()
         {
             if (title != null) return;
-            title = Label(36, game.titleFont, TextAnchor.MiddleCenter);
+            title = Label(44, HorrorDirector.TitleFont ?? game.titleFont, TextAnchor.MiddleCenter);
             name = Label(21, game.bodyFont, TextAnchor.MiddleCenter);
             map = Label(17, game.bodyFont, TextAnchor.MiddleCenter);
-            count = Label(22, game.bodyFont, TextAnchor.MiddleLeft);
+            count = Label(19, game.bodyFont, TextAnchor.MiddleLeft);
             detail = Label(22, game.bodyFont, TextAnchor.MiddleLeft);
             hint = Label(20, game.bodyFont, TextAnchor.MiddleLeft);
             introduction = Label(20, game.bodyFont, TextAnchor.MiddleCenter);
@@ -102,8 +95,7 @@ namespace SneakHouse
             if (Time.realtimeSinceStartup >= nextPreviewRefresh) RefreshPreviews();
             Styles(); HandleNavigation();
             LowPolyUI.Board(new Rect(48, 70, 1344, 770));
-            LowPolyUI.Plank(new Rect(24, 40, 1392, 115));
-            LowPolyUI.Title(new Rect(80, 55, 1280, 70), "THE MISSION BOARD", title, true);
+            LowPolyUI.Title(new Rect(80, 88, 1280, 70), "THE ESTATE", title, true);
             GUI.Label(new Rect(84, 164, 1272, 36), "Choose your next escape. Complete each contract to open the next.",
                 introduction);
             for (int i = 1; i <= CampaignLevels.Count; i++) DrawCard(CampaignLevels.Get(i));
@@ -146,7 +138,7 @@ namespace SneakHouse
 
         private void DrawMap(Rect rect, int number, bool locked)
         {
-            LowPolyUI.Fill(rect, new Color(.20f, .17f, .12f));
+            LowPolyUI.Fill(rect, new Color(.035f, .075f, .08f));
             Texture2D preview = previews[number - 1];
             Rect image = new Rect(rect.x + 3, rect.y + 3, rect.width - 6, rect.height - 6);
             if (preview == null)
@@ -155,7 +147,7 @@ namespace SneakHouse
                 return;
             }
             Color previous = GUI.color;
-            GUI.color = locked ? new Color(.78f, .78f, .78f) : Color.white;
+            GUI.color = locked ? new Color(.48f, .57f, .56f) : Color.white;
             GUI.DrawTexture(image, preview, ScaleMode.ScaleToFit);
             GUI.color = previous;
         }

@@ -6,6 +6,9 @@ namespace SneakHouse
     public class MissionFlowUI : MonoBehaviour
     {
         private GameSession game;
+        private Texture2D cover;
+        private string campaignProgress, playLabel, recordTotals;
+        private readonly string[] records = new string[CampaignLevels.Count];
         private bool showGuide, showCredits, showRecords, showPrivacy, speedBoard;
         private string privacyStatus = string.Empty;
         private int boardLevel = 1;
@@ -19,6 +22,7 @@ namespace SneakHouse
         private void Awake()
         {
             game = GetComponent<GameSession>();
+            cover = Resources.Load<Texture2D>("Horror/Cover");
             boardLevel = game.Level.Number;
             levelMenu = new LevelSelectionUI(game);
         }
@@ -33,7 +37,7 @@ namespace SneakHouse
         private void Styles()
         {
             if (body != null) return;
-            heading = Label(36, ink, game.titleFont);
+            heading = Label(42, LowPolyUI.Gold, HorrorDirector.TitleFont ?? game.titleFont);
             body = Label(25, ink, game.bodyFont);
             small = Label(20, muted, game.bodyFont);
             number = Label(60, ink, game.titleFont);
@@ -51,7 +55,7 @@ namespace SneakHouse
             cell = Label(20, ink, game.bodyFont);
             cell.alignment = TextAnchor.MiddleLeft; cell.wordWrap = false; cell.clipping = TextClipping.Clip;
             cellRight = new GUIStyle(cell) { alignment = TextAnchor.MiddleRight };
-            header = Label(16, muted, game.bodyFont);
+            header = Label(18, LowPolyUI.Gold, game.bodyFont);
             header.alignment = TextAnchor.MiddleLeft; header.wordWrap = false;
             headerRight = new GUIStyle(header) { alignment = TextAnchor.MiddleRight };
             badge = Label(17, ink, game.bodyFont);
@@ -82,6 +86,7 @@ namespace SneakHouse
         private static string Split(float seconds) => seconds > 0 ? FormatSplit(seconds) : "-";
         private void OnGUI()
         {
+            if (game.Phase != GameSession.ScreenState.MainMenu || game.Expedition != null) campaignProgress = null;
             if (game.Expedition != null)
             {
                 if (expeditionUI == null) expeditionUI = new ExpeditionUI(game);
@@ -90,7 +95,7 @@ namespace SneakHouse
             }
             if (game.Phase == GameSession.ScreenState.Playing || game.Phase == GameSession.ScreenState.Paused) return;
             Styles();
-            Fill(new Rect(0, 0, UnityEngine.Screen.width, UnityEngine.Screen.height), new Color(0, 0, 0, .45f));
+            Fill(new Rect(0, 0, UnityEngine.Screen.width, UnityEngine.Screen.height), new Color(.012f, .033f, .038f, .84f));
             Matrix4x4 previous = GUI.matrix;
             float scale = Mathf.Min(UnityEngine.Screen.width / 1440f, UnityEngine.Screen.height / 900f);
             GUI.matrix = Matrix4x4.TRS(new Vector3((UnityEngine.Screen.width - 1440 * scale) / 2,
@@ -106,86 +111,76 @@ namespace SneakHouse
         }
         private void MainMenu()
         {
+            if (HouseDesk.Draw(game)) return;
             if (showPrivacy) { Privacy(); return; }
             if (showCredits) { Credits(); return; }
             if (showGuide) { Guide(); return; }
             if (showRecords) { Records(); return; }
-            LowPolyUI.Plank(new Rect(470, 30, 500, 168));
-            int logoSize = heading.fontSize; Font logoFont = heading.font;
-            if (HorrorDirector.TitleFont != null) { heading.font = HorrorDirector.TitleFont; heading.fontSize = 60; }
-            else heading.fontSize = 48;
-            LowPolyUI.Title(new Rect(490, 38, 460, 152), "HOLLOW\nHOUSE", heading, true);
-            heading.fontSize = logoSize; heading.font = logoFont;
+            if (cover != null) GUI.DrawTexture(new Rect(60, 40, 756, 600), cover, ScaleMode.ScaleToFit);
+            else LowPolyUI.Title(new Rect(60, 40, 756, 600), "HOLLOW HOUSE", heading, true);
+
             int done = game.Progress.HighestCompleted, next = Mathf.Clamp(game.Progress.HighestUnlocked, 1, CampaignLevels.Count);
-            Card(new Rect(170, 236, 440, 584));
-            Text(200, 256, 380, 30, "CAMPAIGN", small);
-            Pips(new Rect(215, 294, 350, 20));
-            Text(200, 322, 380, 32, done + " / " + CampaignLevels.Count + " levels complete", small);
-            string play = done == 0 ? "Start Campaign" : done >= CampaignLevels.Count ? "Replay Level " + next : "Continue: Level " + next;
-            if (Button(new Rect(200, 364, 380, 72), play)) game.StartLevel(next);
-            if (Button(new Rect(200, 446, 380, 56), "Select Level", false)) OpenLevels();
-            if (Button(new Rect(200, 512, 380, 56), "Leaderboard", false)) OpenRecords();
-            if (Button(new Rect(200, 578, 380, 52), "How to Play", false)) showGuide = true;
-            if (Button(new Rect(200, 640, 380, 50), "Endless Expedition", false)) game.StartExpedition();
-            string ddaLabel = "Adaptive difficulty: " + (AdaptiveDdaController.DdaEnabled ? "ON" : "OFF");
-            if (Button(new Rect(200, 700, 380, 48), ddaLabel, false))
+            if (campaignProgress == null)
+            {
+                campaignProgress = done + " / " + CampaignLevels.Count + " levels complete";
+                playLabel = done == 0 ? "Start Campaign" : done >= CampaignLevels.Count ? "Replay Level " + next : "Continue: Level " + next;
+                if (done > 0) CacheRecords();
+            }
+            RecordPreview(done == 0);
+            Card(new Rect(846, 40, 534, 820));
+            Text(880, 78, 466, 62, "CAMPAIGN", heading);
+            Text(880, 141, 466, 36, campaignProgress, small);
+            Pips(new Rect(898, 190, 430, 6));
+            if (Button(new Rect(898, 230, 430, 76), playLabel)) game.StartLevel(next);
+            if (Button(new Rect(898, 320, 430, 59), "Select Level", false)) OpenLevels();
+            if (Button(new Rect(898, 391, 430, 59), "Endless Expedition", false)) game.StartExpedition();
+            if (Button(new Rect(898, 462, 430, 59), "Workshop", false)) HouseDesk.Open();
+            if (Button(new Rect(898, 533, 430, 59), "Leaderboard", false)) OpenRecords();
+            if (Button(new Rect(898, 604, 430, 59), "How to Play", false)) showGuide = true;
+            string ddaLabel = AdaptiveDdaController.DdaEnabled ? "Adaptive difficulty: ON" : "Adaptive difficulty: OFF";
+            if (Button(new Rect(898, 690, 430, 54), ddaLabel, false))
                 AdaptiveDdaController.SetDdaEnabled(!AdaptiveDdaController.DdaEnabled);
 #if UNITY_WEBGL && !UNITY_EDITOR
-            if (Button(new Rect(200, 754, 380, 46), "Privacy", false)) { privacyStatus = string.Empty; showPrivacy = true; }
+            if (Button(new Rect(898, 756, 430, 54), "Privacy", false)) { privacyStatus = string.Empty; showPrivacy = true; }
 #else
-            if (Button(new Rect(200, 754, 184, 46), "Privacy", false)) { privacyStatus = string.Empty; showPrivacy = true; }
-            if (Button(new Rect(394, 754, 186, 46), "Quit", false)) Quit();
+            if (Button(new Rect(898, 756, 209, 54), "Privacy", false)) { privacyStatus = string.Empty; showPrivacy = true; }
+            if (Button(new Rect(1119, 756, 209, 54), "Quit", false)) Quit();
 #endif
-            RecordPreview(new Rect(650, 236, 620, 584));
-            LowPolyUI.Ornament(new Rect(372, 52, 120, 120), 0, -14);
-            LowPolyUI.Ornament(new Rect(950, 58, 124, 124), 1, 12);
-            LowPolyUI.Ornament(new Rect(110, 742, 98, 98), 2, -18);
-            LowPolyUI.Ornament(new Rect(1222, 744, 104, 104), 3, 11);
         }
         private void Pips(Rect area)
         {
             float gap = 8, width = (area.width - gap * (CampaignLevels.Count - 1)) / CampaignLevels.Count;
             for (int i = 1; i <= CampaignLevels.Count; i++)
             {
-                Color colour = game.Progress.IsCompleted(i) ? LowPolyUI.Green : game.Progress.IsUnlocked(i) ? LowPolyUI.Gold : new Color(.24f, .21f, .16f, .22f);
+                Color colour = game.Progress.IsCompleted(i) ? LowPolyUI.Green : game.Progress.IsUnlocked(i) ? LowPolyUI.Gold : new Color(.22f, .29f, .29f);
                 Fill(new Rect(area.x + (i - 1) * (width + gap), area.y, width, area.height), colour);
             }
         }
-        private void RecordPreview(Rect area)
+        private void CacheRecords()
         {
             ScoreProfile scores = game.Scores;
-            Card(area);
-            if (game.Progress.HighestCompleted == 0)
+            for (int i = 1; i <= records.Length; i++)
             {
-                Text(area.x + 30, area.y + 30, area.width - 60, 60, "FIRST NIGHT", heading);
-                Text(area.x + 44, area.y + 108, area.width - 88, 112,
-                    "Steal the console and return to the entrance. Stay quiet when a patrol is near.", body);
-                LowPolyUI.Inset(new Rect(area.x + 40, area.y + 244, area.width - 80, 192));
-                Text(area.x + 52, area.y + 250, area.width - 104, 180,
-                    "WASD   Move      Mouse   Look\nC   Sneak      Shift   Run\nE   Take      F   Hide\nQ   Distract      T   Flashlight", body);
-                Text(area.x + 42, area.y + 452, area.width - 84, 96,
-                    "Endless Expedition: a new layout each run. Meet the daily quota or start over.", small);
+                string name = game.Progress.IsUnlocked(i) ? CampaignLevels.Get(i).Name : "Locked";
+                records[i - 1] = name + "\n" + Points(scores.BestScore(i)) + "   /   " + Split(scores.BestTime(i));
+            }
+            recordTotals = scores.PlayerName + "    /    " + scores.TotalBestScore(CampaignLevels.Count).ToString("N0") + " pts    /    " + SpeedTotal(scores);
+        }
+        private void RecordPreview(bool firstNight)
+        {
+            Card(new Rect(60, 656, 756, 204));
+            if (firstNight)
+            {
+                GUI.Label(new Rect(92, 673, 690, 32), "FIRST NIGHT", header);
+                Text(92, 707, 690, 54, "Steal the console and return to the entrance. Stay quiet when a patrol is near.", left);
+                Text(92, 767, 690, 54, "WASD   Move      Mouse   Look      C   Sneak      Shift   Run\nE   Take      F   Hide      Q   Distract      T   Flashlight", cell);
+                Text(92, 816, 690, 30, "Endless Expedition: new maps. Meet each day's quota or restart.", left);
                 return;
             }
-            int size = heading.fontSize; heading.fontSize = 30;
-            Text(area.x + 30, area.y + 18, area.width - 60, 52, "BEST RECORDS", heading);
-            heading.fontSize = size;
-            float x = area.x + 34, w = area.width - 68;
-            GUI.Label(new Rect(x + 14, area.y + 76, 200, 26), "LEVEL", header);
-            GUI.Label(new Rect(x + w - 274, area.y + 76, 120, 26), "SCORE", headerRight);
-            GUI.Label(new Rect(x + w - 136, area.y + 76, 122, 26), "FASTEST", headerRight);
-            for (int i = 1; i <= CampaignLevels.Count; i++)
-            {
-                Rect line = new Rect(x, area.y + 106 + (i - 1) * 58, w, 50);
-                LowPolyUI.Inset(line);
-                string name = game.Progress.IsUnlocked(i) ? CampaignLevels.Get(i).Name : "Locked";
-                GUI.Label(new Rect(line.x + 14, line.y, w - 290, line.height), i.ToString("00") + "  " + name, cell);
-                GUI.Label(new Rect(line.x + w - 274, line.y, 120, line.height), Points(scores.BestScore(i)), cellRight);
-                GUI.Label(new Rect(line.x + w - 136, line.y, 122, line.height), Split(scores.BestTime(i)), cellRight);
-            }
-            Text(area.x + 30, area.y + 460, area.width - 60, 34, "Total score  " + scores.TotalBestScore(CampaignLevels.Count).ToString("N0"), body);
-            Text(area.x + 30, area.y + 496, area.width - 60, 30, SpeedTotal(scores), small);
-            Text(area.x + 30, area.y + 530, area.width - 60, 30, "Local profile: " + scores.PlayerName, small);
+            GUI.Label(new Rect(92, 672, 690, 28), "BEST RECORDS    /    SCORE & FASTEST ESCAPE", header);
+            for (int i = 0; i < records.Length; i++)
+                GUI.Label(new Rect(92 + i % 3 * 233, 702 + i / 3 * 54, 230, 52), records[i], cell);
+            Text(92, 813, 690, 32, recordTotals, left);
         }
         private static string SpeedTotal(ScoreProfile scores)
         {
@@ -203,8 +198,7 @@ namespace SneakHouse
         {
             ScoreProfile scores = game.Scores;
             Card(new Rect(100, 70, 1240, 770));
-            LowPolyUI.Plank(new Rect(76, 40, 1288, 115));
-            LowPolyUI.Title(new Rect(145, 55, 1150, 70), "HALL OF RECORDS", heading, true);
+            LowPolyUI.Title(new Rect(145, 90, 1150, 66), "HALL OF RECORDS", heading, true);
             Text(150, 160, 1140, 34, speedBoard ? "Fastest escapes per level. Lower time ranks higher; only timed wins count." :
                 "Highest scores per level. Only wins are ranked; faster time breaks ties.", small);
             if (LowPolyUI.Button(new Rect(150, 206, 200, 54), "SCORE", speedBoard ? tab : selectedTab)) speedBoard = false;
@@ -237,7 +231,7 @@ namespace SneakHouse
             for (int r = 0; r < LevelRecord.Keep; r++)
             {
                 Rect line = new Rect(x, top + 34 + r * 66, w, 58);
-                Fill(line, r == 0 ? new Color(LowPolyUI.Gold.r, LowPolyUI.Gold.g, LowPolyUI.Gold.b, .38f) : new Color(.24f, .21f, .16f, r % 2 == 1 ? .10f : .04f));
+                Fill(line, r == 0 ? new Color(.89f, .75f, .5f, .15f) : new Color(.6f, .8f, .78f, r % 2 == 1 ? .08f : .03f));
                 GUI.Label(new Rect(line.x + 14, line.y, 70, line.height), "#" + (r + 1), cell);
                 if (entries == null || r >= entries.Count)
                 {
@@ -258,6 +252,7 @@ namespace SneakHouse
         {
             Card(new Rect(400, 80, 640, 740));
             Text(442, 120, 556, 80, "HOW TO PLAY", heading);
+            LowPolyUI.Inset(new Rect(442, 206, 556, 342));
             Text(460, 215, 520, 330, "WASD / Arrow   -   Move\nShift   -   Sprint (stamina)\nCtrl / C   -   Sneak\nE   -   Take relic\nQ   -   Drop can\nF   -   Hide / leave\nT   -   Flashlight\nEsc   -   Pause\nF1   -   AI Debug", body);
             Text(450, 552, 540, 36, "First person   /   Mouse: look", small);
             Text(450, 598, 540, 48, "Take the cursed relics and escape to unlock the next night.", small);
@@ -356,7 +351,7 @@ namespace SneakHouse
             if (game.Won && game.NewTimeRecord)
             {
                 Rect mark = new Rect(600, 462, 240, 30);
-                Fill(mark, LowPolyUI.Gold);
+                Fill(mark, LowPolyUI.Blood);
                 GUI.Label(mark, "NEW BEST TIME", badge);
             }
             LowPolyUI.Inset(new Rect(410, 498, 620, 96));

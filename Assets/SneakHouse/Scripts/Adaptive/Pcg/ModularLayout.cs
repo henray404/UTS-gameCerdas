@@ -188,7 +188,7 @@ namespace SneakHouse.Pcg
 
         private bool TryPrepare(ModularHouseArt art, GridCell[] cells, int mask, int quota, out string reason)
         {
-            HidingSpot[] dressedHiding = art.Dress(View);
+            HidingSpot[] dressedHiding = art.PrepareCollision(View);
             Physics.SyncTransforms();
             if (!TryBuildNavigation(mask, out reason)) return false;
 
@@ -318,7 +318,7 @@ namespace SneakHouse.Pcg
                 if (!TryStand(view.EntranceExitPosition, PlayerRadius, PlayerHeight, out Vector3 exit))
                     return Fail("Exit porch has no walkable player capsule at its center.", out reason);
                 Exit = exit;
-                if (!DoorConnects(exit, centers[0])) return Fail("Entrance doorway is blocked.", out reason);
+                if (!DoorConnects(0, 2)) return Fail("Entrance doorway is blocked.", out reason);
 
                 var indices = new Dictionary<Vector2Int, int>(cells.Length);
                 for (int i = 0; i < cells.Length; i++) indices.Add(new Vector2Int(cells[i].X, cells[i].Z), i);
@@ -334,14 +334,19 @@ namespace SneakHouse.Pcg
                     {
                         if ((cell.Openings & (1 << direction)) == 0) continue;
                         int neighbor = indices[new Vector2Int(cell.X, cell.Z) + Directions[direction]];
-                        if (depths[neighbor] >= 0) continue;
-                        if (!DoorConnects(centers[room], centers[neighbor]))
+                        // Check every physical crossing once, including shortcuts not used by BFS.
+                        if (room < neighbor && !DoorConnects(room, direction))
                             return Fail($"Door between rooms {room} and {neighbor} is blocked.", out reason);
+                        if (depths[neighbor] >= 0) continue;
                         depths[neighbor] = depths[room] + 1;
                         queue[tail++] = neighbor;
                     }
                 }
                 if (tail != cells.Length) return Fail("House has disconnected rooms.", out reason);
+                if (!DoorConnects(view.AnnexRoom, view.AnnexWall)) return Fail("Annex doorway is blocked.", out reason);
+                if (!TryStand(view.Annex.TransformPoint(ModularAnnex.RoomCenter), AgentRadius, AgentHeight,
+                    out Vector3 annexFloor) || !Reachable(annexFloor))
+                    return Fail("Upstairs annex is not reachable over the stairs.", out reason);
                 Array.Sort(roomOrder, (a, b) =>
                 {
                     int byDepth = depths[b.Index].CompareTo(depths[a.Index]);
@@ -353,13 +358,13 @@ namespace SneakHouse.Pcg
                 return true;
             }
 
-            private bool DoorConnects(Vector3 from, Vector3 to)
+            private bool DoorConnects(int room, int direction)
             {
-                Vector3 middle = (from + to) * .5f;
-                Vector3 side = (to - from).normalized * .65f;
+                Vector3 middle = view.transform.TransformPoint(view.Door(room, direction).Center);
+                Vector3 side = view.transform.TransformDirection((direction & 1) == 0 ? Vector3.forward : Vector3.right) * .65f;
                 return TryStand(middle, AgentRadius, AgentHeight, out _) &&
                     TryGround(middle - side, out Vector3 entry) && TryGround(middle + side, out Vector3 exit) &&
-                    !NavMesh.Raycast(entry, exit, out _, NavMesh.AllAreas);
+                    !NavMesh.Raycast(entry, exit, out _, NavMesh.AllAreas) && Reachable(entry);
             }
 
             private bool HasReachableFloor(int room)
@@ -429,6 +434,9 @@ namespace SneakHouse.Pcg
                 for (int i = patrolIndex + 1; i < planned.Count; i++)
                     if (planned[i].Kind == GridSpawnKind.Patrol) TryPlanned(planned[i]);
                 if (Patrol.Count == 1) TryFallback(GridSpawnKind.Patrol, SafeZoneDepth + 1);
+                if (!TryAdd(GridSpawnKind.Loot, view.AnnexRoom,
+                    view.Annex.TransformPoint(ModularAnnex.LootPoint), out string annexFailure))
+                    return Fail("Cannot place the upper annex relic: " + annexFailure, out reason);
                 reason = null;
                 return true;
             }

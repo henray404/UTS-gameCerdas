@@ -10,7 +10,7 @@ namespace SneakHouse
         public Transform geometry;
         private struct Cover { public Transform mesh; public float bottom, height; public Vector3 size, center; }
         private readonly List<Cover> covers = new List<Cover>();
-        private readonly List<GameObject> ceilings = new List<GameObject>();
+        private readonly List<GameObject> enclosedArt = new List<GameObject>();
         private bool built;
 
         private GameObject VisualBox(string label, Transform parent, Material material)
@@ -44,6 +44,15 @@ namespace SneakHouse
                 float bottom = cutaway.bounds.max.y;
                 GameObject cap = VisualBox(child.name + " / First person art", transform, plaster);
                 covers.Add(new Cover { mesh = cap.transform, bottom = bottom, height = Mathf.Max(0, wall.max.y - bottom), size = wall.size, center = wall.center });
+                if (wall.size.y >= 2.5f)
+                {
+                    GameObject dado = VisualBox("Walnut wainscot", transform, EstateArt.Panel);
+                    dado.transform.position = new Vector3(wall.center.x, wall.min.y + .56f, wall.center.z);
+                    bool alongX = wall.size.x > wall.size.z;
+                    dado.transform.localScale = new Vector3(wall.size.x + (alongX ? 0f : .024f),
+                        1.04f, wall.size.z + (alongX ? .024f : 0f));
+                    enclosedArt.Add(dado);
+                }
             }
             if (hasBounds)
             {
@@ -54,7 +63,7 @@ namespace SneakHouse
                     GameObject ceiling = VisualBox("First person ceiling",transform,plaster);
                     ceiling.transform.position = new Vector3(panel.center.x,shell == null ? room.max.y+.06f : 2.96f,panel.center.y);
                     ceiling.transform.localScale = new Vector3(panel.width,.12f,panel.height);
-                    ceilings.Add(ceiling);
+                    enclosedArt.Add(ceiling);
                 }
                 if (shell != null && shell.HasUpperFloor)
                     foreach (Rect panel in shell.Current.upperFootprint)
@@ -62,7 +71,7 @@ namespace SneakHouse
                         GameObject ceiling = VisualBox("Upper floor ceiling",transform,plaster);
                         ceiling.transform.position = new Vector3(panel.center.x,shell.Current.upperHeight+2.96f,panel.center.y);
                         ceiling.transform.localScale = new Vector3(panel.width,.12f,panel.height);
-                        ceilings.Add(ceiling);
+                        enclosedArt.Add(ceiling);
                     }
             }
         }
@@ -79,7 +88,7 @@ namespace SneakHouse
                 cover.mesh.position = new Vector3(cover.center.x, cover.bottom + height * .5f, cover.center.z);
                 cover.mesh.localScale = new Vector3(cover.size.x, height, cover.size.z);
             }
-            foreach (GameObject ceiling in ceilings) if (ceiling != null) ceiling.SetActive(enclosed);
+            foreach (GameObject art in enclosedArt) if (art != null && art.activeSelf != enclosed) art.SetActive(enclosed);
         }
     }
 }

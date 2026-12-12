@@ -13,24 +13,40 @@ namespace SneakHouse
         [Min(0)] public float calmDelay = 4;
         public float ChaseBlend { get; private set; }
         private float threatHold;
-        private bool audioPaused;
+        private bool audioPaused, running;
 
         private void Update() { Tick(Time.unscaledDeltaTime); }
         public void Tick(float delta)
         {
             GameSession game = GameSession.Instance;
-            if (!musicEnabled || game == null || game.Phase == GameSession.ScreenState.Results)
+            if (!musicEnabled || game == null || game.player == null)
             { StopMusic(); return; }
-            if (game.Phase == GameSession.ScreenState.Paused) { PauseMusic(true); return; }
-            PauseMusic(false);
+            if (game.Phase == GameSession.ScreenState.Paused)
+            {
+                if (running && !audioPaused)
+                {
+                    if (exploration != null) exploration.Pause();
+                    if (pursuit != null) pursuit.Pause();
+                    audioPaused = true;
+                }
+                return;
+            }
+            if (game.Phase != GameSession.ScreenState.Playing) { StopMusic(); return; }
+            if (audioPaused)
+            {
+                if (exploration != null) exploration.UnPause();
+                if (pursuit != null) pursuit.UnPause();
+                audioPaused = false;
+            }
+            running = true;
             delta = Mathf.Max(0, delta);
             bool threat = false;
-            if (game.Phase == GameSession.ScreenState.Playing && !game.player.IsHidden)
+            if (!game.player.IsHidden)
                 foreach (GuardBrain guard in game.guards)
                     if (guard != null && guard.isActiveAndEnabled && guard.State == GuardBrain.Mode.Chase)
                     { threat = true; break; }
             if (threat) threatHold = calmDelay;
-            else if (game.player.IsHidden || game.Phase != GameSession.ScreenState.Playing) threatHold = 0;
+            else if (game.player.IsHidden) threatHold = 0;
             else threatHold = Mathf.Max(0, threatHold - delta);
             ChaseBlend = Mathf.MoveTowards(ChaseBlend, threat || threatHold > 0 ? 1 : 0,
                 delta / Mathf.Max(.1f, crossfadeSeconds));
@@ -45,18 +61,13 @@ namespace SneakHouse
             source.volume = Mathf.Clamp01(volume);
             if (!source.isPlaying) source.Play();
         }
-        private void PauseMusic(bool pause)
-        {
-            if (audioPaused == pause) return;
-            foreach (AudioSource source in new[] { exploration, pursuit })
-                if (source != null) { if (pause) source.Pause(); else source.UnPause(); }
-            audioPaused = pause;
-        }
         private void StopMusic()
         {
-            ChaseBlend = threatHold = 0; audioPaused = false;
-            foreach (AudioSource source in new[] { exploration, pursuit })
-                if (source != null) { source.Stop(); source.volume = 0; }
+            if (!running) return;
+            ChaseBlend = threatHold = 0;
+            audioPaused = running = false;
+            if (exploration != null) exploration.Stop();
+            if (pursuit != null) pursuit.Stop();
         }
         private void OnDisable() { StopMusic(); }
     }

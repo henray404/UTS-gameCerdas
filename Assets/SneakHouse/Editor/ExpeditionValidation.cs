@@ -56,6 +56,9 @@ namespace SneakHouse.EditorTools
             int checks = 0;
             var distinctTopologies = new HashSet<string>(StringComparer.Ordinal);
             float minScore = float.PositiveInfinity, maxScore = float.NegativeInfinity;
+            int bends = 0, loops = 0, shifted = 0;
+            var timings = new List<double>();
+            var timer = new System.Diagnostics.Stopwatch();
 
             for (int i = 0; i < seeds.Length; i++)
             {
@@ -65,15 +68,25 @@ namespace SneakHouse.EditorTools
                 int quota = ExpeditionRules.Quota(day);
                 float difficulty = ExpeditionRules.Difficulty(day);
 
+                timer.Restart();
                 if (!ModularLayout.TryGenerate(host.transform, art, seed, rooms, difficulty, quota, null,
                     out ModularLayout layout, out string report))
                     throw new InvalidOperationException($"Seed {seed} (Day {day}) failed: {report}");
+                timer.Stop();
+                timings.Add(timer.Elapsed.TotalMilliseconds);
                 checks++;
                 try
                 {
                     if (layout.Placements.Count == 0 || layout.Hiding.Length == 0 || layout.Metrics.RouteLength <= 0f)
                         throw new InvalidOperationException($"Seed {seed} produced incomplete layout data.");
                     distinctTopologies.Add(layout.Topology);
+                    float score = layout.Score;
+                    CheckFloorPlan(layout.View, ref bends, ref loops, ref shifted);
+                    var stories = layout.View.transform.Find("Generated Modular Grid/Estate Stories");
+                    if (!stories || stories.childCount != 5 || stories.GetComponentInChildren<Collider>() != null)
+                        throw new InvalidOperationException($"Seed {seed}: expected five nonblocking tableaux, found {stories?.childCount}.");
+                    AnnexCheck.Run(layout.View);
+                    checks++;
                     minScore = Mathf.Min(minScore, layout.Score);
                     maxScore = Mathf.Max(maxScore, layout.Score);
 
@@ -95,7 +108,7 @@ namespace SneakHouse.EditorTools
                     if (i < 6)
                         Debug.Log(string.Format(CultureInfo.InvariantCulture,
                             "EXPEDITION SEED {0} (Day {1}, D={2:F2}): score={3:F3}",
-                            seed, day, difficulty, maxScore));
+                            seed, day, difficulty, score));
                 }
                 finally
                 {
@@ -127,10 +140,55 @@ namespace SneakHouse.EditorTools
                 throw new InvalidOperationException("Rejected impossible quota returned empty report.");
             checks++;
 
+            if (bends == 0 || loops == 0 || shifted == 0)
+                throw new InvalidOperationException("No variation in gallery shape, circuit, or door alignment.");
+            timings.Sort();
+            Debug.Log($"EXPEDITION PLAN: {seeds.Length} layouts, {bends} bent galleries, {loops} with alternate routes, " +
+                $"{shifted} with offset doors, generation median {timings[timings.Count / 2]:F1} ms in Editor.");
             Object.DestroyImmediate(host);
             Debug.Log(string.Format(CultureInfo.InvariantCulture,
                 "EXPEDITION MULTI-SEED PASS: {0} checks across {1} seeds | {2} unique topologies | score range {3:F3}..{4:F3} | lowD={5:F3} highD={6:F3}",
                 checks, seeds.Length, distinctTopologies.Count, minScore, maxScore, lowScore, highScore));
+        }
+
+        private static void CheckFloorPlan(ModularGridView view, ref int bends, ref int loops, ref int shifted)
+        {
+            int edges = 0;
+            bool offset = false, varied = false;
+            for (int i = 0; i < view.Cells.Count; i++)
+            {
+                var c = view.Cells[i];
+                Rect room = view.RoomRect(i);
+                varied |= !Mathf.Approximately(room.width, room.height);
+                for (int j = 0; j < i; j++)
+                    if (view.RoomRect(j).Overlaps(room))
+                        throw new InvalidOperationException($"Overlapping rooms: {i} and {j}.");
+                int continuous = 0;
+                for (int d = 0; d < 4; d++)
+                {
+                    if (view.IsAnnexEntrance(i, d)) continue;
+                    var door = view.Door(i, d);
+                    bool open = (c.Openings & (1 << d)) != 0 || (i == 0 && d == 2);
+                    if (open != (door.Width > 0f)) throw new InvalidOperationException($"Portal mismatch: {i}/{d}.");
+                    if (!open) continue;
+                    if (door.Continuous) continuous++;
+                    if (d >= 2) continue;
+                    edges++;
+                    int j = 0;
+                    while (view.Cells[j].X != c.X + d || view.Cells[j].Z != c.Z + 1 - d) j++;
+                    var other = view.Door(j, d + 2);
+                    if (other.Center != door.Center || other.Width != door.Width || other.Continuous != door.Continuous)
+                        throw new InvalidOperationException($"One-way threshold between {i} and {j}.");
+                    float delta = d == 0 ? door.Center.x - room.center.x : door.Center.z - room.center.y;
+                    if (Mathf.Abs(delta) + door.Width / 2f > (d == 0 ? room.width : room.height) / 2f + .001f)
+                        throw new InvalidOperationException($"Door extends outside room {i}.");
+                    offset |= Mathf.Abs(delta) > .1f;
+                }
+                if (continuous == 2) bends++;
+            }
+            if (!varied) throw new InvalidOperationException("Selected house contains only square rooms.");
+            if (edges >= view.Cells.Count) loops++;
+            if (offset) shifted++;
         }
 
         // Batch: Unity -batchmode -force-d3d11 -screen-width 1280 -screen-height 720 -projectPath <isolated> -executeMethod SneakHouse.EditorTools.ExpeditionValidation.RunPlayModeBatch
@@ -219,12 +277,30 @@ namespace SneakHouse.EditorTools
                     Capture("expedition-briefing.png");
                     game.BeginMission();
                     Check(game.Phase == GameSession.ScreenState.Playing, "Expedition enters Playing");
+                    SetStep(13);
+                    break;
+                case 13:
+                    var voice = game.transform.Find("Estate landmark voice")?.GetComponent<AudioSource>();
+                    Check(voice != null && voice.spatialBlend == 1f, "Spatial estate voice created");
+                    if (voice.clip == null && game.Elapsed < 3f) return;
+                    Check(voice.clip != null && voice.clip.name == "estate-iron-wind",
+                        "Porch cue selected at the actual entrance");
+                    game.TogglePause();
+                    SetStep(14);
+                    break;
+                case 14:
+                    Check(game.Paused && !game.transform.Find("Estate landmark voice").GetComponent<AudioSource>().isPlaying,
+                        "No landmark sound continues on pause");
+                    game.TogglePause();
                     SetStep(2);
                     break;
                 case 2:
                     game.player.View.AdvanceView(5f);
                     Capture("expedition-entrance.png");
+                    Debug.Log($"PROFILE: entrance frame {UnityStats.drawCalls} draws, {UnityStats.triangles} triangles (Editor)");
+                    CaptureGallery(game.Expedition.Layout);
                     CaptureEstateCollections(game.Expedition.Layout);
+                    CheckWings(game.Expedition.Layout.View);
                     CheckNearSpawnDeferral(game);
                     TestExpeditionLoop(game);
                     // Exit below quota -> fail and reset to Day 1 on Restart.
@@ -232,6 +308,9 @@ namespace SneakHouse.EditorTools
                     Check(game.Expedition.AtExit, "Player at exit porch");
                     Check(game.Expedition.TryInteract(), "First exit press requests confirmation");
                     Check(game.Expedition.ConfirmingExit, "Confirmation flag set");
+                    SetStep(15);
+                    break;
+                case 15:
                     Check(game.Expedition.TryInteract(), "Second exit press resolves run");
                     Check(game.Finished && !game.Won && game.Phase == GameSession.ScreenState.Results,
                         "Exiting below quota fails expedition");
@@ -304,11 +383,120 @@ namespace SneakHouse.EditorTools
             game.player.Teleport(playerStart);
         }
 
+        private static void CheckWings(ModularGridView view)
+        {
+            AnnexCheck.Run(view);
+            var player = GameSession.Instance.player;
+            Vector3 start = player.transform.position;
+            Transform annex = view.Annex;
+            player.Teleport(annex.TransformPoint(new Vector3(0, .04f, .55f)));
+            for (int direction = 1; direction >= -1; direction -= 2)
+            {
+                for (int frame = 0; frame < 600; frame++)
+                {
+                    Vector3 local = annex.InverseTransformPoint(player.transform.position);
+                    if (direction > 0 ? local.z >= ModularAnnex.RoomCenter.z : local.z <= .65f) break;
+                    player.Move(annex.forward * direction, false, false, 1f / 60);
+                }
+                Vector3 result = annex.InverseTransformPoint(player.transform.position);
+                Check(direction > 0 ? result.z >= ModularAnnex.RoomCenter.z && result.y > 3 :
+                    result.z <= .65f && result.y < .3f, $"Player crosses archive stairs {direction}: {result}");
+            }
+            player.Teleport(start);
+            var cam = Camera.main.transform;
+            Vector3 eye = cam.position;
+            Quaternion rotation = cam.rotation;
+            void ArchiveShot(string label, Vector3 position, Vector3 forward)
+            {
+                cam.SetPositionAndRotation(annex.TransformPoint(position), Quaternion.LookRotation(annex.TransformDirection(forward)));
+                Capture("expedition-" + label + ".png");
+            }
+            ArchiveShot("stairs", new Vector3(0,1.56f,.5f), new Vector3(0,.26f,1));
+            ArchiveShot("balcony", new Vector3(-.58f,4.71f,7.35f), new Vector3(.19f,0,1));
+            ArchiveShot("archive", new Vector3(1.2f,4.71f,12.05f), new Vector3(-.65f,-.08f,1));
+            var stories = view.transform.Find("Generated Modular Grid/Estate Stories");
+            Check(stories != null && stories.childCount > 0, "Furnished estate wings");
+            foreach (Transform story in stories)
+            {
+                cam.position = story.position + story.rotation * new Vector3(0, 1.42f, 2.65f);
+                cam.LookAt(story.TransformPoint(new Vector3(0, 1.05f, .23f)));
+                Capture("expedition-" + story.name.Replace(' ', '-') + ".png");
+            }
+            var passage = view.GetComponentInChildren<RelicPassage>();
+            if (passage != null)
+            {
+                cam.position = passage.transform.TransformPoint(new Vector3(0, 1.5f, 2.1f));
+                cam.LookAt(passage.transform.position + Vector3.up);
+                Capture("expedition-seal.png");
+                Check(!passage.TryUnlock(0) && passage.TryUnlock(1) && !passage.TryUnlock(1),
+                    "Relic seal requires loot and opens only once");
+            }
+            var haunts = view.GetComponent<ExpeditionHauntings>();
+            bool swing = false, shift = false;
+            for (int i = 0; i < view.Cells.Count && (!swing || !shift); i++)
+            {
+                cam.position = view.RoomCenter(i) + Vector3.up * 1.5f;
+                for (int angle = 0; angle < 360; angle += 45)
+                {
+                    cam.rotation = Quaternion.Euler(0, angle, 0);
+                    if (!shift) shift = haunts.TryShiftProp(Camera.main, 42);
+                    if (swing || !haunts.TrySwingDoor(Camera.main, 42, 0, out _)) continue;
+                    swing = true;
+                    haunts.AdvanceDoor(.8f);
+                    Capture("expedition-haunt.png");
+                    haunts.AdvanceDoor(ExpeditionHauntings.DoorSeconds);
+                }
+            }
+            Check(shift && swing, "Off-camera prop shifts and visible hinges available");
+            Check(haunts.TryFootstepPath(view.RoomCenter(0), 42, out _, out var stride) &&
+                stride.sqrMagnitude > .5f, "False footsteps approach from an adjacent room");
+            player.Teleport(view.RoomCenter(0) + Vector3.up * .03f);
+            var director = GameSession.Instance.GetComponent<HorrorDirector>();
+            Check(director.TryTriggerHaunt(ExpeditionHaunt.Blackout, 42) &&
+                !director.TryTriggerHaunt(ExpeditionHaunt.FalseFootsteps, 42), "Blackout blocks overlapping scares");
+            player.Teleport(start);
+            cam.SetPositionAndRotation(eye, rotation);
+            Debug.Log($"WINGS: {stories.childCount} stories, sealed route: {passage != null}");
+        }
+
+        private static void CaptureGallery(ModularLayout layout)
+        {
+            var view = layout.View;
+            var camera = Camera.main;
+            Vector3 original = camera.transform.position;
+            Quaternion rotation = camera.transform.rotation;
+            try
+            {
+                for (int i = 1; i < view.Cells.Count; i++)
+                {
+                    Vector3 center = view.RoomCenter(i);
+                    Vector3 aim = Vector3.zero;
+                    int count = 0;
+                    for (int d = 0; d < 4; d++)
+                    {
+                        var door = view.Door(i, d);
+                        if (!door.Continuous) continue;
+                        aim += (view.transform.TransformPoint(door.Center) - center).normalized;
+                        count++;
+                    }
+                    if (count < 2) continue;
+                    Vector3 stand = center - aim * 1.32f;
+                    if (!NavMesh.SamplePosition(stand, out NavMeshHit hit, .85f, NavMesh.AllAreas)) continue;
+                    camera.transform.SetPositionAndRotation(hit.position + Vector3.up * 1.55f,
+                        Quaternion.LookRotation(aim + Vector3.down * .12f));
+                    Capture("expedition-gallery.png");
+                    break;
+                }
+            }
+            finally { camera.transform.SetPositionAndRotation(original, rotation); }
+        }
+
         private static void CaptureEstateCollections(ModularLayout layout)
         {
             Transform collections = layout.View.transform.Find("Estate collections");
             Camera camera = Camera.main;
-            if (collections == null || camera == null) return;
+            Check(collections != null && camera != null, "Selected estate collections and capture camera exist");
+            Check(collections.GetComponentInChildren<Collider>() == null, "Estate collections do not add navigation or collision geometry");
             Vector3 position = camera.transform.position;
             Quaternion rotation = camera.transform.rotation;
             var captured = new HashSet<string>(StringComparer.Ordinal);
@@ -318,12 +506,24 @@ namespace SneakHouse.EditorTools
                 {
                     Transform mount = nook.Find("Estate wall collection");
                     if (mount == null || mount.childCount == 0) continue;
-                    string family = mount.GetChild(0).name;
+                    Transform feature = mount.GetChild(0);
+                    Check(feature.GetComponentInChildren<MeshFilter>() != null, "Estate collection has an imported feature: " + feature.name);
+                    string family = feature.name;
                     if (!captured.Add(family)) continue;
                     Vector3 offset = mount.right * 2.05f + mount.forward * .35f;
                     camera.transform.SetPositionAndRotation(mount.position + offset, Quaternion.LookRotation(-offset));
                     Capture("expedition-" + family.ToLowerInvariant().Replace(' ', '-') + ".png");
                 }
+                Check(captured.Count > 0, "Captured selected estate wall collections");
+
+                Transform extraction = collections.Find("Carriage extraction station");
+                Check(extraction != null && extraction.Find("Caged carriage lantern")?.GetComponentInChildren<MeshFilter>() != null &&
+                    extraction.Find("Carriage dispatch chest")?.GetComponentInChildren<MeshFilter>() != null,
+                    "Carriage extraction landmark has detailed lantern and chest meshes");
+                Vector3 eye = layout.Exit + extraction.forward * .85f + Vector3.up * 1.55f;
+                Vector3 aim = extraction.position + Vector3.up * 1.05f;
+                camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(aim - eye));
+                Capture("expedition-carriage-extraction.png");
             }
             finally { camera.transform.SetPositionAndRotation(position, rotation); }
         }
@@ -332,6 +532,27 @@ namespace SneakHouse.EditorTools
         {
             var pickups = (List<ModularPickup>)typeof(ModularExpedition)
                 .GetField("pickups", Members).GetValue(game.Expedition);
+            ModularGridView grid = game.Expedition.Layout.View;
+            Renderer[] renderers = grid.GetComponentsInChildren<Renderer>();
+            int roofs = 0;
+            foreach (Renderer part in renderers)
+            {
+                if (part.name != "Ceiling underside") continue;
+                Check(part.bounds.size.y < .001f && part.bounds.min.y > grid.transform.position.y + 2.95f,
+                    "Ceiling must not buckle into the playable space");
+                roofs++;
+            }
+            Check(roofs == grid.Cells.Count + 1, "Every bay and the porch are roofed");
+            Light[] lights = grid.GetComponentsInChildren<Light>();
+            int lit = 0;
+            foreach (Light source in lights) if (source.enabled && source.intensity > 0) lit++;
+            Debug.Log($"EXPEDITION COST: {renderers.Length} renderers, {lit}/{lights.Length} lit fixtures, {pickups.Count} pickups.");
+            foreach (ModularPickup pickup in pickups)
+            {
+                Check(pickup.Root.GetComponentInChildren<Light>() == null &&
+                    pickup.Root.GetComponentInChildren<MeshFilter>() != null,
+                    "Physical pickup with no realtime light: " + pickup.Label);
+            }
             int taken = 0;
             ModularPickup firstLoot = null;
             ModularPickup fifthLoot = null;

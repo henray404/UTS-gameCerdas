@@ -24,14 +24,12 @@ namespace SneakHouse.EditorTools
                 ("floor", Require<Material>("Materials/Floor.mat")),
                 ("timber", Require<Material>("Materials/Timber.mat")),
                 ("warmWood", Require<Material>("Materials/WarmWood.mat")),
-                ("stone", Require<Material>("Materials/Exterior/Stone.mat")),
                 ("teal", Require<Material>("Materials/Ring4CA67A.mat")),
                 ("amber", Require<Material>("Materials/Marker.mat")),
                 ("desk", RequireModel("Models/Props/desk.fbx")),
                 ("sofa", RequireModel("Models/Props/loungeSofa.fbx")),
                 ("cabinet", RequireModel("Models/Props/bookcaseClosedDoors.fbx")),
                 ("clock", RequireModel("Models/Props/grandfather_clock.fbx")),
-                ("rug", RequireModel("Models/Props/rugRectangle.fbx")),
                 ("tableLamp", RequireModel("Models/Props/lampRoundTable.fbx")),
                 ("lantern", RequireModel("Resources/Horror/Graveyard/lantern-candle.fbx")),
                 ("cross", RequireModel("Resources/Horror/Graveyard/cross-wood.fbx")),
@@ -48,11 +46,6 @@ namespace SneakHouse.EditorTools
                 ("radio", RequireModel("Models/Props/radio.fbx")),
                 ("displayPlinth", RequireModel("Models/Props/display_plinth.fbx")),
                 ("vaultSafe", RequireModel("Models/Props/vault_safe.fbx")),
-                ("drive", RequireModel("Models/Loot/confidential_drive.fbx")),
-                ("watch", RequireModel("Models/Loot/premium_watch.fbx")),
-                ("console", RequireModel("Models/Loot/nextgen_console.fbx")),
-                ("mask", RequireModel("Models/Props/museum_mask.fbx")),
-                ("vase", RequireModel("Models/Props/clay_vase.fbx")),
             };
 
             var art = AssetDatabase.LoadAssetAtPath<ModularHouseArt>(AssetPath);

@@ -1,9 +1,9 @@
 HOLLOW HOUSE (SNEAK HOUSE) — AUDIO, ART AND FONT CREDITS
 
-All assets below are free to reuse. CC0 assets need no credit but are listed for
-traceability. Edits applied to every audio file: trimming, mono/stereo conversion,
-gain or loudness normalisation, short fades, and crossfades for looping files.
-No endorsement by any original creator is implied.
+Third-party assets below are free to reuse under their stated terms. CC0 assets
+need no credit but are listed for traceability. Third-party audio edits include
+trimming, mono/stereo conversion, gain or loudness normalisation, short fades,
+and crossfades for looping files. No endorsement by any original creator is implied.
 
 MUSIC (CC BY 4.0 — attribution required)
 https://creativecommons.org/licenses/by/4.0/
@@ -15,6 +15,12 @@ Asset: SneakHouse/Audio/Music/exploration.ogg
 Darkling — Kevin MacLeod (incompetech.com)
 Licensed under Creative Commons: By Attribution 4.0 License
 Asset: SneakHouse/Audio/Music/pursuit.ogg
+
+ORIGINAL HOLLOW HOUSE SOUND EFFECTS
+The estate clockwork, radio interference, frame creak, folio rustle, votive
+sputter, ironwork in wind, birdbath, satchel and latch were synthesized offline
+for Hollow House. No recordings, samples or external assets were used.
+Assets: Resources/Horror/Audio/estate-*.wav
 
 SOUND EFFECTS — CC BY 3.0 (attribution required)
 https://creativecommons.org/licenses/by/3.0/
@@ -34,7 +40,7 @@ SOUND EFFECTS — CC0 1.0 Universal
 https://creativecommons.org/publicdomain/zero/1.0/
 
 wind1 — Luke.RUSTLTD — https://opengameart.org/content/wind1 — Audio/garden-wind.wav
-Crickets ambient noise (loopable) — Wolfgang_ — https://opengameart.org/content/crickets-ambient-noise-loopable — Audio/garden-water.wav
+Crickets ambient noise (loopable) — Wolfgang_ — https://opengameart.org/content/crickets-ambient-noise-loopable — Audio/garden-water.wav (authored clip; replaced during play by the original birdbath cue)
 Owl hoots — dandman3039 — https://freesound.org/people/dandman3039/sounds/528623/ — Audio/garden-birds.wav (one hoot)
 Horror breathing — primbal — https://opengameart.org/content/horror-breathing — Audio/chase-breath.wav
 Jumpscare sound — Orcblood Finegold — https://opengameart.org/content/jumpscare-sound — Audio/chase-sting.wav
@@ -57,9 +63,31 @@ TEXTURES — CC0 (Poly Haven, https://polyhaven.com/license)
 concrete_wall_003 — Dimitrios Savva, Rico Cilliers — Art/Horror/Textures/concrete_wall_003_diff_1k.jpg
 old_wood_floor — Guillaume Monsergent — Art/Horror/Textures/old_wood_floor_diff_1k.jpg
 dark_wood — Dario Barresi, Dimitrios Savva, Rico Cilliers — Art/Horror/Textures/dark_wood_diff_1k.jpg
+decrepit_wallpaper, fabric_pattern_07 — Rob Tuytel
+herringbone_parquet — Jenelle van Heerden, Sergej Majboroda
+dark_paneled_wood — Dimitrios Savva
+blue_plaster_weathered — Amal Kumar
+Find these surface sets at https://polyhaven.com/a/<asset-id>.
 
 3D MODELS — CC0
 Graveyard Kit — Kenney — https://kenney.nl/assets/graveyard-kit — Resources/Horror/Graveyard/*.fbx
+Estate furniture and props — Poly Haven (CC0, https://polyhaven.com/license):
+ArmChair_01, GothicCabinet_01, Sofa_01 — Kirill Sannikov
+WoodenChair_01 — Jake Mobley
+WoodenTable_01 — Ethan Place
+antique_ceramic_vase_01, potted_plant_04 — James Ray Cock
+book_encyclopedia_set_01 — John Malcolm
+brass_candleholders — Tina
+brass_diya_lantern — Bhargav Kubal
+drawer_cabinet, gothic_coffee_table, industrial_caged_sconce, wooden_bookshelf_worn — Ulan Cabanilla
+fancy_picture_frame_01, fancy_picture_frame_02 — Rico Cilliers, Rob Tuytel
+mantel_clock_01 — Rico Cilliers, Yann Kervran
+marble_bust_01, treasure_chest — Rico Cilliers
+retro_multimeter — elli moeller
+vintage_binocular — Luke
+vintage_grandfather_clock_01 — James Ray Cock, Yann Kervran
+vintage_radio_transceiver — Mateusz Sadek
+Find these models at https://polyhaven.com/a/<asset-id>.
 
 FONT — SIL Open Font License 1.1
 Creepster — Sideshow / Font Diner, Inc — Resources/Horror/Fonts/Creepster-Regular.ttf (license: SneakHouse/Licenses/creepster-OFL.txt)

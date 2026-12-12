@@ -82,7 +82,8 @@ namespace SneakHouse.Pcg
             var frontier = new List<Edge>();
             var directionCounts = new int[4];
             var selectionWeights = new float[4];
-            var random = new Random(seed);
+            // System.Random takes the absolute value; signed daily seeds must not mirror each other.
+            var random = new Random(seed < 0 ? unchecked(seed ^ 0x53454E54) : seed);
             cells[0] = new GridCell(0, 0, 0, GridRoomRole.Entrance);
             AddEdges(frontier, 0);
 
@@ -112,7 +113,9 @@ namespace SneakHouse.Pcg
                 }
 
                 int direction = WeightedPicker.Select(selectionWeights, random);
+                // Continue the current wing when possible instead of spraying short spokes off the foyer.
                 int ordinal = random.Next(directionCounts[direction]);
+                bool extend = count > 1 && random.Next(100) < 58;
                 int selected = -1;
                 for (int i = 0; i < frontier.Count; i++)
                 {
@@ -122,7 +125,12 @@ namespace SneakHouse.Pcg
                     int x = parent.X + Dx[direction];
                     int z = parent.Z + Dz[direction];
                     if ((x == 0 && z < 0) || positions.Contains((x, z))) continue;
-                    if (ordinal-- == 0) { selected = i; break; }
+                    if (extend && edge.Cell == count - 1) { selected = i; break; }
+                    if (ordinal-- == 0)
+                    {
+                        selected = i;
+                        if (!extend) break;
+                    }
                 }
                 if (selected < 0) throw new InvalidOperationException("Grid frontier lost a valid edge.");
 
@@ -144,11 +152,35 @@ namespace SneakHouse.Pcg
             AddLoopConnections(cells, directionWeights, random);
 
             var roleRandom = new Random(unchecked(seed ^ (int)0x6D2B79F5));
+            int nestCandidate = -1;
+            bool hasNest = false;
             for (int i = 1; i < cells.Length; i++)
             {
                 GridCell cell = cells[i];
-                GridRoomRole role = (GridRoomRole)WeightedPicker.Select(roomRoleWeights, roleRandom);
+                int doors = CountOpenings(cell.Openings);
+                bool nearEntry = (cell.X == 0 && cell.Z == 1 && (cell.Openings & 4) != 0) ||
+                    (cell.Z == 0 && ((cell.X == 1 && (cell.Openings & 8) != 0) ||
+                                      (cell.X == -1 && (cell.Openings & 2) != 0)));
+                // Bias junctions toward circulation, short branches toward stores and deeper wings toward nests.
+                selectionWeights[0] = roomRoleWeights[0] * (doors >= 3 ? 1f : .45f);
+                selectionWeights[1] = roomRoleWeights[1] * (doors == 1 ? 1f : .38f);
+                selectionWeights[2] = roomRoleWeights[2] * (nearEntry ? 1f : .45f);
+                selectionWeights[3] = roomRoleWeights[3] * (nearEntry ? .08f : doors == 1 ? .32f : .7f);
+                if (selectionWeights[0] + selectionWeights[1] + selectionWeights[2] + selectionWeights[3] == 0f)
+                    for (int j = 0; j < 4; j++) selectionWeights[j] = roomRoleWeights[j];
+                GridRoomRole role = (GridRoomRole)WeightedPicker.Select(selectionWeights, roleRandom);
                 cells[i] = new GridCell(cell.X, cell.Z, cell.Openings, role);
+                if (!nearEntry)
+                {
+                    hasNest |= role == GridRoomRole.EnemyNest;
+                    if (nestCandidate < 0 || role == GridRoomRole.Standard) nestCandidate = i;
+                }
+            }
+            // Include a viable home for the first wave even when every nest roll landed near the foyer.
+            if (!hasNest && nestCandidate >= 0 && roomCount >= 8 && roomRoleWeights[3] > 0)
+            {
+                GridCell c = cells[nestCandidate];
+                cells[nestCandidate] = new GridCell(c.X, c.Z, c.Openings, GridRoomRole.EnemyNest);
             }
             return cells;
         }
@@ -187,16 +219,16 @@ namespace SneakHouse.Pcg
                 lookup[(cells[i].X, cells[i].Z)] = i;
 
             var candidates = new List<Edge>();
+            int leaves = 0;
             for (int i = 1; i < cells.Length; i++)
             {
-                if (CountOpenings(cells[i].Openings) < 2) continue;
+                if (CountOpenings(cells[i].Openings) == 1) leaves++;
                 for (int dir = 0; dir < 2; dir++)
                 {
                     if ((cells[i].Openings & (1 << dir)) != 0) continue;
                     int nx = cells[i].X + Dx[dir];
                     int nz = cells[i].Z + Dz[dir];
                     if (!lookup.TryGetValue((nx, nz), out int neighbor) || neighbor == 0) continue;
-                    if (CountOpenings(cells[neighbor].Openings) < 2) continue;
                     candidates.Add(new Edge(i, dir));
                 }
             }
@@ -217,8 +249,12 @@ namespace SneakHouse.Pcg
                 int nz = a.Z + Dz[edge.Direction];
                 int neighbor = lookup[(nx, nz)];
                 GridCell b = cells[neighbor];
+                // A dead end is a useful return shortcut, but keep a secluded vault on the map.
+                int consumed = (CountOpenings(a.Openings) == 1 ? 1 : 0) +
+                    (CountOpenings(b.Openings) == 1 ? 1 : 0);
+                if (leaves <= consumed) continue;
+                leaves -= consumed;
                 int opposite = (edge.Direction + 2) % 4;
-                if ((a.Openings & (1 << edge.Direction)) != 0 || (b.Openings & (1 << opposite)) != 0) continue;
                 cells[edge.Cell] = new GridCell(a.X, a.Z, a.Openings | (1 << edge.Direction), a.Role);
                 cells[neighbor] = new GridCell(b.X, b.Z, b.Openings | (1 << opposite), b.Role);
                 added++;

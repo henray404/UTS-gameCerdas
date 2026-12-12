@@ -1,160 +1,124 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace SneakHouse
 {
-    // One mesh per finish per vignette. No colliders, gameplay layers or tick.
+    // Fit artwork after layout validation. The authored proxies, sockets and hiding anchors stay in place.
     public sealed class CampaignRoomDressing : MonoBehaviour
     {
-        enum Finish { Walnut, Soot, Brass, Linen, Oxblood, Ember }
-        readonly Material[] finishes = new Material[6];
-        readonly List<Mesh> owned = new List<Mesh>();
-        readonly Dictionary<Finish, List<CombineInstance>> groups = new Dictionary<Finish, List<CombineInstance>>();
-        Mesh cube, globe;
-        Transform mount;
-
         internal void Dress(RoomLayoutVariant[] rooms, HouseShell shell)
         {
-            cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-            globe = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
-            Color32[] colors = { new Color32(100,64,44,255), new Color32(46,44,50,255), new Color32(159,123,72,255), new Color32(198,178,143,255), new Color32(111,52,51,255), new Color32(255,191,118,255) };
-            var shader = Shader.Find("Standard");
-            for (int i = 0; i < finishes.Length; i++)
-            {
-                var m = finishes[i] = new Material(shader) { name = "Collector / " + (Finish)i, color = colors[i] };
-                m.SetFloat("_Glossiness", i == (int)Finish.Brass ? .38f : .14f);
-                if (i == (int)Finish.Brass) m.SetFloat("_Metallic", .48f);
-                if (i == (int)Finish.Ember) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", new Color(.85f,.37f,.12f)); }
-            }
-            Begin(rooms[0], "Parlour / stopped mantel clock", -5.45f,-5.76f,180);
-            Hearth(); End();
+            foreach (RoomLayoutVariant room in rooms) UpgradeFurniture(room.transform);
+
             var wing = shell != null ? shell.Current : null;
-            float studyBack = wing != null && wing.officeWing ? (shell.VariantIndex == 1 ? 7.5f : 6.5f) : 6;
-            Begin(rooms[1], "Study / correspondence rack", -4,studyBack-.24f,0);
-            Archive(); End();
-            float galleryBack = wing != null && wing.collectionWing ? 6.5f : 6;
-            Begin(rooms[2], "Gallery / lunar survey triptych", 4.35f,galleryBack-.24f,0);
-            Gallery(); End();
-            Begin(rooms[0], "West entry / porter's lantern", -8.24f,-2.98f,90);
-            Lantern(); End();
+            if (wing != null) UpgradeFurniture(wing.transform);
+            float studyBack = wing != null && wing.officeWing ? (shell.VariantIndex == 1 ? 7.5f : 6.5f) : 6f;
+            float galleryBack = wing != null && wing.collectionWing ? 6.5f : 6f;
+            DressMantel(Mount(rooms[0], "Parlour / stopped mantel clock", -5.48f, -5.84f, 0f));
+            DressStudy(Mount(rooms[1], "Study / correspondence rack", -4.02f, studyBack - .16f, 180f));
+            DressGallery(Mount(rooms[2], "Gallery / lunar survey triptych", 4.18f, galleryBack - .16f, 180f));
+            DressEntry(Mount(rooms[0], "West entry / porter's lantern", -7.84f, -3.02f, 90f));
         }
 
-        void Begin(RoomLayoutVariant room, string label, float x, float z, float yaw)
+        internal static void DressFallback(Transform authoredFurniture, HouseShell shell)
         {
-            mount = new GameObject(label).transform;
-            mount.SetParent(room.transform,false);
-            mount.localPosition = new Vector3(x,0,z);
-            mount.localRotation = Quaternion.Euler(0,yaw,0);
+            UpgradeFurniture(authoredFurniture);
+            if (shell != null && shell.Current != null) UpgradeFurniture(shell.Current.transform);
         }
-        void Part(Finish finish, float x,float y,float z,float w,float h,float d,float tilt=0,bool round=false)
+
+        private static void UpgradeFurniture(Transform room)
         {
-            if (!groups.TryGetValue(finish,out var group)) groups.Add(finish,group = new List<CombineInstance>());
-            group.Add(new CombineInstance { mesh = round ? globe : cube, transform = Matrix4x4.TRS(new Vector3(x,y,z),Quaternion.Euler(0,0,tilt),new Vector3(w,h,d)) });
-        }
-        void End()
-        {
-            foreach (var pair in groups)
+            Matrix4x4 toRoom = room.worldToLocalMatrix;
+            for (int i = 0, authoredCount = room.childCount; i < authoredCount; i++)
             {
-                var child = new GameObject(pair.Key.ToString(),typeof(MeshFilter),typeof(MeshRenderer));
-                child.transform.SetParent(mount,false);
-                var mesh = new Mesh { name = mount.name + " / " + pair.Key };
-                owned.Add(mesh);
-                mesh.CombineMeshes(pair.Value.ToArray());
-                child.GetComponent<MeshFilter>().sharedMesh = mesh;
-                child.GetComponent<MeshRenderer>().sharedMaterial = finishes[(int)pair.Key];
+                Transform source = room.GetChild(i);
+                if (source.name == "rugRectangle")
+                {
+                    foreach (Renderer renderer in source.GetComponentsInChildren<Renderer>())
+                        renderer.sharedMaterial = EstateArt.Runner;
+                    continue;
+                }
+                if (!EstateArt.TryUpgrade(source.name, out GameObject model)) continue;
+
+                Renderer[] renderers = source.GetComponentsInChildren<Renderer>();
+                if (renderers.Length == 0) continue;
+                Bounds envelope = EstateArt.TransformBounds(renderers[0].localBounds, toRoom * renderers[0].localToWorldMatrix);
+                for (int j = 1; j < renderers.Length; j++)
+                    envelope.Encapsulate(EstateArt.TransformBounds(renderers[j].localBounds, toRoom * renderers[j].localToWorldMatrix));
+
+                float yaw = source.localEulerAngles.y;
+                // The north-wall cabinets must open into the room, including after a wing rotates the room.
+                if (source.localPosition.z >= 5f && Mathf.Approximately(yaw, 0f) &&
+                    (source.name == "bookcaseOpen" || source.name == "bookcaseClosedDoors")) yaw = 180f;
+                bool stretch = source.name != "books" && source.name != "lampRoundTable" &&
+                    source.name != "gramophone" && source.name != "radio" && source.name != "clay_vase" &&
+                    source.name != "museum_mask";
+                var bottom = new Vector3(envelope.center.x, envelope.min.y, envelope.center.z);
+                EstateArt.Fit(model, room, bottom, envelope.size, yaw, stretch);
+                foreach (Renderer renderer in renderers) renderer.forceRenderingOff = true;
             }
-            groups.Clear();
         }
-        void Pool(float x,float y,float z,float range,float intensity)
+
+        private static Transform Mount(RoomLayoutVariant room, string name, float x, float z, float yaw)
         {
-            var lamp = new GameObject("Amber practical",typeof(Light)).GetComponent<Light>();
-            lamp.transform.SetParent(mount,false); lamp.transform.localPosition = new Vector3(x,y,z);
-            lamp.type = LightType.Point; lamp.range = range; lamp.intensity = intensity;
-            lamp.color = new Color(1,.71f,.44f); lamp.shadows = LightShadows.None;
+            Transform mount = new GameObject(name).transform;
+            mount.SetParent(room.transform, false);
+            mount.localPosition = new Vector3(x, 0f, z);
+            mount.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            return mount;
         }
-        void Hearth()
+
+        private static void Prop(Transform mount, string model, float x, float bottom, float depth,
+            float width, float height, float thickness, float yaw = 0f, bool stretch = false)
         {
-            Part(Finish.Soot,0,.56f,0,2.04f,1.08f,.12f);
-            foreach (float x in new[]{-.9f,.9f}) {
-                Part(Finish.Walnut,x,.54f,-.07f,.25f,1.05f,.24f);
-                Part(Finish.Brass,x,.56f,-.2f,.04f,.76f,.025f);
-            }
-            Part(Finish.Walnut,0,1.1f,-.08f,2.26f,.15f,.34f);
-            Part(Finish.Brass,0,1.02f,-.22f,2.07f,.035f,.035f);
-            for (int i=-3;i<=3;i++) Part(Finish.Walnut,i*.15f,.26f,-.12f,.035f,.39f,.04f,i*7);
-            Part(Finish.Walnut,0,1.42f,-.06f,.8f,.5f,.2f);
-            Part(Finish.Walnut,0,1.6f,-.06f,.66f,.58f,.115f,0,true);
-            Part(Finish.Brass,0,1.58f,-.204f,.51f,.51f,.022f,0,true);
-            Part(Finish.Linen,0,1.58f,-.229f,.44f,.44f,.014f,0,true);
-            for (int i = 0; i < 4; i++)
-            {
-                float a = i * Mathf.PI * .5f;
-                Part(Finish.Soot,Mathf.Sin(a)*.18f,1.58f+Mathf.Cos(a)*.18f,-.25f,.014f,.043f,.009f,i*90);
-            }
-            Part(Finish.Soot,.044f,1.63f,-.254f,.019f,.15f,.011f,-42);
-            Part(Finish.Soot,-.073f,1.54f,-.254f,.018f,.17f,.011f,-61);
-            foreach(float x in new[]{-.79f,.79f}) {
-                Part(Finish.Brass,x,1.21f,-.08f,.15f,.07f,.14f);
-                Part(Finish.Linen,x,1.33f,-.08f,.06f,.19f,.06f);
-                Part(Finish.Ember,x,1.46f,-.08f,.035f,.08f,.035f,0,true);
-            }
-            Pool(0,1.58f,-.53f,3.5f,.9f);
+            EstateArt.Fit(EstateArt.Model(model), mount, new Vector3(x, bottom, depth),
+                new Vector3(width, height, thickness), yaw, stretch);
         }
-        void Archive()
+
+        private static void Practical(Transform mount, Vector3 position, float range, float intensity, Color color)
         {
-            Part(Finish.Walnut,0,1.47f,0,2.55f,1.29f,.11f);
-            Part(Finish.Soot,0,1.48f,-.065f,2.42f,1.15f,.04f);
-            foreach(float y in new[]{.92f,1.48f,2.06f}) Part(Finish.Walnut,0,y,-.1f,2.58f,.065f,.24f);
-            for(int i=0;i<7;i++) {
-                float h=.29f+(i*3%5)*.045f, x=-1.07f+i*.135f;
-                Part(i%3==0?Finish.Oxblood:Finish.Walnut,x, .955f+h/2,-.12f,.12f,h,.14f);
-                Part(Finish.Brass,x,1.06f,-.198f,.08f,.024f,.015f);
-            }
-            for(int i=0;i<3;i++) {
-                float x=-.84f+i*.5f, y=1.76f+(i%2)*.05f;
-                Part(Finish.Linen,x,y,-.104f,.29f,.36f,.018f,(i-1)*8);
-                for(int j=0;j<3;j++) Part(Finish.Walnut,x,y+.05f-j*.043f,-.117f,.18f-j*.02f,.01f,.009f);
-                Part(Finish.Brass,x,y+.14f,-.12f,.03f,.03f,.025f,0,true);
-            }
-            Part(Finish.Brass,.77f,1.62f,-.13f,.036f,.23f,.04f);
-            Part(Finish.Oxblood,.77f,1.78f,-.16f,.52f,.23f,.3f,0,true);
-            Part(Finish.Ember,.77f,1.71f,-.17f,.44f,.045f,.24f,0,true);
-            Part(Finish.Brass,.75f,1.23f,-.105f,.71f,.16f,.025f);
-            for(int i=0;i<4;i++) Part(Finish.Soot,.57f+i*.1f,1.23f,-.124f,.018f,.08f,.01f);
-            Pool(.77f,1.65f,-.4f,3.4f,1.05f);
+            Light light = new GameObject("Estate practical").AddComponent<Light>();
+            light.transform.SetParent(mount, false);
+            light.transform.localPosition = position;
+            light.type = LightType.Point;
+            light.range = range;
+            light.intensity = intensity;
+            light.color = color;
+            light.shadows = LightShadows.None;
         }
-        void Gallery()
+
+        private static void DressMantel(Transform mount)
         {
-            for(int i=-1;i<=1;i++) {
-                float x=i*.88f, y=i==0?1.84f:1.7f, h=i==0?1.04f:.76f;
-                Part(Finish.Walnut,x,y,0,.75f,h,.12f);
-                Part(Finish.Brass,x,y,-.065f,.69f,h-.065f,.035f);
-                Part(Finish.Linen,x,y,-.09f,.61f,h-.15f,.025f);
-                Part(Finish.Soot,x,y,-.111f,.52f,h-.24f,.023f);
-                Part(Finish.Brass,x,y+.05f,-.13f,.32f,.32f,.025f,0,true);
-                if(i!=0) Part(Finish.Soot,x+i*.082f,y+.07f,-.145f,.26f,.29f,.016f,0,true);
-                Part(Finish.Brass,x,y-h/2-.085f,0,.27f,.069f,.04f);
-            }
-            Part(Finish.Brass,0,2.48f,-.09f,.05f,.23f,.19f);
-            Part(Finish.Brass,0,2.48f,-.22f,.72f,.1f,.14f);
-            Part(Finish.Ember,0,2.426f,-.22f,.62f,.02f,.09f);
-            Pool(0,2.28f,-.53f,3.8f,1.15f);
+            Prop(mount, "GothicCabinet_01", 0f, .04f, .17f, 1.98f, .95f, .34f, stretch: true);
+            Prop(mount, "mantel_clock_01", -.08f, .99f, .16f, .70f, .55f, .28f);
+            Prop(mount, "brass_candleholders", -.70f, .99f, .16f, .39f, .36f, .24f);
+            Prop(mount, "antique_ceramic_vase_01", .66f, .99f, .15f, .32f, .36f, .26f, -12f);
+            Prop(mount, "fancy_picture_frame_01", -.08f, 1.57f, .065f, .84f, .80f, .13f);
         }
-        void Lantern()
+
+        private static void DressStudy(Transform mount)
         {
-            Part(Finish.Walnut,0,1.59f,0,.23f,1.1f,.13f);
-            Part(Finish.Brass,0,2.05f,-.21f,.07f,.07f,.45f);
-            Part(Finish.Brass,0,1.94f,-.4f,.035f,.18f,.035f);
-            Part(Finish.Soot,0,1.83f,-.4f,.34f,.18f,.32f,0,true);
-            Part(Finish.Ember,0,1.62f,-.4f,.19f,.29f,.18f);
-            foreach(float x in new[]{-.11f,.11f}) foreach(float z in new[]{-.5f,-.3f}) Part(Finish.Soot,x,1.62f,z,.024f,.31f,.024f);
-            Part(Finish.Brass,0,1.44f,-.4f,.27f,.055f,.25f);
-            Pool(0,1.61f,-.61f,4,.95f);
+            Prop(mount, "drawer_cabinet", 0f, .04f, .16f, .89f, 1.05f, .32f, stretch: true);
+            Prop(mount, "book_encyclopedia_set_01", -.22f, 1.09f, .15f, .35f, .36f, .26f);
+            Prop(mount, "retro_multimeter", .20f, 1.09f, .16f, .35f, .32f, .29f, -6f);
+            Prop(mount, "fancy_picture_frame_02", .02f, 1.50f, .065f, .72f, .73f, .13f);
+            Prop(mount, "industrial_caged_sconce", -.62f, 1.82f, .075f, .24f, .33f, .16f);
+            Practical(mount, new Vector3(-.52f, 1.94f, .48f), 2.8f, 1.05f, new Color(1f, .79f, .55f));
         }
-        void OnDestroy()
+
+        private static void DressGallery(Transform mount)
         {
-            foreach (Mesh m in owned) Destroy(m);
-            foreach (Material m in finishes) if (m != null) Destroy(m);
+            Prop(mount, "fancy_picture_frame_02", -.92f, 1.29f, .065f, .72f, .77f, .13f);
+            Prop(mount, "fancy_picture_frame_01", 0f, 1.61f, .065f, .89f, .89f, .13f);
+            Prop(mount, "fancy_picture_frame_02", .92f, 1.38f, .065f, .66f, .70f, .13f);
+            Prop(mount, "drawer_cabinet", 0f, .04f, .16f, .55f, .92f, .32f, stretch: true);
+            Prop(mount, "marble_bust_01", .02f, .96f, .16f, .43f, .62f, .31f);
+            Practical(mount, new Vector3(.29f, 2.21f, .62f), 3.1f, 1.25f, new Color(1f, .84f, .64f));
+        }
+
+        private static void DressEntry(Transform mount)
+        {
+            Prop(mount, "industrial_caged_sconce", 0f, 1.63f, .095f, .29f, .50f, .19f);
+            Practical(mount, new Vector3(0f, 1.86f, .33f), 3.3f, 1.15f, new Color(1f, .70f, .42f));
         }
     }
 }

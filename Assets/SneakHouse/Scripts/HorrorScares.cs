@@ -35,7 +35,7 @@ namespace SneakHouse
         private float nextFalseStep;
         private List<Landmark> landmarks;
         private System.Random landmarkRandom;
-        private Texture2D eyeTexture;
+        private RenderTexture lastSight;
         private float nextScare, nextProbe, caughtAt = -100;
         private float mixDuck = 1, distantGain, roomGain, wallGain = 1;
         private int architecture, lastScare = -1, previousLoot;
@@ -87,7 +87,6 @@ namespace SneakHouse
             handVoice = Voice("Estate interaction voice", 0, 1, 5);
             scream = Voice("Caught voice", 0, 1, 5);
             scream.ignoreListenerPause = true;
-            eyeTexture = GlowTexture();
 
             ModularGridView view = game.Expedition?.Layout?.View;
             landmarks = new List<Landmark>(view != null ? view.Cells.Count + 1 : 4);
@@ -196,6 +195,7 @@ namespace SneakHouse
                 (game.Expedition == null || game.Expedition.WasCaught))
             {
                 caughtShown = true; caughtAt = Time.unscaledTime;
+                CaptureAttacker();
                 if (jumpscare != null) scream.PlayOneShot(jumpscare, 1);
                 if (director != null) director.Flicker(jumpscareSeconds);
             }
@@ -328,44 +328,91 @@ namespace SneakHouse
             if (director != null && Random.value < .35f) director.Flicker(Random.Range(.4f, 1));
         }
 
-        private static Texture2D GlowTexture()
+        // Photograph the real attacker once. The rush uses a cropped still, not another camera per frame.
+        private void CaptureAttacker()
         {
-            const int size = 64;
-            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Jumpscare eye", wrapMode = TextureWrapMode.Clamp };
-            Color[] pixels = new Color[size * size];
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
+            GuardBrain attacker = null;
+            float nearest = float.PositiveInfinity;
+            foreach (GuardBrain candidate in game.guards)
+            {
+                if (candidate == null || !candidate.isActiveAndEnabled) continue;
+                float distance = (candidate.transform.position - game.player.transform.position).sqrMagnitude;
+                if (!candidate.CaughtPlayer && distance >= nearest) continue;
+                nearest = distance;
+                attacker = candidate;
+                if (candidate.CaughtPlayer) break;
+            }
+            if (attacker == null || !attacker.TryGetComponent(out MonsterSkin skin) || skin.Head == null) return;
+            var source = attacker.acting.animator.GetComponentInChildren<SkinnedMeshRenderer>();
+            var still = new GameObject("Last sight");
+            var mesh = new Mesh();
+            try
+            {
+                Vector3 offset = new Vector3(0, -500, 0) - skin.Head.position;
+                source.BakeMesh(mesh);
+                still.transform.SetPositionAndRotation(source.transform.position + offset, source.transform.rotation);
+                still.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var slots = source.sharedMaterials;
+                still.AddComponent<MeshRenderer>().sharedMaterials = slots;
+                var camera = new GameObject("Last sight lens").AddComponent<Camera>();
+                camera.enabled = false;
+                camera.transform.SetParent(still.transform, false);
+                // The masks sit well away from the old head pivots. Frame the actual posed eyes.
+                int eyes = System.Array.FindIndex(slots, m => m.name == "HH_Eye" || m.name == "Hunter");
+                Vector3 focus = offset + skin.Head.position;
+                if (eyes >= 0)
                 {
-                    float dx = (x + .5f) / size * 2 - 1, dy = ((y + .5f) / size * 2 - 1) * 1.9f;
-                    float d = Mathf.Sqrt(dx * dx + dy * dy);
-                    float core = Mathf.Clamp01(1 - d * 1.6f), halo = Mathf.Clamp01(1 - d) * .55f;
-                    pixels[y * size + x] = new Color(1, .25f + core * .6f, .15f + core * .5f, Mathf.Clamp01(core + halo));
+                    var vertices = mesh.vertices;
+                    int[] indices = mesh.GetIndices(eyes);
+                    var bounds = new Bounds(vertices[indices[0]], Vector3.zero);
+                    foreach (int index in indices) bounds.Encapsulate(vertices[index]);
+                    focus = still.transform.TransformPoint(bounds.center) - Vector3.up * .045f;
                 }
-            texture.SetPixels(pixels); texture.Apply(false, true);
-            return texture;
+                camera.transform.position = focus + attacker.transform.forward * 1.21f + attacker.transform.right * .12f;
+                camera.transform.LookAt(focus);
+                camera.fieldOfView = 46f;
+                camera.nearClipPlane = .03f;
+                camera.farClipPlane = 3f;
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = Color.black;
+                Light flash = camera.gameObject.AddComponent<Light>();
+                flash.type = LightType.Point;
+                flash.color = new Color(1f, .48f, .36f);
+                flash.range = 2.8f;
+                flash.intensity = 1.85f;
+                lastSight = new RenderTexture(768, 432, 16) { name = "Last sight" };
+                camera.targetTexture = lastSight;
+                camera.Render();
+                camera.targetTexture = null;
+            }
+            finally
+            {
+                Destroy(still);
+                Destroy(mesh);
+            }
         }
 
         private void OnGUI()
         {
-            GUI.depth = -100;
             float t = Time.unscaledTime - caughtAt;
-            if (t < 0 || t > jumpscareSeconds || Event.current.type != EventType.Repaint) return;
+            if (t < 0 || t > jumpscareSeconds) return;
+            GUI.depth = -100;
+            if (Event.current.isMouse) { Event.current.Use(); return; }
+            if (Event.current.type != EventType.Repaint) return;
             Color previous = GUI.color;
             float fade = Mathf.Clamp01((jumpscareSeconds - t) / .35f);
             GUI.color = new Color(0, 0, 0, fade);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-            if (t < .12f)
+            if (lastSight != null)
             {
-                GUI.color = new Color(.75f, .02f, .01f, (1 - t / .12f) * .9f);
-                GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+                float hit = 1 - Mathf.Pow(1 - Mathf.Clamp01(t / .32f), 3);
+                float zoom = 1 + .74f * hit + .12f * t;
+                float w = Mathf.Max(Screen.width, Screen.height * 16f / 9f) * zoom;
+                float h = w * 9f / 16f;
+                float jolt = Screen.height * .025f * Mathf.Sin(t * 49) * Mathf.Exp(-6 * t);
+                GUI.color = new Color(1, 1, 1, Mathf.Clamp01((jumpscareSeconds - .36f - t) * 2.5f));
+                GUI.DrawTexture(new Rect((Screen.width - w) * .5f + jolt, (Screen.height - h) * .5f - jolt, w, h), lastSight);
             }
-            // Two eyes rushing at the camera, jittering like a bad signal.
-            float grow = Mathf.Lerp(.16f, .5f, Mathf.Clamp01(t / .5f)) * Screen.height;
-            Vector2 shake = new Vector2(Random.Range(-1f, 1f), Random.Range(-1f, 1f)) * grow * .05f;
-            Vector2 centre = new Vector2(Screen.width * .5f, Screen.height * .46f) + shake;
-            GUI.color = new Color(1, 1, 1, fade);
-            for (int side = -1; side <= 1; side += 2)
-                GUI.DrawTexture(new Rect(centre.x + side * grow * .55f - grow * .4f, centre.y - grow * .21f, grow * .8f, grow * .42f), eyeTexture);
             GUI.color = previous;
         }
 
@@ -376,6 +423,6 @@ namespace SneakHouse
             if (scream != null) scream.Stop();
         }
 
-        private void OnDestroy() { if (eyeTexture != null) Destroy(eyeTexture); }
+        private void OnDestroy() { if (lastSight != null) Destroy(lastSight); }
     }
 }

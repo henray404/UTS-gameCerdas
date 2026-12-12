@@ -1,6 +1,6 @@
 # Hollow House (Sneak House)
 
-Hollow House adalah game **horor stealth first-person** dengan visual low-poly. Pada malam hari pemain menyusup ke rumah terbengkalai yang dihuni makhluk bayangan, mengambil relik terkutuk sesuai level, lalu kembali ke pintu masuk tanpa tertangkap. Seluruh misi dimainkan dari mata pemain dengan senter sebagai sumber cahaya utama. AI penjaga (FSM Patrol, Investigate, Chase, Search, Return) tidak berubah; hanya wujud, suara, dan suasana yang diganti.
+Hollow House adalah game **horor stealth first-person** bergaya low-poly. Ambil relik di rumah kolektor yang ditinggalkan, lalu kembali tanpa tertangkap. Penjaga memakai perception, memory, NavMesh, FSM, dan Utility AI; tingkat kesulitan adaptif mengubah tekanan mereka dari satu misi ke misi berikutnya.
 
 ## Tujuan permainan
 
@@ -27,9 +27,11 @@ Level awal memakai penjaga dengan jarak pandang pendek, sudut sempit, penyadaran
 
 Menu utama (Continue / Select Level / Leaderboard) → pilih level terbuka → briefing misi → menyusup dan mengambil target → keluar dari rumah → hasil dan skor → level berikutnya atau replay.
 
-Pemain dapat menjeda permainan, mengulang misi, atau kembali ke menu utama. Mengulang misi mempertahankan rumah dan posisi target, mengembalikan perlengkapan, lalu mengacak susunan penjaga serta patroli.
+Campaign dapat dijeda, diulang, atau ditinggalkan lewat menu. Retry memakai bentuk rumah dan seed dasar level yang sama, tapi pemilih layout dan encounter bisa menyesuaikan difficulty run berikutnya.
 
-Setiap level menentukan bentuk rumah dan seed interior tetap. Mengulang misi mempertahankan keduanya. Ruang tamu, kantor, dan koleksi masing-masing memiliki tiga tata letak, sehingga katalog mendukung 27 kombinasi interior per bentuk rumah. Pada vila, kantor berpindah ke sayap perpustakaan; pada estate, ruang koleksi juga berpindah ke sayap galeri. Loft Villa menempatkan kantor di lantai atas. Tangga dapat dipakai pemain dan penjaga, sedangkan tampilan atas membuka lantai yang sedang ditempati pemain secara otomatis. Courtyard memberi jalur alternatif melalui pintu samping. Target menempati meja atau display yang sesuai; tempat bersembunyi di kolong meja mengikuti posisi meja kantor. Jalur menuju target, tempat persembunyian, dan pintu keluar diperiksa sebelum misi dimulai. Interior bermasalah dicoba ulang pada map yang sama. Jika validasi tetap gagal, misi tidak dapat dimulai.
+Campaign mempertahankan objektif relik per level dan progres buka-kunci. **Endless Expedition** memakai rumah modular, kuota nilai relik, dan empat slot. Lolos dengan kuota membuka hari berikutnya; gagal mengembalikan run ke Day 1.
+
+Setiap level punya bentuk rumah dan seed interior dasar. Ruang tamu, kantor, dan koleksi masing-masing punya tiga tata letak, sehingga katalog mendukung 27 kombinasi per bentuk rumah. Pada vila, kantor berpindah ke sayap perpustakaan; pada estate, ruang koleksi berpindah ke galeri. Loft Villa menempatkan kantor di lantai atas. Tangga dapat dipakai pemain dan penjaga. Courtyard memberi jalur alternatif lewat pintu samping. Target menempati meja atau display; tempat sembunyi mengikuti meja kantor. Jalur menuju target, tempat sembunyi, dan pintu keluar diperiksa sebelum misi dimulai. Jika tidak ada kandidat yang valid, misi tidak bisa dimulai.
 
 ## Mekanik utama
 
@@ -69,10 +71,10 @@ Saat kehilangan jejak, penjaga menuju lokasi bukti lalu mencari sebelum kembali 
 | F | Masuk atau keluar tempat persembunyian |
 | T | Menyalakan / mematikan senter |
 | Esc | Jeda / lanjut |
-| R | Mengulang misi |
+| R | Mengulang misi Campaign. Expedition dilanjutkan atau diulang dari layar hasil |
 | F1 | Menampilkan informasi AI (HFSM, Utility score, Q-value Hunter) |
 | F2 | Menampilkan panel debug DDA, metrik PCG/SpawnLog, dan ML `P(gagal)` |
-| F3 | Override mode DDA (`Auto` / `ForceLow` D=0.15 / `ForceHigh` D=0.85) |
+| F3 di briefing | Bangun ulang level/day yang sama dengan profil `Auto` / `ForceLow` (D=0.15) / `ForceHigh` (D=0.85). Preset debug tidak mengubah D `Auto` |
 
 ## Sistem Adaptif, Endless Expedition, & Privasi Data
 
@@ -81,7 +83,7 @@ Selain enam level Campaign, game memiliki mode **Endless Expedition** berbasis P
 - **Dynamic Difficulty Adjustment (DDA):** melacak metrik performa (`PlayerPerformanceTracker`) menjadi skor `P`, diperbarui dengan EMA serta prediksi kegagalan ML (`SkillPredictor` dari `Resources/Adaptive/skill_model.json`), dan mengatur kesulitan `D` (`0.10..0.95`) dengan hysteresis `±0.08` serta batas langkah `±0.15`. Jika terkena 2 hit dalam 60 dtk, **rubber banding** menurunkan suspensi monster (`×0.85` selama 45 dtk); layar hasil menampilkan diff **"Adaptation"**, dan DDA dapat dimatikan lewat tombol toggle di menu utama.
 - **Resource & PCG Adaptif:** `ResourceSpawner` menaruh baterai senter dan pil sanity pada titik valid di luar zona aman pintu masuk/keluar; `AdaptiveLayoutPicker` memilih layout sesuai `D`.
 - **Player Modeling & AI Adaptif:** `PlayerProfile` mengenali 5 gaya main (*Ghost, Hider, Distractor, Speedrunner, Risk-taker*, aktif mulai misi ke-3 setelah melewati *cold start*). `GuardBrain` memakai HFSM + `Attack`/`SanityDamage`/`Retreat` + `Flee` cahaya senter pada `D >= 0.75`, Utility AI + deduplikasi peran, serta mengaktifkan `HunterDecision` saat `D >= 0.6`.
-- **Privasi Telemetri Lokal:** seluruh CSV (`persistentDataPath/Telemetry/`) dan profil `PlayerPrefs` hanya disimpan lokal tanpa pengiriman jaringan atau data identitas pribadi, serta dapat dihapus permanen lewat menu **Data & Privacy** di layar utama.
+- **Privasi Telemetri Lokal:** CSV (`persistentDataPath/Telemetry/`) dan profil `PlayerPrefs` disimpan lokal. Menu **Privacy** menghapus profil dan mencoba menghapus semua CSV; jika file sedang dikunci aplikasi lain, menu meminta pemain menutup aplikasi tersebut dan mencoba lagi.
 
 ## Skor, leaderboard, dan speedrun
 
@@ -97,6 +99,8 @@ Semua rekor disimpan **lokal** di perangkat (`PlayerPrefs`, kunci `SneakHouse.Sc
 
 Permainan berlangsung pada malam hari: cahaya bulan biru redup, kabut tebal yang menipis saat kamera di menu, dan lampu rumah yang berdengung serta berkedip. Dinding dan lantai memakai tekstur plester kotor dan kayu tua dengan noda lembap dan jelaga dekat lantai (shader triplanar `SneakHouse/HorrorTriplanar`). Taman masih bergerak, tetapi kupu-kupu hilang dan suara burung diganti suara malam. Antarmuka berbahasa Inggris dengan palet kertas tua dan merah darah, judul memakai font Creepster, teks tetap tipografi pixel.
 
+Campaign membedakan lounge, ruang kerja, galeri, dan pintu masuk lewat jam mantel, arsip, panel bulan, dan lentera. Expedition menempelkan koleksi berbeda pada dinding tertutup berdasarkan seed dan peran ruangan: potret relief, rak arsip, alat astronomi, altar, serta pengukur tekanan. Lonceng di teras membantu mengenali jalur ekstraksi.
+
 Semua aset unduhan bersifat gratis (CC0, CC BY, atau OFL). Sumber, pembuat, dan lisensi tercatat di `Assets/StreamingAssets/Audio-Credits.txt`.
 
-Untuk mengambil cuplikan first person tanpa membuka editor: `Unity -batchmode -projectPath . -executeMethod SneakHouse.EditorTools.HorrorPreviewCapture.RunBatch` menyimpan gambar ke `Tests/screenshots/horror-*.png`.
+Untuk mengambil cuplikan first person: `Unity -batchmode -projectPath . -executeMethod SneakHouse.EditorTools.HorrorPreviewCapture.RunBatch` menyimpan gambar Campaign di `Tests/screenshots/`.

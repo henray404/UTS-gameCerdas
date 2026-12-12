@@ -172,8 +172,14 @@ namespace SneakHouse
             LastPerformanceScore = p;
             LastFailProbability = failProb;
             LastBlendedSkill = blended;
+            if (overrideMode != DdaOverrideMode.Auto)
+            {
+                LastAdaptationSummary = "Debug preset stays fixed. Automatic difficulty was not updated.";
+                if (!string.IsNullOrEmpty(rubberBandNote)) LastAdaptationSummary += " | " + rubberBandNote;
+                return;
+            }
 
-            if (!ddaEnabled && overrideMode == DdaOverrideMode.Auto)
+            if (!ddaEnabled)
             {
                 LastAdaptationSummary = "DDA disabled by player (static baseline active).";
                 LastDirectorReason = "DDA disabled";
@@ -187,8 +193,6 @@ namespace SneakHouse
             if (!string.IsNullOrEmpty(rubberBandNote))
                 diff += " | " + rubberBandNote;
             LastAdaptationSummary = diff;
-
-            if (overrideMode != DdaOverrideMode.Auto) return;
 
             currentSkill = blended;
             currentD = after.D;

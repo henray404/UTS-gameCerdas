@@ -136,10 +136,7 @@ namespace SneakHouse.EditorTools
         // Batch: Unity -batchmode -force-d3d11 -screen-width 1280 -screen-height 720 -projectPath <isolated> -executeMethod SneakHouse.EditorTools.ExpeditionValidation.RunPlayModeBatch
         public static void RunPlayModeBatch()
         {
-            if (!Application.isBatchMode)
-                throw new InvalidOperationException("Play Mode batch requires Unity batch mode.");
-            if (EditorApplication.isPlayingOrWillChangePlaymode)
-                throw new InvalidOperationException("Start Play Mode batch from Edit Mode.");
+            ValidationSandbox.Require();
             SessionState.SetBool(Prefix + "active", true);
             SessionState.SetInt(Prefix + "checks", 0);
             SessionState.SetInt(Prefix + "step", 0);
@@ -188,8 +185,31 @@ namespace SneakHouse.EditorTools
                     Check(nav != null && nav.geometry != null && !nav.geometry.gameObject.activeInHierarchy,
                         "MainMenu hides old authored house geometry");
                     Capture("menu-pcg-showcase.png");
-                    SetStep(1);
+                    SetStep(10);
                     Check(game.StartExpedition(), "Endless Expedition launches from MainMenu");
+                    break;
+                case 10:
+                    if (game.Phase != GameSession.ScreenState.Briefing) return;
+                    SetStep(11);
+                    game.CycleBriefingDifficulty();
+                    break;
+                case 11:
+                    if (game.Phase != GameSession.ScreenState.Briefing) return;
+                    Check(game.Expedition.Day == 1 && game.MissionReady &&
+                        Mathf.Approximately(game.Expedition.TargetDifficulty, .15f), "Low preset regenerates the Day 1 layout");
+                    SessionState.SetFloat(Prefix + "lowArrival", game.Expedition.NextSpawnAt.Value);
+                    SetStep(12);
+                    game.CycleBriefingDifficulty();
+                    break;
+                case 12:
+                    if (game.Phase != GameSession.ScreenState.Briefing) return;
+                    Check(game.Expedition.Day == 1 && game.MissionReady &&
+                        Mathf.Approximately(game.Expedition.TargetDifficulty, .85f) &&
+                        game.Expedition.NextSpawnAt is float arrival &&
+                        arrival < SessionState.GetFloat(Prefix + "lowArrival", 0),
+                        "High preset reloads the layout and schedules an earlier first arrival");
+                    SetStep(1);
+                    game.CycleBriefingDifficulty();
                     break;
                 case 1:
                     if (game.Phase != GameSession.ScreenState.Briefing) return;
@@ -202,7 +222,10 @@ namespace SneakHouse.EditorTools
                     SetStep(2);
                     break;
                 case 2:
+                    game.player.View.AdvanceView(5f);
                     Capture("expedition-entrance.png");
+                    CaptureEstateCollections(game.Expedition.Layout);
+                    CheckNearSpawnDeferral(game);
                     TestExpeditionLoop(game);
                     // Exit below quota -> fail and reset to Day 1 on Restart.
                     game.player.Teleport(game.Expedition.Layout.Exit + Vector3.up * .03f);
@@ -233,6 +256,16 @@ namespace SneakHouse.EditorTools
                     Check(game.Expedition != null && game.Expedition.Layout != null, "Day 2 expedition generated");
                     Check(game.Expedition.Day == 2 && game.Expedition.Quota > ExpeditionRules.Quota(1),
                         "Winning Day 1 advances to Day 2 with higher quota");
+                    game.BeginMission();
+                    game.player.Teleport(game.Expedition.Layout.Exit + Vector3.up * .03f);
+                    Check(game.Expedition.TryInteract() && game.Expedition.TryInteract() && game.Finished && !game.Won,
+                        "Day 2 under-quota extraction loses the expedition");
+                    SetStep(7);
+                    game.Restart();
+                    break;
+                case 7:
+                    if (game.Phase != GameSession.ScreenState.Briefing) return;
+                    Check(game.Expedition.Day == 1, "Losing after Day 1 really resets to Day 1");
                     SetStep(5);
                     game.ShowMainMenu();
                     break;
@@ -250,6 +283,49 @@ namespace SneakHouse.EditorTools
                     Finish();
                     break;
             }
+        }
+
+        private static void CheckNearSpawnDeferral(GameSession game)
+        {
+            ModularExpedition run = game.Expedition;
+            var points = (List<Vector3>)typeof(ModularExpedition).GetField("enemyPoints", Members).GetValue(run);
+            Vector3[] original = points.ToArray();
+            Vector3 playerStart = game.player.transform.position;
+            float due = run.NextSpawnAt.Value, originalElapsed = game.Elapsed;
+            var elapsed = typeof(GameSession).GetProperty(nameof(GameSession.Elapsed), Members);
+            game.player.Teleport(original[0]);
+            for (int i = 0; i < points.Count; i++) points[i] = original[0];
+            elapsed.SetValue(game, due);
+            run.Tick(0f, false);
+            Check(run.ActiveEnemies == 0 && run.NextSpawnAt > due && run.SpawnLog.Contains($"dist={points.Count}"),
+                "Wave skips the too-close candidates and defers when no safe spawn exists");
+            for (int i = 0; i < points.Count; i++) points[i] = original[i];
+            elapsed.SetValue(game, originalElapsed);
+            game.player.Teleport(playerStart);
+        }
+
+        private static void CaptureEstateCollections(ModularLayout layout)
+        {
+            Transform collections = layout.View.transform.Find("Estate collections");
+            Camera camera = Camera.main;
+            if (collections == null || camera == null) return;
+            Vector3 position = camera.transform.position;
+            Quaternion rotation = camera.transform.rotation;
+            var captured = new HashSet<string>(StringComparer.Ordinal);
+            try
+            {
+                foreach (Transform nook in collections)
+                {
+                    Transform mount = nook.Find("Estate wall collection");
+                    if (mount == null || mount.childCount == 0) continue;
+                    string family = mount.GetChild(0).name;
+                    if (!captured.Add(family)) continue;
+                    Vector3 offset = mount.right * 2.05f + mount.forward * .35f;
+                    camera.transform.SetPositionAndRotation(mount.position + offset, Quaternion.LookRotation(-offset));
+                    Capture("expedition-" + family.ToLowerInvariant().Replace(' ', '-') + ".png");
+                }
+            }
+            finally { camera.transform.SetPositionAndRotation(position, rotation); }
         }
 
         private static void TestExpeditionLoop(GameSession game)

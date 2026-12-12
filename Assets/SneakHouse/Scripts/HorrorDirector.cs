@@ -13,10 +13,10 @@ namespace SneakHouse
         public static Font TitleFont { get; private set; }
 
         [Header("Darkness")]
-        [Range(0, .3f)] public float indoorFog = .095f;
+        [Range(0, .3f)] public float indoorFog = .065f;
         [Range(0, .3f)] public float overheadFog = .018f;
-        public Color indoorAmbient = new Color(.028f, .03f, .045f);
-        public Color overheadAmbient = new Color(.10f, .11f, .17f);
+        public Color indoorAmbient = new Color(.072f, .080f, .105f);
+        public Color overheadAmbient = new Color(.18f, .19f, .25f);
         [Header("Flashlight")]
         public KeyCode flashlightKey = KeyCode.T;
         [Min(0)] public float flashlightIntensity = 2.4f;
@@ -80,11 +80,7 @@ namespace SneakHouse
             foreach (Light light in FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (light.type != LightType.Directional && light.name != "Objective glow") keep.Add(light);
             lamps = keep.ToArray(); lampBase = new float[lamps.Length];
-            for (int i = 0; i < lamps.Length; i++)
-            {
-                lampBase[i] = lamps[i].intensity * .7f;
-                lamps[i].color = Color.Lerp(lamps[i].color, new Color(1, .55f, .3f), .6f);
-            }
+            for (int i = 0; i < lamps.Length; i++) lampBase[i] = lamps[i].intensity * .76f;
         }
 
         private Light CreateFlashlight(Camera main)

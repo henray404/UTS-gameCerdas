@@ -25,14 +25,8 @@ namespace SneakHouse.EditorTools
 
         public static void Run()
         {
-            if (!Application.isBatchMode)
-                throw new InvalidOperationException("AdaptiveValidation requires batch mode.");
-            string project = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            if (!project.StartsWith("/tmp/", StringComparison.Ordinal))
-                throw new InvalidOperationException("Run AdaptiveValidation on an isolated /tmp copy.");
-
-            AdaptiveDdaController.ResetAllData();
-            TelemetryLog.DeleteAllLocalData();
+            ValidationSandbox.Require();
+            if (!TelemetryLog.DeleteAllLocalData()) throw new IOException("Could not clear validation telemetry.");
             AdaptiveDdaController.SetDdaEnabled(true);
             TelemetryLog.SetWritingEnabled(true);
             TelemetryLog.SetWriteEventFiles(true);
@@ -143,21 +137,51 @@ namespace SneakHouse.EditorTools
                     game.End(false);
                     Check(TelemetryLog.CurrentProfile.MissionCount == 3 && TelemetryLog.CurrentProfile.StyleAdaptationActive,
                         "Style adaptation activates at mission 3");
-                    // Test F3 High D override enables Hunter (D >= 0.6).
-                    DdaOverrideMode m1 = AdaptiveDdaController.CycleOverride(); // ForceLow
-                    Check(m1 == DdaOverrideMode.ForceLow, "F3 cycles to ForceLow");
-                    DdaOverrideMode m2 = AdaptiveDdaController.CycleOverride(); // ForceHigh
-                    Check(m2 == DdaOverrideMode.ForceHigh, "F3 cycles to ForceHigh");
-                    game.ReapplyLiveDifficulty();
+                    SetStep(4);
+                    game.Restart();
+                    break;
+                case 4:
+                    if (game.Phase != GameSession.ScreenState.Briefing) return;
+                    SetStep(5);
+                    game.CycleBriefingDifficulty();
+                    break;
+                case 5:
+                    if (game.Phase != GameSession.ScreenState.Briefing) return;
+                    Check(game.Level.Number == 3 && AdaptiveDdaController.OverrideMode == DdaOverrideMode.ForceLow &&
+                        Mathf.Approximately(game.ActiveDifficulty.D, .15f), "Briefing override reloads the same level at Low D");
+                    SetStep(6);
+                    game.CycleBriefingDifficulty();
+                    break;
+                case 6:
+                    if (game.Phase != GameSession.ScreenState.Briefing) return;
+                    Check(AdaptiveDdaController.OverrideMode == DdaOverrideMode.ForceHigh &&
+                        Mathf.Approximately(game.ActiveDifficulty.D, .85f), "Briefing override reloads at High D");
                     Check(game.guards[0].hunter != null, "Hunter activates when D >= 0.6");
-                    AdaptiveDdaController.CycleOverride(); // Auto
-                    // Test privacy delete button behavior.
-                    TelemetryLog.DeleteAllLocalData();
-                    Check(!File.Exists(TelemetryLog.MissionsCsvPath) && TelemetryLog.CurrentProfile.MissionCount == 0,
-                        "DeleteAllLocalData removes CSVs and resets profiles");
+                    float autoDifficulty = AdaptiveDdaController.CurrentD;
+                    game.BeginMission();
+                    game.End(false);
+                    Check(Mathf.Approximately(AdaptiveDdaController.CurrentD, autoDifficulty) &&
+                        AdaptiveDdaController.LastAdaptationSummary.StartsWith("Debug preset", StringComparison.Ordinal),
+                        "Forced result keeps Auto D unchanged and describes the debug preset");
+                    ValidatePrivacyDeletion();
                     Finish();
                     break;
             }
+        }
+
+        private static void ValidatePrivacyDeletion()
+        {
+#if UNITY_EDITOR_WIN
+            string locked = Path.Combine(TelemetryLog.TelemetryDirectory, "telemetry_events_locked.csv");
+            using (var stream = new FileStream(locked, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                Check(!TelemetryLog.DeleteAllLocalData() && File.Exists(locked) && !File.Exists(TelemetryLog.MissionsCsvPath),
+                    "Locked CSV reports partial deletion without retaining the other mission CSV");
+            }
+#endif
+            Check(TelemetryLog.DeleteAllLocalData() && !File.Exists(TelemetryLog.MissionsCsvPath) &&
+                Directory.GetFiles(TelemetryLog.TelemetryDirectory, "*.csv").Length == 0 &&
+                TelemetryLog.CurrentProfile.MissionCount == 0, "Retry clears remaining CSVs and resets profiles");
         }
 
         private static void SetStep(int step)

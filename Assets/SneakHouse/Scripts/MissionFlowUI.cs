@@ -130,7 +130,7 @@ namespace SneakHouse
             string ddaLabel = "DDA: " + (AdaptiveDdaController.DdaEnabled ? "ON" : "OFF");
             if (Button(new Rect(200, 700, 184, 44), ddaLabel, false))
                 AdaptiveDdaController.SetDdaEnabled(!AdaptiveDdaController.DdaEnabled);
-            if (Button(new Rect(394, 700, 186, 44), "Data & Privacy", false)) { privacyStatus = string.Empty; showPrivacy = true; }
+            if (Button(new Rect(394, 700, 186, 44), "Privacy", false)) { privacyStatus = string.Empty; showPrivacy = true; }
             if (Button(new Rect(200, 754, 380, 44), "Quit", false)) Quit();
             RecordPreview(new Rect(650, 236, 620, 584));
             LowPolyUI.Ornament(new Rect(372, 52, 120, 120), 0, -14);
@@ -273,12 +273,11 @@ namespace SneakHouse
                     prof.Confidence, prof.LongTerm.DominantName(), prof.StyleAdaptationActive ? "Active" : "Cold Start (<3)"), small);
             Text(380, 464, 680, 48, "Local folder: " + TelemetryLog.TelemetryDirectory, left);
             if (!string.IsNullOrEmpty(privacyStatus))
-                Text(360, 536, 720, 36, privacyStatus, small);
+                Text(360, 532, 720, 48, privacyStatus, small);
             if (Button(new Rect(410, 586, 620, 64), "Delete Local Telemetry & Adaptive Data"))
-            {
-                TelemetryLog.DeleteAllLocalData();
-                privacyStatus = "Local telemetry CSVs and adaptive player profiles deleted.";
-            }
+                privacyStatus = TelemetryLog.DeleteAllLocalData()
+                    ? "Local telemetry CSVs and adaptive player profiles deleted."
+                    : "Adaptive profile reset. Some CSVs could not be removed. Close any app using them and retry.";
             if (Button(new Rect(490, 672, 460, 62), "Back", false)) showPrivacy = false;
         }
         private void OpenLevels()
@@ -294,10 +293,11 @@ namespace SneakHouse
             heading.fontSize = Mathf.Min(28, Mathf.FloorToInt(680f / title.Length));
             Text(368, 118, 704, 76, title, heading);
             heading.fontSize = titleSize;
-            Text(380, 194, 680, 46, level.MapName, body);
+            Text(380, 194, 680, 46, level.MapName + "   /   " + AdaptiveDebugUI.DifficultyLabel(game.ActiveDifficulty.D), body);
             Text(380, 248, 680, 60, "Take " + game.RequiredTargetCount + (game.RequiredTargetCount == 1 ? " cursed relic." : " cursed relics.") + " Escape through the entrance.", body);
             RequiredPortraits();
-            Text(380, 504, 680, 38, level.Guards + (level.Guards == 1 ? " monster   /   " : " monsters   /   ") + level.Cans + " cans   /   " + FormatTime(level.ReferenceSeconds) + " pace reference", small);
+            int guards = game.ActiveGuards;
+            Text(380, 504, 680, 38, $"{guards} {(guards == 1 ? "monster" : "monsters")}  /  {game.player.Distractions.Remaining} cans  /  F3 Change difficulty", small);
             Text(390, 552, 660, 76, level.TacticalHint, small);
             if (!game.MissionReady) Text(380, 624, 680, 42, game.MissionIssue, small);
             bool enabled = GUI.enabled;
@@ -344,10 +344,7 @@ namespace SneakHouse
                 GUI.Label(mark, "NEW BEST TIME", badge);
             }
             LowPolyUI.Inset(new Rect(410, 498, 620, 96));
-            string adaptHeading = AdaptiveDdaController.DdaEnabled
-                ? string.Format("ADAPTATION  (Skill {0:0.00}  |  D {1:0.00})", AdaptiveDdaController.CurrentSkill, AdaptiveDdaController.CurrentD)
-                : "ADAPTATION  (OFF — player choice)";
-            GUI.Label(new Rect(426, 504, 588, 26), adaptHeading, header);
+            GUI.Label(new Rect(426, 504, 588, 26), AdaptiveDebugUI.ResultsTitle(game.ActiveDifficulty.D), header);
             string adaptText = string.IsNullOrEmpty(AdaptiveDdaController.LastAdaptationSummary)
                 ? "Baseline active." : AdaptiveDdaController.LastAdaptationSummary;
             GUI.Label(new Rect(426, 528, 588, 60), adaptText, left);

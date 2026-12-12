@@ -29,7 +29,7 @@ The score tests cover the formula bounds, top-five score and speed boards, tie-b
 
 ## Unity integration
 
-Create a disposable project copy at `/tmp/sneakhouse-level-validation` containing `Assets`, `Packages`, and `ProjectSettings`. In **the copy only**, set `companyName` to `SneakHouse Validation` and `productName` to `Campaign Validation` in `ProjectSettings/ProjectSettings.asset`. These exact isolation checks prevent deleting original campaign records.
+Create a disposable project copy below the system temp directory (`/tmp` on Linux, `%TEMP%` on Windows) containing `Assets`, `Packages`, and `ProjectSettings`. In **the copy only**, set `companyName` to `SneakHouse Validation` and `productName` to `Campaign Validation` in `ProjectSettings/ProjectSettings.asset`. Campaign, Adaptive, Expedition Play Mode and telemetry collection require this isolated profile.
 
 ```bash
 /path/to/Editor/Unity -batchmode -nographics \
@@ -38,9 +38,9 @@ Create a disposable project copy at `/tmp/sneakhouse-level-validation` containin
   -logFile /tmp/sneakhouse-campaign-validation.log
 ```
 
-Do not pass `-quit`: the runner enters Play Mode, survives reload, runs all six levels, and exits with 0 only after all assertions pass. Timeout or game runtime errors return 1. The helper rejects interactive editor invocation. It resets only campaign/score keys (`SneakHouse.Scores.v2` plus legacy per-level keys) under the validation product identity.
+Do not pass `-quit`: the runner enters Play Mode, survives reload, runs all six levels, and exits with 0 only after all assertions pass. Timeout or game runtime errors return 1. Campaign progress, score keys, and telemetry are reset only under the isolated player identity.
 
-On Windows, use an isolated folder under `%TEMP%` and update the path check **in the copy only** so it points at that folder; keep the source check unchanged.
+On Windows, pass the isolated project's absolute path to `Unity.exe`. Do not change the isolation check or open the source project in batch mode.
 
 ## Verified run — 20 October 2026
 
@@ -208,7 +208,7 @@ The modular preview has no authored hiding fixtures, so H and soft-hide are 0.
 
 - **Pure rules (Mono):** `ModularGridTests.cs` covers 250+ seeds across 12/16/24 rooms, stealth loop generation, 200 spawn-plan seeds, and 50 retry chains (`101238` assertions). `AdaptivePcgRulesTests.cs` also validates `ExpeditionRules` scaling and day resets (`229` assertions).
 - **Unity multi-seed batch (`SneakHouse.EditorTools.ExpeditionValidation.RunMultiSeedBatch`):** Tests 30 diverse seeds across Days 1, 3, and 5 through `ModularLayout.TryGenerate` (real `ModularHouseArt`, NavMesh, hiding/spawn/quota validation, retry topology change, low-D vs high-D score comparison, and impossible-quota rejection).
-- **Unity Play Mode batch (`SneakHouse.EditorTools.ExpeditionValidation.RunPlayModeBatch`):** Verifies Main Menu displays `Menu PCG Showcase` with authored house hidden, runs Endless Expedition (4-slot limit, drop/re-pickup, exit below quota resets to Day 1 with new topology, exit >= quota advances to Day 2), verifies returning to Main Menu restores the PCG showcase, and confirms Campaign Level 1 remains intact (`43` assertions). Captures saved under `Tests/screenshots/menu-pcg-showcase.png`, `expedition-briefing.png`, `expedition-entrance.png`, and `expedition-room.png`.
+- **Unity Play Mode batch (`SneakHouse.EditorTools.ExpeditionValidation.RunPlayModeBatch`):** 48 assertions on Windows. Checks Low/High rebuild the same day with distinct arrival timing, too-close spawn deferral, four slots and drop/re-pickup, Day 1 clear → Day 2, loss on Day 2 → Day 1, and Campaign re-entry. Saves showcase, entrance, and room dressing frames in `Tests/screenshots/`.
 
 ## Adaptive AI, Telemetry, Monster Tactics & Report Verification
 
@@ -218,5 +218,7 @@ The modular preview has no authored hiding fixtures, so H and soft-hide are 0.
   - `TelemetryRulesTests.cs`: `19` assertions (CSV formatting, multi-label `PlayerProfile` EMA, `< 3` cold start, `StylePolicy` table).
   - `MonsterTacticsRulesTests.cs`: `18` assertions (HFSM/Utility action selection, role deduplication, DecoyMemory cooldown/ignore, sanity & flashlight flee thresholds).
 - **PCG Metrics CSV Builder (`SneakHouse.EditorTools.LevelMetricsReportBuilder.RunBatch`):** Exports `Tests/reports/level-metrics-27x4.csv` (108 combinations across 4 house shells, 95 valid, complexity `0.734..0.930`), `Tests/reports/modular-seed-metrics.csv` (20 seeds × Low `D=0.15` / High `D=0.85`), and `Tests/reports/weighted-frequency-100seeds.csv`.
-- **Unity End-to-End Validation (`SneakHouse.EditorTools.AdaptiveValidation.Run`):** Runs on isolated `/tmp` copy and verifies `24` assertions: two struggled losses drop `D` (`0.50->0.35->0.21`), 2-hit 60s rubber band triggers relief, ML `SkillPredictor` loads `skill_model.json` (`Pfail=0.919`, `0.948`), cold start transitions at mission 3, `ResourceSpawner` places resources, F3 `ForceHigh` activates Hunter at `D >= 0.6`, and `DeleteAllLocalData()` removes local telemetry CSVs/PlayerPrefs.
+- **Unity End-to-End Validation (`SneakHouse.EditorTools.AdaptiveValidation.Run`):** 26 assertions on Windows with the isolated profile. Two struggled losses drop `D` (`0.50→0.35→0.21`), two hits trigger relief, the ML JSON loads, and style adaptation starts after three missions. Briefing reload checks both F3 presets, High activates Hunter, and a forced result leaves Auto D unchanged. A locked CSV reports partial erasure; retry removes the last file after unlock.
 - **Full Campaign Validation (`SneakHouseEditor.CampaignValidation.Run`):** `677` assertions pass across all 6 Campaign levels (`beats=True` preserved alongside adaptive PCG candidates).
+- **Visual pass (`SneakHouse.EditorTools.HorrorPreviewCapture.RunBatch`):** launches Campaign Level 1 in Play Mode and saves both first-person views and all four room-dressing subjects. Requires a graphics device; omit `-nographics` and `-quit`.
+- **Windows player:** Win64 build and extraction from ZIP succeeded. The unpacked player reaches the main menu. `HollowHouse.exe -batchmode -nographics -hunter-ppo-eval -hunter-episodes 2 -hunter-level 1 -hunter-solo -thiefbot-skill 0.2` loaded the shipped ONNX and completed two missions with nonzero decisions. A separate controlled timeout completed its one-episode limit instead of restarting indefinitely.

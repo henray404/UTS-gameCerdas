@@ -168,20 +168,26 @@ namespace SneakHouse
             }
         }
 
-        public static void DeleteAllLocalData()
+        public static bool DeleteAllLocalData()
         {
+            bool cleared = true;
             try
             {
-                string dir = TelemetryDirectory;
-                if (Directory.Exists(dir))
+                foreach (string file in Directory.EnumerateFiles(TelemetryDirectory, "*.csv"))
                 {
-                    foreach (string file in Directory.GetFiles(dir, "*.csv"))
-                        File.Delete(file);
+                    try { File.Delete(file); }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        cleared = false;
+                        Debug.LogWarning("TelemetryLog could not clear a CSV: " + ex.Message);
+                    }
                 }
             }
-            catch (Exception ex)
+            catch (DirectoryNotFoundException) { } // No telemetry has been written, or the folder was already removed.
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                Debug.LogWarning("TelemetryLog failed to clear CSV files: " + ex.Message);
+                cleared = false;
+                Debug.LogWarning("TelemetryLog could not list local CSVs: " + ex.Message);
             }
             PlayerPrefs.DeleteKey(ProfilePrefKey);
             AdaptiveDdaController.ResetAllData();
@@ -191,6 +197,7 @@ namespace SneakHouse
             LastEventCsvWritten = string.Empty;
             LoggedEventCount = 0;
             PlayerPrefs.Save();
+            return cleared;
         }
     }
 }

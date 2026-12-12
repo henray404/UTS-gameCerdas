@@ -34,8 +34,7 @@ namespace SneakHouse.EditorTools
 
         public static void Run()
         {
-            if (!Application.isBatchMode)
-                throw new InvalidOperationException("TelemetryCollectionRunner requires batch mode.");
+            ValidationSandbox.Require();
             string[] args = Environment.GetCommandLineArgs();
             int episodes = HunterArgs.Int(args, "-telemetry-episodes", 160);
             string outDir = Path.GetFullPath(HunterArgs.Value(args, "-telemetry-out") ?? "ml/data");
@@ -43,9 +42,8 @@ namespace SneakHouse.EditorTools
             string csv = Path.Combine(outDir, "telemetry_missions.csv");
             if (File.Exists(csv)) File.Delete(csv);
 
-            AdaptiveDdaController.ResetAllData();
+            if (!TelemetryLog.DeleteAllLocalData()) throw new IOException("Could not clear validation telemetry.");
             AdaptiveDdaController.SetDdaEnabled(true);
-            TelemetryLog.DeleteAllLocalData();
             ApplyCollectionFlags(outDir);
 
             SessionState.SetBool(ActiveKey, true);

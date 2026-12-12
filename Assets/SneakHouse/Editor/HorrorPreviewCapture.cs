@@ -14,6 +14,11 @@ namespace SneakHouse.EditorTools
         private const string Folder = "Tests/screenshots";
         private static double started;
         private static int step;
+        private static readonly string[] RoomSubjects =
+        {
+            "Parlour / stopped mantel clock", "Study / correspondence rack",
+            "Gallery / lunar survey triptych", "West entry / porter's lantern"
+        };
 
         static HorrorPreviewCapture()
         {
@@ -59,9 +64,40 @@ namespace SneakHouse.EditorTools
                 case 4:
                     if (elapsed < .4) return;
                     Save("horror-fps-monster.png");
-                    Finish("captured", 0);
+                    int captured = CaptureRoomDressing(game);
+                    bool complete = captured == RoomSubjects.Length;
+                    Finish(complete ? "captured" : $"captured only {captured}/{RoomSubjects.Length} Campaign subjects",
+                        complete ? 0 : 1);
                     break;
             }
+        }
+
+        private static int CaptureRoomDressing(GameSession game)
+        {
+            InteriorLayout interior = game.GetComponent<InteriorLayout>();
+            Camera camera = Camera.main;
+            if (interior == null || camera == null) return 0;
+            Vector3 position = camera.transform.position;
+            Quaternion rotation = camera.transform.rotation;
+            int count = 0;
+            try
+            {
+                foreach (RoomLayoutVariant room in interior.CurrentRooms)
+                {
+                    foreach (Transform subject in room.transform)
+                    {
+                        int index = System.Array.IndexOf(RoomSubjects, subject.name);
+                        if (index < 0) continue;
+                        Vector3 focus = subject.position + Vector3.up * 1.50f;
+                        Vector3 offset = -subject.forward * 2.45f + subject.right * .50f + Vector3.up * .10f;
+                        camera.transform.SetPositionAndRotation(focus + offset, Quaternion.LookRotation(-offset));
+                        Save("campaign-room-" + (index + 1) + ".png");
+                        count++;
+                    }
+                }
+            }
+            finally { camera.transform.SetPositionAndRotation(position, rotation); }
+            return count;
         }
 
         private static void FaceNearestMonster(GameSession game)

@@ -172,7 +172,11 @@ namespace SneakHouse.Pcg
             ModularGridView view = root.AddComponent<ModularGridView>();
             view.Generate(seed, ExpeditionRules.RoomCount(1));
             ModularHouseArt art = ModularHouseArt.Load();
-            if (art != null) art.Dress(view);
+            if (art != null)
+            {
+                art.Dress(view);
+                art.DressSelected(view);
+            }
             FrameHouse(view, view.EntranceExitPosition);
             return root;
         }

@@ -61,12 +61,12 @@ namespace SneakHouse
             {
                 bool ready = run.Layout != null;
                 GUI.Label(new Rect(x + 28, 206, 664, 70), "ENDLESS EXPEDITION", title);
-                GUI.Label(new Rect(x + 36, 289, 648, 40), $"Day {run.Day}  /  Quota {run.Quota}", body);
+                GUI.Label(new Rect(x + 36, 289, 648, 40), $"Day {run.Day}  /  Quota {run.Quota}   |   {AdaptiveDebugUI.DifficultyLabel(run.TargetDifficulty)}", body);
                 string details = ready
                     ? "Fill four slots with valuables and bring enough back to the entrance porch. Batteries restore flashlight charge; pills restore sanity.\n\nE  Take / exit     F  Hide / leave     T  Flashlight\n1–4  Select slot     G  Drop     Q  Drop can"
                     : "No playable layout was selected.\n" + (string.IsNullOrEmpty(run.ResultReason) ? game.Message : run.ResultReason);
                 GUI.Label(new Rect(x + 44, 333, 632, 180), details, body);
-                GUI.Label(new Rect(x + 36, 518, 648, 36), "F2  Layout diagnostics", small);
+                GUI.Label(new Rect(x + 36, 518, 648, 36), "F2 Layout diagnostics  /  F3 Reroll with next difficulty", small);
                 if (LowPolyUI.Button(new Rect(x + 44, 586, 306, 70), ready ? "Begin" : "Reroll", primary))
                 {
                     if (ready) game.BeginMission();
@@ -77,6 +77,7 @@ namespace SneakHouse
             {
                 GUI.Label(new Rect(x + 28, 230, 664, 70), "EXPEDITION PAUSED", title);
                 GUI.Label(new Rect(x + 36, 331, 648, 56), $"Day {run.Day}  /  Carried {run.CarriedValue} of {run.Quota}", body);
+                GUI.Label(new Rect(x + 36, 400, 648, 46), "Returning to the menu ends this expedition.", small);
                 if (LowPolyUI.Button(new Rect(x + 44, 586, 306, 70), "Resume", primary)) game.TogglePause();
             }
             else if (game.Phase == GameSession.ScreenState.Results)
@@ -86,10 +87,7 @@ namespace SneakHouse
                 GUI.Label(new Rect(x + 56, 290, 608, 64), $"Day {run.Day}  /  Carried {run.CarriedValue} of {run.Quota}", body);
                 GUI.Label(new Rect(x + 48, 372, 624, 64), run.ResultReason, body);
                 LowPolyUI.Inset(new Rect(x + 44, 444, 632, 118));
-                string adaptTitle = AdaptiveDdaController.DdaEnabled
-                    ? $"ADAPTATION (Skill {AdaptiveDdaController.CurrentSkill:0.00} | D {AdaptiveDdaController.CurrentD:0.00})"
-                    : "ADAPTATION (OFF — player choice)";
-                GUI.Label(new Rect(x + 58, 452, 604, 26), adaptTitle, small);
+                GUI.Label(new Rect(x + 58, 452, 604, 26), AdaptiveDebugUI.ResultsTitle(game.ActiveDifficulty.D), small);
                 string adaptSummary = string.IsNullOrEmpty(AdaptiveDdaController.LastAdaptationSummary)
                     ? "Baseline expedition parameters active." : AdaptiveDdaController.LastAdaptationSummary;
                 GUI.Label(new Rect(x + 58, 480, 604, 74), adaptSummary, line);

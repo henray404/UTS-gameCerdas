@@ -384,6 +384,8 @@ namespace SneakHouse
             if (Expedition == null || Phase != ScreenState.Playing) return;
             Finished = true; Won = won;
             Expedition.RecordResult(reason, caught);
+            if (PersistRecords && !HunterDecision.Looping && !TelemetryCollectionMode)
+                HouseProgress.Finish(Expedition.Day, won, Expedition.CarriedValue - Expedition.Quota);
             lastRunLost = !won;
             if (won) PlayerPerformanceTracker.ClearRetryOnWin();
             if (PersistRecords && !HunterDecision.Looping && PerformanceTracker != null)

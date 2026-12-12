@@ -50,6 +50,12 @@ namespace SneakHouse.Pcg
         internal ModularLayout Layout { get; }
         internal int Day { get; }
         internal int Quota { get; }
+        private readonly ArchiveRite rite;
+        internal string ObjectiveTitle => rite?.Title;
+        internal string ObjectiveHint => rite?.Hint;
+        internal string ActionPrompt => rite?.Prompt;
+        internal bool ObjectiveComplete => rite == null || rite.Complete;
+        internal bool CanExtract => ObjectiveComplete && CarriedValue >= Quota;
         internal float TargetDifficulty { get; }
         internal string Report { get; }
         private float fallbackCharge = .80f;
@@ -101,6 +107,7 @@ namespace SneakHouse.Pcg
             {
                 Transform root = Layout.View.transform;
                 art.ActivateWing(Layout.View);
+                if (day > 1) rite = new ArchiveRite(game, Layout.View.Annex, day);
                 int resourceIndex = 0;
                 var lootRandom = new System.Random(Layout.View.GeneratedSeed ^ 0x4C007);
                 var patrol = new List<Transform>();
@@ -153,7 +160,8 @@ namespace SneakHouse.Pcg
 
                 game.player.GetComponent<PlayerHiding>().spots = Layout.Hiding;
                 PlayerDistraction distraction = game.player.GetComponent<PlayerDistraction>();
-                if (distraction != null) distraction.SetStartingCans(Math.Max(1, Math.Max(2, 4 - pressure / 2) + profile.ExtraCans));
+                if (distraction != null) distraction.SetStartingCans(Math.Max(1, Math.Max(2, 4 - pressure / 2) + profile.ExtraCans)
+                    + HouseProgress.Rank(HouseProgress.Gear.Pack));
                 FrameHouse(Layout.View);
             }
             catch
@@ -250,9 +258,10 @@ namespace SneakHouse.Pcg
 
         internal void Tick(float seconds, bool torchRequested)
         {
+            rite?.Tick(seconds, torchRequested && Charge > 0f);
             if (!AtExit && game.PerformanceTracker == null)
             {
-                if (torchRequested) fallbackCharge = Mathf.Max(0f, fallbackCharge - seconds * .006f);
+                if (torchRequested) fallbackCharge = Mathf.Max(0f, fallbackCharge - seconds * .006f * HouseProgress.DrainMultiplier);
                 bool chased = false;
                 for (int i = 0; i < spawned; i++) chased |= game.guards[i].IsThreat;
                 fallbackSanity = Mathf.Max(0f, fallbackSanity - seconds * (chased ? .013f : .0028f));
@@ -352,11 +361,12 @@ namespace SneakHouse.Pcg
             if (AtExit)
             {
                 if (!ConfirmingExit) { confirmUntil = game.Elapsed + 4f; return true; }
-                bool enough = CarriedValue >= Quota;
-                game.EndExpedition(enough, enough ? "Quota met. You made it out alive." : "You left without enough relic value.");
+                game.EndExpedition(CanExtract, CanExtract ? "Contract fulfilled. You made it out alive."
+                    : CarriedValue < Quota ? "You left without enough relic value." : "You left the archive rite unfinished.");
                 return true;
             }
             confirmUntil = 0;
+            if (rite != null && rite.Interact()) return true;
             ModularPickup pickup = FindPickup();
             if (pickup == null) return false;
             if (pickup.Kind == EstatePickup.Battery || pickup.Kind == EstatePickup.Pills)

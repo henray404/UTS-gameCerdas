@@ -25,7 +25,8 @@ namespace SneakHouse
             if (CanSprint && sprintFraction > .02f)
             {
                 // Actual travel controls spending; holding Shift against a wall costs nothing.
-                Current = Mathf.Max(0, Current - sprintDrain * delta * Mathf.Clamp01(sprintFraction));
+                float drain = sprintDrain * (game.Expedition != null ? HouseProgress.SprintMultiplier : 1f);
+                Current = Mathf.Max(0, Current - drain * delta * Mathf.Clamp01(sprintFraction));
                 recoveryWait = recoveryDelay;
                 if (Current <= .001f) { Current = 0; Exhausted = true; }
                 return;

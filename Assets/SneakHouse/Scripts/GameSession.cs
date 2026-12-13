@@ -106,7 +106,6 @@ namespace SneakHouse
         {
             Instance = this;
             GuardBrain.SharedDecoys.Clear();
-            Font.textureRebuilt += OnFontTextureRebuilt;
             Progress = new CampaignProgress(PlayerPrefs.GetInt(ProgressKey, 0));
             Scores = ScoreStore.Load();
             BestScore = Scores.BestScore(Level.Number);
@@ -422,11 +421,6 @@ namespace SneakHouse
         {
             ShowLevelSelect();
         }
-        private void OnFontTextureRebuilt(Font font)
-        {
-            if ((font == bodyFont || font == titleFont) && font != null && font.material != null && font.material.mainTexture != null)
-                font.material.mainTexture.filterMode = FilterMode.Point;
-        }
         private void OnEnable()
         {
             if (Progress == null && !LoadingExpedition && !LoadingCampaign)
@@ -440,16 +434,21 @@ namespace SneakHouse
 
         private void OnDestroy()
         {
-            Font.textureRebuilt -= OnFontTextureRebuilt;
             Expedition?.Dispose();
             if (menuShowcase != null) Destroy(menuShowcase);
             if (Instance == this) { Instance = null; Time.timeScale = 1; }
         }
 
+        private GUIStyle debugLine;
+        private Rect[] markerAreas;
+        private readonly GUIContent hudHint = new GUIContent();
+
         private void DrawTargetMarkers(float w, float h, float scale)
         {
             Camera view = Camera.main;
-            if (view == null) return;
+            if (view == null || Event.current.type != EventType.Repaint) return;
+            if (markerAreas == null) markerAreas = new Rect[targets.Length];
+            int placed = 0;
             for (int i = 0; i < targets.Length; i++)
             {
                 LootTarget target = targets[i];
@@ -460,21 +459,34 @@ namespace SneakHouse
                 if (behind) { x = w - x; y = h - y; }
                 int distance = Mathf.RoundToInt(Vector3.Distance(player.transform.position, target.transform.position));
                 string label = target.Label + "  " + distance + "m";
-                const float halfWidth = 88, halfHeight = 15;
+                const float halfWidth = 128, halfHeight = 20;
                 bool visible = !behind && x >= halfWidth && x <= w - halfWidth &&
-                    y >= halfHeight + 120 && y <= h - halfHeight - 86;
+                    y >= halfHeight + 24 && y <= h - halfHeight - 140;
                 Rect badge;
                 if (visible) badge = new Rect(x - halfWidth, y - halfHeight, halfWidth * 2, halfHeight * 2);
                 else
                 {
                     Vector2 direction = new Vector2(x, y) - new Vector2(w * .5f, h * .5f);
                     if (direction.sqrMagnitude < .001f) direction = Vector2.up;
-                    float reach = Mathf.Min((w * .5f - 112) / Mathf.Max(.001f, Mathf.Abs(direction.x)),
-                        (h * .5f - 112) / Mathf.Max(.001f, Mathf.Abs(direction.y)));
+                    float reach = Mathf.Min((w * .5f - halfWidth - 16) / Mathf.Max(.001f, Mathf.Abs(direction.x)),
+                        (h * .5f - (direction.y > 0 ? 164 : 44)) / Mathf.Max(.001f, Mathf.Abs(direction.y)));
                     Vector2 edge = new Vector2(w * .5f, h * .5f) + direction * reach;
                     badge = new Rect(edge.x - halfWidth, edge.y - halfHeight, halfWidth * 2, halfHeight * 2);
                 }
-                Rect(badge, new Color(.02f, .01f, .01f, .7f));
+                // Keep markers out of the status panels, the crosshair and the interaction prompts.
+                if (badge.xMin < 445 || badge.xMax > w - 290) badge.y = Mathf.Max(220, badge.y);
+                if (badge.xMax > w * .5f - 240 && badge.xMin < w * .5f + 240 &&
+                    badge.yMax > h * .5f - 24 && badge.yMin < h * .5f + 150)
+                    badge.y = h * .5f - 68;
+                float step = badge.center.y < h * .5f - 130 ? 44 : -44;
+                for (int j = 0; j < placed; j++)
+                {
+                    if (!badge.Overlaps(markerAreas[j])) continue;
+                    badge.y = markerAreas[j].y + step;
+                    j = -1;
+                }
+                markerAreas[placed++] = badge;
+                Rect(badge, new Color(.018f, .04f, .045f, .94f));
                 GUI.Label(badge, label, marker);
             }
         }
@@ -482,17 +494,18 @@ namespace SneakHouse
         private void EnsureStyles()
         {
             if (text != null) return;
-            text = new GUIStyle(GUI.skin.label) { font = bodyFont, fontSize = 22, wordWrap = true };
+            text = new GUIStyle(GUI.skin.label) { font = bodyFont, fontSize = 27, wordWrap = true, alignment = TextAnchor.MiddleLeft };
             foreach (GUIStyleState state in new[] { text.normal, text.hover, text.active, text.focused })
                 state.textColor = LowPolyUI.Ink;
-            small = new GUIStyle(text) { fontSize = 17 };
-            title = new GUIStyle(text) { font = titleFont, fontSize = 37 };
+            small = new GUIStyle(text) { fontSize = 24 };
+            debugLine = new GUIStyle(text) { fontSize = 18 };
+            title = new GUIStyle(text) { font = HorrorDirector.TitleFont ?? titleFont, fontSize = 44, alignment = TextAnchor.MiddleCenter };
             button = LowPolyUI.ButtonStyle(bodyFont, 23, true);
             secondaryButton = LowPolyUI.ButtonStyle(bodyFont, 23, false);
-            marker = new GUIStyle(small) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
+            marker = new GUIStyle(small) { alignment = TextAnchor.MiddleCenter };
             foreach (GUIStyleState state in new[] { marker.normal, marker.hover, marker.active, marker.focused })
                 state.textColor = LowPolyUI.Cream;
-            interaction = new GUIStyle(marker) { fontSize = 24 };
+            interaction = new GUIStyle(marker) { fontSize = 28 };
         }
         private static void Rect(Rect r, Color colour)
         {
@@ -511,59 +524,60 @@ namespace SneakHouse
             float scale = Mathf.Min(Screen.width / 1440f, Screen.height / 900f);
             Matrix4x4 old = GUI.matrix; GUI.matrix = Matrix4x4.Scale(Vector3.one * scale);
             float w = Screen.width / scale, h = Screen.height / scale;
-            LowPolyUI.Board(new Rect(24, 22, 300, 120));
+            LowPolyUI.Board(new Rect(24, 22, 404, 116));
+            GUI.Label(new Rect(50, 36, 126, 40), "Level " + Level.Number + " / " + CampaignLevels.Count, text);
+            GUI.Label(new Rect(50, 78, 164, 40), "Relics  " + Collected + " / " + RequiredTargetCount, text);
             int portrait = 0;
             for (int i = 0; i < targets.Length; i++)
             {
                 if (!IsRequiredTarget(targets[i])) continue;
-                LowPolyUI.Portrait(new Rect(46 + portrait * 58, 42, 44, 44), i);
-                if (targets[i].Collected) GUI.Label(new Rect(51 + portrait * 58, 82, 44, 24), "OK", small);
-                portrait++;
+                float x = 226 + portrait++ * 60;
+                LowPolyUI.Portrait(new Rect(x, 52, 52, 52), i);
+                if (targets[i].Collected) LowPolyUI.Fill(new Rect(x, 110, 52, 5), LowPolyUI.Green);
             }
-            GUI.Label(new Rect(232, 55, 72, 36), Collected + " / " + RequiredTargetCount, text);
-            GUI.Label(new Rect(46, 104, 240, 24), "LEVEL " + Level.Number + " / " + CampaignLevels.Count, small);
             FloorCutaway floor = GetComponent<FloorCutaway>();
-            if (GetComponent<HouseShell>() != null && GetComponent<HouseShell>().HasUpperFloor && floor != null)
-                GUI.Label(new Rect(232,89,72,28),floor.FloorNumber+"F",small);
-            if(player!=null && player.Distractions!=null)
+            if (floor != null && TryGetComponent(out HouseShell shellView) && shellView.HasUpperFloor)
             {
-                LowPolyUI.Inset(new Rect(24,144,222,42));
-                GUI.Label(new Rect(42,151,190,30),"[Q] Can  x "+player.Distractions.Remaining,small);
+                LowPolyUI.Inset(new Rect(178, 38, 42, 36));
+                GUI.Label(new Rect(178, 38, 42, 36), floor.FloorNumber + "F", marker);
             }
+            LowPolyUI.Inset(new Rect(24, 144, 404, 54));
+            if (player.Distractions != null)
+                GUI.Label(new Rect(42, 151, 132, 40), "[Q] Cans " + player.Distractions.Remaining, small);
             if (PerformanceTracker != null)
-            {
-                LowPolyUI.Inset(new Rect(254, 144, 232, 42));
-                GUI.Label(new Rect(270, 151, 206, 30),
-                    "Bat " + PerformanceTracker.FlashlightCharge.ToString("P0") + "  |  Sanity " + PerformanceTracker.Sanity.ToString("P0"), small);
-            }
+                GUI.Label(new Rect(162, 151, 256, 40),
+                    $"Light {PerformanceTracker.FlashlightCharge:0%}   Sanity {PerformanceTracker.Sanity:0%}", small);
             float suspicion = 0;
             foreach (GuardBrain g in guards) if (g.gameObject.activeInHierarchy) suspicion = Mathf.Max(suspicion, g.Suspicion);
-            LowPolyUI.Board(new Rect(w - 262, 22, 238, 106));
-            GUI.Label(new Rect(w - 238, 40, 190, 28), player.IsHidden ? player.Hiding.Compromised ? "Compromised" : "Hidden" : suspicion >= 1 ? "Detected" : suspicion > .05f ? "Suspicious" : "Undetected", small);
-            LowPolyUI.Inset(new Rect(w - 240, 70, 194, 14));
-            Rect(new Rect(w - 235, 74, 184 * suspicion, 6), suspicion >= 1 ? LowPolyUI.Red : LowPolyUI.Green);
-            GUI.Label(new Rect(w - 238, 89, 190, 24), MissionFlowUI.FormatTime(Elapsed), small);
+            LowPolyUI.Board(new Rect(w - 280, 22, 256, 116));
+            string status = player.IsHidden ? player.Hiding.Compromised ? "Compromised" : "Hidden"
+                : suspicion >= 1 ? "Detected" : suspicion > .05f ? "Suspicious" : "Undetected";
+            GUI.Label(new Rect(w - 252, 36, 205, 36), status, text);
+            LowPolyUI.Fill(new Rect(w - 252, 76, 200, 8), new Color(.3f, .36f, .35f));
+            LowPolyUI.Fill(new Rect(w - 252, 76, 200 * suspicion, 8), suspicion >= 1 ? LowPolyUI.Red : LowPolyUI.Gold);
+            GUI.Label(new Rect(w - 252, 87, 200, 36), MissionFlowUI.FormatTime(Elapsed), small);
             if (player.Stamina != null)
             {
                 PlayerStamina stamina = player.Stamina;
-                LowPolyUI.Inset(new Rect(w - 262, 144, 238, 64));
-                GUI.Label(new Rect(w - 238, 151, 190, 24), stamina.Exhausted ? "RECOVERING" : "STAMINA", small);
+                LowPolyUI.Inset(new Rect(w - 280, 144, 256, 64));
+                GUI.Label(new Rect(w - 252, 148, 208, 36), stamina.Exhausted ? "Recovering" : "Stamina", small);
                 Color fill = stamina.Exhausted ? LowPolyUI.Red : stamina.Normalized < .3f ? LowPolyUI.Gold : LowPolyUI.Green;
-                for (int i = 0; i < 10; i++)
-                {
-                    Rect(new Rect(w - 238 + i * 19, 183, 16, 8), new Color(.24f, .21f, .16f, .22f));
-                    float amount = Mathf.Clamp01(stamina.Normalized * 10 - i);
-                    if (amount > 0) Rect(new Rect(w - 238 + i * 19, 183, 16 * amount, 8), fill);
-                }
+                LowPolyUI.Fill(new Rect(w - 252, 186, 200, 9), new Color(.3f, .36f, .35f));
+                LowPolyUI.Fill(new Rect(w - 252, 186, 200 * stamina.Normalized, 9), fill);
             }
-            LowPolyUI.Board(new Rect(w / 2 - 310, h - 86, 620, 62));
-            string hint=player.IsHidden?(player.Hiding.Compromised?"Spotted entering! Leave this hiding spot.":player.Hiding.CurrentSpot.HiddenText+". [F] Leave"):Message;
-            GUI.Label(new Rect(w / 2 - 286, h - 70, 572, 33), hint, text);
+            hudHint.text = player.IsHidden ? (player.Hiding.Compromised ? "Spotted!  [F] Leave this hiding spot."
+                : player.Hiding.CurrentSpot.HiddenText + "    [F] Leave") : Message;
+            if (!string.IsNullOrEmpty(hudHint.text))
+            {
+                float height = interaction.CalcHeight(hudHint, 850) + 34;
+                LowPolyUI.Board(new Rect(w / 2 - 452, h - height - 24, 904, height));
+                GUI.Label(new Rect(w / 2 - 425, h - height - 7, 850, height - 34), hudHint, interaction);
+            }
             if(!player.IsHidden && player.Hiding!=null && player.Hiding.NearestSpot!=null)
             {
                 HidingSpot spot=player.Hiding.NearestSpot;Vector3 p=Camera.main.WorldToScreenPoint(spot.Approach+Vector3.up*.45f);
                 bool firstPerson=player.View!=null && player.View.FirstPersonControls;
-                if(firstPerson || p.z>0) DrawInteraction(firstPerson ? new Rect(w/2-180,h/2+86,360,40)
+                if(firstPerson || p.z>0) DrawInteraction(firstPerson ? new Rect(w/2-232,h/2+94,464,50)
                     : new Rect(p.x/scale-150,(Screen.height-p.y)/scale-30,300,45),"[F] Hide: "+spot.displayName);
             }
             if (player != null && !player.IsHidden && !Finished && !Paused && (player.NearestLoot != null || player.NearestResource != null))
@@ -572,7 +586,7 @@ namespace SneakHouse
                 string promptLabel = player.NearestLoot != null ? player.NearestLoot.Label : player.NearestResource.Label;
                 Vector3 p = Camera.main.WorldToScreenPoint(targetTransform.position + Vector3.up * .45f);
                 bool firstPerson=player.View!=null && player.View.FirstPersonControls;
-                if(firstPerson || p.z>0) DrawInteraction(firstPerson ? new Rect(w/2-180,h/2+38,360,40)
+                if(firstPerson || p.z>0) DrawInteraction(firstPerson ? new Rect(w/2-232,h/2+38,464,50)
                     : new Rect(p.x / scale - 130, (Screen.height - p.y) / scale - 45, 260, 60), "[E] " + promptLabel);
             }
             if (Phase == ScreenState.Playing && !Finished && !Paused && player != null && !player.IsHidden)
@@ -599,15 +613,14 @@ namespace SneakHouse
                     LowPolyUI.Inset(new Rect(24,282,560,38));
                     GUI.Label(new Rect(42,287,530,28),shell.Label + " / " + shell.UsableArea.ToString("0") + " m2 / seed " + shell.CurrentSeed,small);
                 }
-                AdaptiveDebugUI.DrawGuardCards(this, small);
+                AdaptiveDebugUI.DrawGuardCards(this, debugLine);
             }
             if (DdaDebugVisible && (Phase == ScreenState.Briefing || Phase == ScreenState.Playing || Phase == ScreenState.Paused))
-                AdaptiveDebugUI.DrawDdaPanel(this, text, small);
+                AdaptiveDebugUI.DrawDdaPanel(this, text, debugLine);
             if (Phase == ScreenState.Paused)
             {
                 LowPolyUI.Board(new Rect(w / 2 - 270, h / 2 - 185, 540, 370));
-                GUIStyle centeredTitle = new GUIStyle(title) { alignment = TextAnchor.MiddleCenter };
-                LowPolyUI.Title(new Rect(w / 2 - 230, h / 2 - 151, 460, 64), "PAUSED", centeredTitle);
+                LowPolyUI.Title(new Rect(w / 2 - 230, h / 2 - 151, 460, 64), "PAUSED", title);
                 if (LowPolyUI.Button(new Rect(w / 2 - 220, h / 2 - 32, 440, 70), "Resume", button)) TogglePause();
                 if (LowPolyUI.Button(new Rect(w / 2 - 220, h / 2 + 72, 440, 64), "Main Menu", secondaryButton)) ShowMainMenu();
             }

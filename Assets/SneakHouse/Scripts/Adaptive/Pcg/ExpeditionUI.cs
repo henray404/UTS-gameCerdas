@@ -8,7 +8,7 @@ namespace SneakHouse
         private readonly GameSession game;
         private GUIStyle title, body, small, line, slot, marker, report, primary, secondary;
         private GUIStyle status, prompt, warning, accent, quiet;
-        private static readonly Color Shade = new Color(.025f, .045f, .07f, .82f);
+        private static readonly Color Shade = new Color(.025f, .045f, .07f, .93f);
         private static readonly Color Track = new Color(.29f, .32f, .35f, .75f);
         private readonly GUIContent interaction = new GUIContent();
         private Vector2 reportScroll;
@@ -30,7 +30,7 @@ namespace SneakHouse
                     (Screen.height - 900 * scale) / 2, 0), Quaternion.identity, Vector3.one * scale);
                 if (live) Hud(run);
                 else Menu(run, run.DebugVisible ? 98 : 360);
-                if (game.DebugMode && live) AdaptiveDebugUI.DrawGuardCards(game, small);
+                if (game.DebugMode && live) AdaptiveDebugUI.DrawGuardCards(game, line);
                 if (run.DebugVisible) Diagnostics(run);
                 else reportScroll = Vector2.zero;
             }
@@ -41,18 +41,18 @@ namespace SneakHouse
         {
             title = Label(HorrorDirector.TitleFont ?? game.titleFont, 42);
             title.normal.textColor = LowPolyUI.Gold;
-            body = Label(game.bodyFont, 24);
-            small = Label(game.bodyFont, 19);
-            line = new GUIStyle(small) { alignment = TextAnchor.MiddleLeft };
-            slot = Label(null, 22);
-            accent = Label(null, 22);
+            body = Label(game.bodyFont, 28);
+            small = Label(game.bodyFont, 23);
+            line = new GUIStyle(small) { alignment = TextAnchor.MiddleLeft, fontSize = 21 };
+            slot = Label(game.bodyFont, 25);
+            accent = Label(game.bodyFont, 27);
             accent.normal.textColor = LowPolyUI.Gold;
-            quiet = Label(null, 21);
+            quiet = Label(game.bodyFont, 24);
             quiet.normal.textColor = LowPolyUI.Muted;
             slot.normal.textColor = LowPolyUI.Cream;
-            status = new GUIStyle(slot) { alignment = TextAnchor.MiddleLeft };
-            prompt = new GUIStyle(slot) { fontSize = 25, fontStyle = FontStyle.Bold };
-            warning = new GUIStyle(prompt) { normal = { textColor = new Color(1f, .59f, .42f) } };
+            status = new GUIStyle(slot) { alignment = TextAnchor.MiddleLeft, fontSize = 27 };
+            prompt = new GUIStyle(slot) { fontSize = 29 };
+            warning = new GUIStyle(prompt) { normal = { textColor = LowPolyUI.Red } };
             marker = Label(null, 12);
             marker.fontStyle = FontStyle.Bold;
             report = new GUIStyle(line) { alignment = TextAnchor.UpperLeft };
@@ -140,7 +140,7 @@ namespace SneakHouse
             GUI.Label(new Rect(40, 28, 340, 36), $"Day {run.Day}     Quota   {run.CarriedValue} / {run.Quota}", status);
             LowPolyUI.Fill(new Rect(40, 66, 340, 3), Track);
             LowPolyUI.Fill(new Rect(40, 66, 340 * Mathf.Clamp01(run.CarriedValue / (float)run.Quota), 3), LowPolyUI.Gold);
-            GUI.Label(new Rect(40, 74, 340, 36), $"Charge {run.Charge:P0}     Sanity {run.Sanity:P0}", status);
+            GUI.Label(new Rect(40, 74, 340, 36), $"Light {run.Charge:0%}     Sanity {run.Sanity:0%}", status);
             if (!string.IsNullOrEmpty(run.ObjectiveTitle))
             {
                 float x = run.DebugVisible ? 22 : 808;
@@ -170,12 +170,10 @@ namespace SneakHouse
                 {
                     int shortfall = run.Quota - run.CarriedValue;
                     string missing = shortfall > 0 ? $"Quota short by {shortfall}" : "Contract unfinished";
-                    if (shortfall > 0 && !string.IsNullOrEmpty(run.ObjectiveTitle) && !run.ObjectiveComplete)
-                        missing += " and contract unfinished";
-                    hint = missing + (run.ConfirmingExit
-                        ? "\n[E] Confirm loss of expedition. Step away to cancel."
-                        : run.CarriedValue == 0 ? "\nFind relics inside. [E] Leave and lose expedition."
-                        : "\n[E] Leave early and lose expedition");
+                    if (shortfall > 0 && !run.ObjectiveComplete) missing += "   /   Rite unfinished";
+                    hint = run.ConfirmingExit ? missing + "\n[E] Confirm loss. Step away to cancel."
+                        : run.CarriedValue == 0 ? "Find relics inside.   [E] Abandon expedition"
+                        : missing + "\n[E] Leave early and lose expedition";
                 }
             }
             else
@@ -189,7 +187,8 @@ namespace SneakHouse
                 if (hiding.NearestSpot != null) hint = hint == null ? "[F] Hide" : "[F] Hide     " + hint;
             }
             if (hint != null)
-                Banner(hint, 526, (!canExtract && atExit) || hiding.Compromised ? warning : prompt, run.DebugVisible);
+                Banner(hint, 526, (atExit && !canExtract && (run.ConfirmingExit || run.CarriedValue > 0)) || hiding.Compromised
+                    ? warning : prompt, run.DebugVisible);
 
             if (game.HasNotification || (canExtract && !atExit))
                 Banner(game.HasNotification ? game.Message : "Follow the lantern back to the porch.", 660, slot, run.DebugVisible);
@@ -207,7 +206,7 @@ namespace SneakHouse
             int cans = game.player.Distractions.Remaining;
             Rect keys = new Rect(310, 832, 820, 42);
             LowPolyUI.Fill(keys, Shade);
-            GUI.Label(keys, $"1–4  Select     G  Drop     Q  Distract ({cans})     T  Flashlight     Esc  Pause", quiet);
+            GUI.Label(keys, $"1–4  Select     G  Drop     Q  Distract ({cans})     T  Light     Esc  Pause", quiet);
         }
 
         private void Banner(string text, float y, GUIStyle style, bool debug)

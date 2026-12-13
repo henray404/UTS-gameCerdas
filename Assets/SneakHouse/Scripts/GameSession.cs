@@ -499,9 +499,9 @@ namespace SneakHouse
                 state.textColor = LowPolyUI.Ink;
             small = new GUIStyle(text) { fontSize = 24 };
             debugLine = new GUIStyle(text) { fontSize = 18 };
-            title = new GUIStyle(text) { font = HorrorDirector.TitleFont ?? titleFont, fontSize = 44, alignment = TextAnchor.MiddleCenter };
-            button = LowPolyUI.ButtonStyle(bodyFont, 23, true);
-            secondaryButton = LowPolyUI.ButtonStyle(bodyFont, 23, false);
+            title = new GUIStyle(text) { font = titleFont, fontSize = 42, alignment = TextAnchor.MiddleCenter };
+            button = LowPolyUI.ButtonStyle(titleFont, 27, true);
+            secondaryButton = LowPolyUI.ButtonStyle(titleFont, 26, false);
             marker = new GUIStyle(small) { alignment = TextAnchor.MiddleCenter };
             foreach (GUIStyleState state in new[] { marker.normal, marker.hover, marker.active, marker.focused })
                 state.textColor = LowPolyUI.Cream;
@@ -620,7 +620,7 @@ namespace SneakHouse
             if (Phase == ScreenState.Paused)
             {
                 LowPolyUI.Board(new Rect(w / 2 - 270, h / 2 - 185, 540, 370));
-                LowPolyUI.Title(new Rect(w / 2 - 230, h / 2 - 151, 460, 64), "PAUSED", title);
+                LowPolyUI.Title(new Rect(w / 2 - 230, h / 2 - 151, 460, 64), "Paused", title);
                 if (LowPolyUI.Button(new Rect(w / 2 - 220, h / 2 - 32, 440, 70), "Resume", button)) TogglePause();
                 if (LowPolyUI.Button(new Rect(w / 2 - 220, h / 2 + 72, 440, 64), "Main Menu", secondaryButton)) ShowMainMenu();
             }

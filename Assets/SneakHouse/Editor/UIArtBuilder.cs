@@ -29,15 +29,20 @@ namespace SneakHouseEditor
             Texture2D thumbnail = preview.EndStaticPreview(); Object.DestroyImmediate(thumbnail);
             return image;
         }
+        internal static void AssignFonts(SneakHouse.GameSession session)
+        {
+            const string root = PrototypeBuilder.Root + "Fonts/";
+            session.bodyFont = AssetDatabase.LoadAssetAtPath<Font>(root + "PTSans-Regular.ttf");
+            session.titleFont = AssetDatabase.LoadAssetAtPath<Font>(root + "PTSerif-Regular.ttf");
+        }
+
         [MenuItem("Sneak House/Apply UI fonts")]
         public static void ApplyUIFonts()
         {
-            const string root = "Assets/SneakHouse/Fonts/";
             SneakHouse.GameSession session = Object.FindFirstObjectByType<SneakHouse.GameSession>();
             if (session == null) throw new System.InvalidOperationException("Open the prototype scene first.");
             Undo.RecordObject(session, "Apply UI fonts");
-            session.bodyFont = AssetDatabase.LoadAssetAtPath<Font>(root + "Barlow-Medium.ttf");
-            session.titleFont = AssetDatabase.LoadAssetAtPath<Font>(root + "PressStart2P-Regular.ttf");
+            AssignFonts(session);
             EditorUtility.SetDirty(session);
             EditorSceneManager.SaveScene(session.gameObject.scene);
         }

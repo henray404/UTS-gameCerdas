@@ -26,11 +26,11 @@ namespace SneakHouse
             if (!open) return false;
             if (heading == null || text.font != game.bodyFont)
             {
-                heading = new GUIStyle(GUI.skin.label) { font = HorrorDirector.TitleFont ?? game.titleFont, fontSize = 46, normal = { textColor = LowPolyUI.Gold } };
+                heading = new GUIStyle(GUI.skin.label) { font = game.titleFont, fontSize = 42, normal = { textColor = LowPolyUI.Gold } };
                 text = new GUIStyle(GUI.skin.label) { font = game.bodyFont, fontSize = 26, normal = { textColor = LowPolyUI.Ink } };
                 small = new GUIStyle(text) { fontSize = 24, normal = { textColor = LowPolyUI.Muted } };
-                button = LowPolyUI.ButtonStyle(game.bodyFont, 22, false);
-                primary = LowPolyUI.ButtonStyle(game.bodyFont, 22, true);
+                button = LowPolyUI.ButtonStyle(game.titleFont, 26, false);
+                primary = LowPolyUI.ButtonStyle(game.titleFont, 26, true);
             }
             LowPolyUI.Board(new Rect(154, 84, 1132, 730));
             GUI.Label(new Rect(214, 126, 660, 74), notes ? "Field notes" : "The workshop", heading);

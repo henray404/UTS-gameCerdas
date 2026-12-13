@@ -89,5 +89,5 @@ vintage_grandfather_clock_01 — James Ray Cock, Yann Kervran
 vintage_radio_transceiver — Mateusz Sadek
 Find these models at https://polyhaven.com/a/<asset-id>.
 
-FONT — SIL Open Font License 1.1
-Creepster — Sideshow / Font Diner, Inc — Resources/Horror/Fonts/Creepster-Regular.ttf (license: SneakHouse/Licenses/creepster-OFL.txt)
+FONTS — SIL Open Font License 1.1
+PT Serif and PT Sans — ParaType Ltd. See PTSerif-OFL.txt and PTSans-OFL.txt.

@@ -615,8 +615,8 @@ MonoBehaviour:
   - {fileID: 711174383}
   - {fileID: 594208925}
   activeGuardCount: 3
-  bodyFont: {fileID: 12800000, guid: 16d360b290ccd7143a059d4e6569796b, type: 3}
-  titleFont: {fileID: 12800000, guid: dfaac20370d61bf49969243ba7d238a3, type: 3}
+  bodyFont: {fileID: 12800000, guid: e32b0af41d0c4d45a1f9a657ee8b60a9, type: 3}
+  titleFont: {fileID: 12800000, guid: 3326351e3b564c06870de019d56feb18, type: 3}
   targetTime: 240
 --- !u!114 &9253387
 MonoBehaviour:

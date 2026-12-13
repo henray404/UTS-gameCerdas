@@ -98,7 +98,7 @@ Semua rekor disimpan **lokal** di perangkat (`PlayerPrefs`, kunci `SneakHouse.Sc
 
 ## Suasana
 
-Permainan berlangsung pada malam hari: cahaya bulan biru redup, kabut tebal yang menipis saat kamera di menu, dan lampu rumah yang berdengung serta berkedip. Dinding dan lantai memakai tekstur plester kotor dan kayu tua dengan noda lembap dan jelaga dekat lantai (shader triplanar `SneakHouse/HorrorTriplanar`). Taman masih bergerak, tetapi kupu-kupu hilang dan suara burung diganti suara malam. Antarmuka berbahasa Inggris dengan palet kertas tua dan merah darah, judul memakai font Creepster, teks tetap tipografi pixel.
+Permainan berlangsung pada malam hari: cahaya bulan biru redup, kabut tebal yang menipis saat kamera di menu, dan lampu rumah yang berdengung serta berkedip. Dinding dan lantai memakai tekstur plester kotor dan kayu tua dengan noda lembap dan jelaga dekat lantai (shader triplanar `SneakHouse/HorrorTriplanar`). Taman masih bergerak, tetapi kupu-kupu hilang dan suara burung diganti suara malam. Antarmuka berbahasa Inggris dengan palet kertas tua dan merah darah. Judul dan tombol utama memakai PT Serif, sedangkan HUD dan petunjuk memakai PT Sans.
 
 Campaign membedakan lounge, ruang kerja, galeri, dan pintu masuk lewat jam mantel, arsip, panel bulan, dan lentera. Expedition menempelkan koleksi berbeda pada dinding tertutup berdasarkan seed dan peran ruangan: potret relief, rak arsip, alat astronomi, altar, serta pengukur tekanan. Lonceng di teras membantu mengenali jalur ekstraksi.
 

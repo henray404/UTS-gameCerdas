@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 16d360b290ccd7143a059d4e6569796b
+guid: 3326351e3b564c06870de019d56feb18
 TrueTypeFontImporter:
   externalObjects: {}
   serializedVersion: 4
@@ -9,7 +9,7 @@ TrueTypeFontImporter:
   characterPadding: 1
   includeFontData: 1
   fontNames:
-  - Barlow
+  - PT Serif
   fallbackFontReferences: []
   customCharacters: 
   fontRenderingMode: 0

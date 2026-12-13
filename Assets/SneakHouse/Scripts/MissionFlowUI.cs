@@ -37,14 +37,14 @@ namespace SneakHouse
         private void Styles()
         {
             if (body != null) return;
-            heading = Label(42, LowPolyUI.Gold, HorrorDirector.TitleFont ?? game.titleFont);
+            heading = Label(42, LowPolyUI.Gold, game.titleFont);
             body = Label(27, ink, game.bodyFont);
             small = Label(24, muted, game.bodyFont);
             number = Label(58, ink, game.bodyFont);
             heading.alignment = number.alignment = TextAnchor.MiddleCenter;
             body.alignment = small.alignment = TextAnchor.MiddleCenter;
-            action = LowPolyUI.ButtonStyle(game.bodyFont, 30, true);
-            secondary = LowPolyUI.ButtonStyle(game.bodyFont, 27, false);
+            action = LowPolyUI.ButtonStyle(game.titleFont, 30, true);
+            secondary = LowPolyUI.ButtonStyle(game.titleFont, 27, false);
             left = new GUIStyle(small) { alignment = TextAnchor.MiddleLeft };
             row = LowPolyUI.ButtonStyle(game.bodyFont, 21, false);
             selectedRow = LowPolyUI.ButtonStyle(game.bodyFont, 21, true);
@@ -128,7 +128,7 @@ namespace SneakHouse
             }
             RecordPreview(done == 0);
             Card(new Rect(846, 40, 534, 820));
-            Text(880, 78, 466, 62, "CAMPAIGN", heading);
+            Text(880, 78, 466, 62, "Campaign", heading);
             Text(880, 141, 466, 36, campaignProgress, small);
             Pips(new Rect(898, 190, 430, 6));
             if (Button(new Rect(898, 230, 430, 76), playLabel)) game.StartLevel(next);
@@ -198,7 +198,7 @@ namespace SneakHouse
         {
             ScoreProfile scores = game.Scores;
             Card(new Rect(100, 70, 1240, 770));
-            LowPolyUI.Title(new Rect(145, 90, 1150, 66), "HALL OF RECORDS", heading, true);
+            LowPolyUI.Title(new Rect(145, 90, 1150, 66), "Hall of Records", heading, true);
             Text(150, 160, 1140, 34, speedBoard ? "Fastest escapes per level. Lower time ranks higher; only timed wins count." :
                 "Highest scores per level. Only wins are ranked; faster time breaks ties.", small);
             if (LowPolyUI.Button(new Rect(150, 206, 200, 54), "SCORE", speedBoard ? tab : selectedTab)) speedBoard = false;
@@ -215,7 +215,7 @@ namespace SneakHouse
         {
             LowPolyUI.Inset(area);
             int size = heading.fontSize; heading.fontSize = 34;
-            Text(area.x + 20, area.y + 12, area.width - 40, 46, level.Name.ToUpperInvariant(), heading);
+            Text(area.x + 20, area.y + 12, area.width - 40, 46, level.Name, heading);
             heading.fontSize = size;
             int best = record == null ? 0 : record.bestScore;
             float fastest = record == null ? 0 : record.bestTime;
@@ -251,7 +251,7 @@ namespace SneakHouse
         private void Guide()
         {
             Card(new Rect(400, 80, 640, 740));
-            Text(442, 120, 556, 80, "HOW TO PLAY", heading);
+            Text(442, 120, 556, 80, "How to Play", heading);
             LowPolyUI.Inset(new Rect(442, 206, 556, 342));
             Text(460, 215, 520, 330, "WASD / Arrow   -   Move\nShift   -   Sprint (stamina)\nCtrl / C   -   Sneak\nE   -   Take relic\nQ   -   Drop can\nF   -   Hide / leave\nT   -   Flashlight\nEsc   -   Pause\nF1   -   AI Debug", body);
             Text(450, 552, 540, 36, "First person   /   Mouse: look", small);
@@ -262,17 +262,17 @@ namespace SneakHouse
         private void Credits()
         {
             Card(new Rect(330, 130, 780, 640));
-            Text(380, 166, 680, 80, "CREDITS", heading);
+            Text(380, 166, 680, 80, "Credits", heading);
             Text(380, 276, 680, 132, "Shadowlands 5 - Antechamber / Darkling\nKevin MacLeod (incompetech.com)\nCC BY 4.0\ncreativecommons.org/licenses/by/4.0/", small);
             Text(380, 440, 680, 114, "Spooky sounds: bart (OpenGameArt.org), CC BY 3.0\nMusic box: Kim Lightyear, CC BY 3.0\nOther sounds, textures, props: CC0", small);
-            Text(380, 566, 680, 52, "Full list and edits: StreamingAssets/Audio-Credits.txt", small);
+            Text(380, 566, 680, 70, "PT Serif & PT Sans by ParaType (SIL OFL 1.1)\nFull credits and licenses in StreamingAssets", small);
             if (Button(new Rect(490, 646, 460, 72), "Back", false)) showCredits = false;
         }
         private void Privacy()
         {
             PlayerProfile prof = TelemetryLog.CurrentProfile;
             Card(new Rect(240, 54, 960, 792));
-            Text(300, 86, 840, 70, "DATA & PRIVACY", heading);
+            Text(300, 86, 840, 70, "Data & Privacy", heading);
             Text(300, 166, 840, 108,
                 "Gameplay logs, difficulty estimates and play styles stay on this device. No personal data is collected or sent over the network.", body);
             LowPolyUI.Inset(new Rect(290, 302, 860, 238));
@@ -300,7 +300,7 @@ namespace SneakHouse
             CampaignLevel level = game.Level;
             Card(new Rect(330, 85, 780, 730));
             int titleSize = heading.fontSize;
-            string title = "LEVEL " + level.Number + "  /  " + level.Name.ToUpperInvariant();
+            string title = "Level " + level.Number + "  /  " + level.Name;
             heading.fontSize = Mathf.Min(42, Mathf.FloorToInt(1240f / title.Length));
             Text(368, 118, 704, 76, title, heading);
             heading.fontSize = titleSize;
@@ -336,7 +336,7 @@ namespace SneakHouse
             bool finalWin = game.Won && game.Level.Number == CampaignLevels.Count;
             Card(new Rect(350, 32, 740, 836));
             int size = heading.fontSize; heading.fontSize = 42;
-            Text(388, 60, 664, 70, finalWin ? "YOU SURVIVED" : game.Won ? "YOU ESCAPED" : "THEY GOT YOU", heading);
+            Text(388, 60, 664, 70, finalWin ? "You Survived" : game.Won ? "You Escaped" : "They Got You", heading);
             heading.fontSize = size;
             Text(400, 128, 640, 32, "Level " + game.Level.Number + "  /  " + game.Level.Name, small);
             LowPolyUI.Inset(new Rect(410, 166, 620, 114));

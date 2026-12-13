@@ -77,7 +77,7 @@ namespace SneakHouse
         private void Styles()
         {
             if (title != null) return;
-            title = Label(44, HorrorDirector.TitleFont ?? game.titleFont, TextAnchor.MiddleCenter);
+            title = Label(42, game.titleFont, TextAnchor.MiddleCenter);
             name = Label(24, game.bodyFont, TextAnchor.MiddleCenter);
             map = Label(21, game.bodyFont, TextAnchor.MiddleCenter);
             count = Label(22, game.bodyFont, TextAnchor.MiddleLeft);
@@ -86,8 +86,8 @@ namespace SneakHouse
             introduction = Label(25, game.bodyFont, TextAnchor.MiddleCenter);
             card = LowPolyUI.ButtonStyle(game.bodyFont, 20, false);
             selectedCard = LowPolyUI.ButtonStyle(game.bodyFont, 20, true);
-            action = LowPolyUI.ButtonStyle(game.bodyFont, 25, true);
-            secondary = LowPolyUI.ButtonStyle(game.bodyFont, 23, false);
+            action = LowPolyUI.ButtonStyle(game.titleFont, 27, true);
+            secondary = LowPolyUI.ButtonStyle(game.titleFont, 26, false);
         }
 
         public void Draw()
@@ -95,7 +95,7 @@ namespace SneakHouse
             if (Time.realtimeSinceStartup >= nextPreviewRefresh) RefreshPreviews();
             Styles(); HandleNavigation();
             LowPolyUI.Board(new Rect(48, 70, 1344, 770));
-            LowPolyUI.Title(new Rect(80, 88, 1280, 70), "THE ESTATE", title, true);
+            LowPolyUI.Title(new Rect(80, 88, 1280, 70), "The Estate", title, true);
             GUI.Label(new Rect(84, 164, 1272, 36), "Choose your next escape. Complete each contract to open the next.",
                 introduction);
             for (int i = 1; i <= CampaignLevels.Count; i++) DrawCard(CampaignLevels.Get(i));

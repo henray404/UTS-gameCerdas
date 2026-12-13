@@ -146,6 +146,91 @@ namespace SneakHouse
             }
             Paint(p, 128, c, points);
         }
+        private static readonly Texture2D[] relics = new Texture2D[(int)EstatePickup.Vase + 1];
+
+        internal static Texture2D RelicIcon(EstatePickup kind)
+        {
+            int index = (int)kind;
+            if (relics[index] != null) return relics[index];
+
+            Color[] p = new Color[128 * 128];
+            Color dark = Hex("262328"), brass = Hex("BD8449"), enamel = Hex("487577");
+            switch (kind)
+            {
+                case EstatePickup.Drive:
+                    Box(p, brass, 12, 23, 104, 84);
+                    Box(p, dark, 12, 24, 104, 75);
+                    Box(p, Gold, 12, 19, 104, 74);
+                    Box(p, enamel, 17, 24, 94, 64);
+                    Box(p, Cream, 42, 35, 56, 40);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        Box(p, dark, 50, 42 + i * 10, 39, 4);
+                        Disc(p, Gold, new Vector2(29, 39 + i * 16), 4);
+                    }
+                    break;
+                case EstatePickup.Watch:
+                    Box(p, brass, 55, 6, 18, 20);
+                    Box(p, Gold, 49, 5, 30, 10);
+                    Vector2 center = new Vector2(64, 70);
+                    Disc(p, Gold, center, 51);
+                    Disc(p, dark, center, 44);
+                    Disc(p, Cream, center, 39);
+                    for (int i = 0; i < 12; i++)
+                    {
+                        float a = i * Mathf.PI / 6;
+                        Disc(p, dark, center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 33, i % 3 == 0 ? 4 : 2);
+                    }
+                    Paint(p, 128, dark, new Vector2(40, 54), new Vector2(64, 65), new Vector2(86, 46),
+                        new Vector2(69, 75), new Vector2(60, 75));
+                    Disc(p, Blood, center, 5);
+                    break;
+                case EstatePickup.Console:
+                    Box(p, Gold, 32, 14, 64, 24);
+                    Box(p, dark, 39, 21, 50, 17);
+                    Box(p, brass, 6, 33, 116, 74);
+                    Box(p, dark, 11, 38, 106, 64);
+                    Box(p, Green, 18, 45, 92, 14);
+                    Box(p, Blood, 81, 45, 5, 14);
+                    for (int i = 0; i < 4; i++) Box(p, Gold, 18, 66 + i * 8, 50, 4);
+                    Disc(p, Gold, new Vector2(93, 81), 16);
+                    Disc(p, enamel, new Vector2(93, 81), 10);
+                    break;
+                case EstatePickup.Mask:
+                    Paint(p, 128, Cream, new Vector2(15, 27), new Vector2(40, 11), new Vector2(88, 11),
+                        new Vector2(113, 27), new Vector2(105, 77), new Vector2(76, 116),
+                        new Vector2(52, 116), new Vector2(23, 77));
+                    Paint(p, 128, Gold, new Vector2(64, 11), new Vector2(88, 11), new Vector2(113, 27),
+                        new Vector2(105, 77), new Vector2(76, 116), new Vector2(64, 116));
+                    foreach (int x in new[] { 42, 86 })
+                    {
+                        Disc(p, dark, new Vector2(x, 52), 13);
+                        Box(p, Blood, x - 3, 64, 6, 19);
+                    }
+                    Disc(p, dark, new Vector2(64, 94), 10);
+                    break;
+                case EstatePickup.Vase:
+                    Box(p, enamel, 42, 15, 44, 45);
+                    Disc(p, Gold, new Vector2(64, 73), 44);
+                    Disc(p, enamel, new Vector2(64, 73), 39);
+                    Box(p, Gold, 34, 8, 60, 12);
+                    Box(p, Gold, 34, 108, 60, 11);
+                    Box(p, brass, 22, 68, 84, 10);
+                    Paint(p, 128, Cream, new Vector2(64, 49), new Vector2(82, 73),
+                        new Vector2(64, 97), new Vector2(46, 73));
+                    Disc(p, Blood, new Vector2(64, 73), 8);
+                    break;
+            }
+            var icon = new Texture2D(128, 128, TextureFormat.RGBA32, true)
+            {
+                hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp
+            };
+            icon.SetPixels(p);
+            icon.Apply(true, true);
+            relics[index] = icon;
+            return icon;
+        }
+
         private static Texture2D OrnamentTexture(int index)
         {
             Color[] p = new Color[128 * 128];

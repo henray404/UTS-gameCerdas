@@ -197,11 +197,13 @@ namespace SneakHouse
             {
                 ModularPickup item = run.Slots[i];
                 bool selected = i == run.SelectedSlot;
-                Rect box = new Rect(310 + 206 * i, 756, 202, 72);
+                Rect box = new Rect(310 + 206 * i, 730, 202, 98);
                 LowPolyUI.Inset(box);
                 if (selected) LowPolyUI.Fill(new Rect(box.x + 5, box.y, box.width - 10, 4), LowPolyUI.Gold);
-                string label = item == null ? $"{i + 1}    Empty" : $"{i + 1}    +{item.Value}\n{item.Label}";
-                GUI.Label(box, label, selected ? accent : item == null ? quiet : slot);
+                GUI.Label(new Rect(box.x + 6, box.y, 32, box.height), (i + 1).ToString(), selected ? accent : quiet);
+                if (item == null) continue;
+                GUI.DrawTexture(new Rect(box.x + 39, box.y + 7, 86, 86), LowPolyUI.RelicIcon(item.Kind));
+                GUI.Label(new Rect(box.x + 124, box.y, 74, box.height), "+" + item.Value, selected ? accent : slot);
             }
             int cans = game.player.Distractions.Remaining;
             Rect keys = new Rect(310, 832, 820, 42);

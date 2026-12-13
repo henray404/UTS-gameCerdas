@@ -5,8 +5,8 @@ namespace SneakHouse
     // Small, cached raster shapes; all screens share the same materials and cut corners.
     public static class LowPolyUI
     {
-        public static readonly Color Cream = Hex("FFF0CF"), Ink = Hex("F1E9D7"), Muted = Hex("BECBC4");
-        public static readonly Color Green = Hex("8CC5AA"), Gold = Hex("E2BE81"), Red = Hex("F48372"), Blood = Hex("79292A");
+        public static readonly Color Cream = Hex("FFF4DE"), Ink = Hex("FFF9ED"), Muted = Hex("DCE7E3");
+        public static readonly Color Green = Hex("A5E6CD"), Gold = Hex("FFDA98"), Red = Hex("FFAA96"), Blood = Hex("79292A");
         private static readonly Color Brass = Hex("987949"), Patina = Hex("495950");
         private static readonly GUIStyle[] buttons = new GUIStyle[2];
         private static GUIStyle board, shadow, plank, inset;
@@ -104,7 +104,7 @@ namespace SneakHouse
                 skin.normal.textColor = skin.hover.textColor = skin.active.textColor = skin.focused.textColor = Cream;
                 buttons[index] = skin;
             }
-            return new GUIStyle(buttons[index]) { font = font, fontSize = size };
+            return new GUIStyle(buttons[index]) { font = font, fontSize = Mathf.Max(25, size) };
         }
         public static bool Button(Rect rect, string label, GUIStyle style)
         {

@@ -78,12 +78,12 @@ namespace SneakHouse
         {
             if (title != null) return;
             title = Label(44, HorrorDirector.TitleFont ?? game.titleFont, TextAnchor.MiddleCenter);
-            name = Label(21, game.bodyFont, TextAnchor.MiddleCenter);
-            map = Label(17, game.bodyFont, TextAnchor.MiddleCenter);
-            count = Label(19, game.bodyFont, TextAnchor.MiddleLeft);
-            detail = Label(22, game.bodyFont, TextAnchor.MiddleLeft);
-            hint = Label(20, game.bodyFont, TextAnchor.MiddleLeft);
-            introduction = Label(20, game.bodyFont, TextAnchor.MiddleCenter);
+            name = Label(24, game.bodyFont, TextAnchor.MiddleCenter);
+            map = Label(21, game.bodyFont, TextAnchor.MiddleCenter);
+            count = Label(22, game.bodyFont, TextAnchor.MiddleLeft);
+            detail = Label(27, game.bodyFont, TextAnchor.MiddleLeft);
+            hint = Label(24, game.bodyFont, TextAnchor.MiddleLeft);
+            introduction = Label(25, game.bodyFont, TextAnchor.MiddleCenter);
             card = LowPolyUI.ButtonStyle(game.bodyFont, 20, false);
             selectedCard = LowPolyUI.ButtonStyle(game.bodyFont, 20, true);
             action = LowPolyUI.ButtonStyle(game.bodyFont, 25, true);
@@ -163,7 +163,7 @@ namespace SneakHouse
                 "   /   " + level.Cans + (level.Cans == 1 ? " can" : " cans") + "   /   " + floors, hint, LowPolyUI.Ink);
             DrawText(new Rect(156, 682, 656, 26), "Difficulty: " + level.DifficultyScore.ToString("0") +
                 " / 100   |   Pace: " + MissionFlowUI.FormatTime(level.ReferenceSeconds) + " (bonus only)", map, LowPolyUI.Muted);
-            DrawText(new Rect(838, 610, 490, 98), level.TacticalHint, hint, LowPolyUI.Ink);
+            DrawText(new Rect(752, 600, 576, 120), level.TacticalHint, hint, LowPolyUI.Ink);
         }
 
         private void DrawActions()

@@ -88,7 +88,7 @@ namespace SneakHouseEditor
             GameObject system = new GameObject("MISSION / Change Active Guard Count here");
             RuntimeNavigation navigation = system.AddComponent<RuntimeNavigation>(); navigation.geometry = level;
             GameSession session = system.AddComponent<GameSession>(); session.activeGuardCount = 3;
-            session.bodyFont = AssetDatabase.LoadAssetAtPath<Font>(Root + "Fonts/PixelifySans-Variable.ttf");
+            session.bodyFont = AssetDatabase.LoadAssetAtPath<Font>(Root + "Fonts/Barlow-Medium.ttf");
             session.titleFont = AssetDatabase.LoadAssetAtPath<Font>(Root + "Fonts/PressStart2P-Regular.ttf");
             session.targets = new[]
             {

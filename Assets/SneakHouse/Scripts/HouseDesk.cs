@@ -28,7 +28,7 @@ namespace SneakHouse
             {
                 heading = new GUIStyle(GUI.skin.label) { font = HorrorDirector.TitleFont ?? game.titleFont, fontSize = 46, normal = { textColor = LowPolyUI.Gold } };
                 text = new GUIStyle(GUI.skin.label) { font = game.bodyFont, fontSize = 26, normal = { textColor = LowPolyUI.Ink } };
-                small = new GUIStyle(text) { fontSize = 21, normal = { textColor = LowPolyUI.Muted } };
+                small = new GUIStyle(text) { fontSize = 24, normal = { textColor = LowPolyUI.Muted } };
                 button = LowPolyUI.ButtonStyle(game.bodyFont, 22, false);
                 primary = LowPolyUI.ButtonStyle(game.bodyFont, 22, true);
             }
@@ -57,13 +57,13 @@ namespace SneakHouse
                     LowPolyUI.Inset(new Rect(214, top, 1012, 118));
                     GUI.Label(new Rect(242, top + 16, 620, 46), $"{equipment[i]}     {rank} / {HouseProgress.MaxRank}", text);
                     GUI.Label(new Rect(242, top + 61, 620, 42), benefits[i], small);
-                    bool enabled = GUI.enabled;
-                    GUI.enabled = enabled && !full && cost <= HouseProgress.Credits;
-                    if (LowPolyUI.Button(new Rect(932, top + 29, 264, 60), full ? "Fully fitted" : $"Fit  /  {cost} marks", primary))
+                    Rect purchase = new Rect(932, top + 29, 264, 60);
+                    if (full || cost > HouseProgress.Credits)
+                        GUI.Label(purchase, full ? "Fully fitted" : $"Needs {cost} marks", text);
+                    else if (LowPolyUI.Button(purchase, $"Fit  /  {cost} marks", primary))
                         HouseProgress.Buy(gear);
-                    GUI.enabled = enabled;
                 }
-                GUI.Label(new Rect(214, 708, 730, 52), "Escape for 3+ marks. Every 30 over quota earns another, up to 3.", small);
+                GUI.Label(new Rect(214, 698, 730, 68), "Escape for 3+ marks. Earn 1 extra per 30 over quota (max 3).", small);
             }
             if (LowPolyUI.Button(new Rect(962, 700, 264, 60), "Back", button) ||
                 (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Escape)) open = false;

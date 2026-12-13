@@ -29,23 +29,15 @@ namespace SneakHouseEditor
             Texture2D thumbnail = preview.EndStaticPreview(); Object.DestroyImmediate(thumbnail);
             return image;
         }
-        [MenuItem("Sneak House/Apply pixel fonts")]
-        public static void ApplyPixelFonts()
+        [MenuItem("Sneak House/Apply UI fonts")]
+        public static void ApplyUIFonts()
         {
-            string root = "Assets/SneakHouse/Fonts/";
-            string[] files = { "PressStart2P-Regular.ttf", "PixelifySans-Variable.ttf" };
-            foreach (string file in files)
-            {
-                TrueTypeFontImporter importer = AssetImporter.GetAtPath(root + file) as TrueTypeFontImporter;
-                if (importer == null) throw new FileNotFoundException("Missing pixel font", file);
-                importer.fontRenderingMode = FontRenderingMode.HintedRaster;
-                importer.SaveAndReimport();
-            }
+            const string root = "Assets/SneakHouse/Fonts/";
             SneakHouse.GameSession session = Object.FindFirstObjectByType<SneakHouse.GameSession>();
             if (session == null) throw new System.InvalidOperationException("Open the prototype scene first.");
-            Undo.RecordObject(session, "Apply pixel UI fonts");
-            session.bodyFont = AssetDatabase.LoadAssetAtPath<Font>(root + files[1]);
-            session.titleFont = AssetDatabase.LoadAssetAtPath<Font>(root + files[0]);
+            Undo.RecordObject(session, "Apply UI fonts");
+            session.bodyFont = AssetDatabase.LoadAssetAtPath<Font>(root + "Barlow-Medium.ttf");
+            session.titleFont = AssetDatabase.LoadAssetAtPath<Font>(root + "PressStart2P-Regular.ttf");
             EditorUtility.SetDirty(session);
             EditorSceneManager.SaveScene(session.gameObject.scene);
         }

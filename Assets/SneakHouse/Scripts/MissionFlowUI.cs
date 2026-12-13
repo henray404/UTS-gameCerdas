@@ -38,13 +38,13 @@ namespace SneakHouse
         {
             if (body != null) return;
             heading = Label(42, LowPolyUI.Gold, HorrorDirector.TitleFont ?? game.titleFont);
-            body = Label(25, ink, game.bodyFont);
-            small = Label(20, muted, game.bodyFont);
-            number = Label(60, ink, game.titleFont);
+            body = Label(27, ink, game.bodyFont);
+            small = Label(24, muted, game.bodyFont);
+            number = Label(58, ink, game.bodyFont);
             heading.alignment = number.alignment = TextAnchor.MiddleCenter;
             body.alignment = small.alignment = TextAnchor.MiddleCenter;
-            action = LowPolyUI.ButtonStyle(game.bodyFont, 26, true);
-            secondary = LowPolyUI.ButtonStyle(game.bodyFont, 25, false);
+            action = LowPolyUI.ButtonStyle(game.bodyFont, 30, true);
+            secondary = LowPolyUI.ButtonStyle(game.bodyFont, 27, false);
             left = new GUIStyle(small) { alignment = TextAnchor.MiddleLeft };
             row = LowPolyUI.ButtonStyle(game.bodyFont, 21, false);
             selectedRow = LowPolyUI.ButtonStyle(game.bodyFont, 21, true);
@@ -52,13 +52,13 @@ namespace SneakHouse
             row.wordWrap = selectedRow.wordWrap = true;
             tab = LowPolyUI.ButtonStyle(game.bodyFont, 22, false);
             selectedTab = LowPolyUI.ButtonStyle(game.bodyFont, 22, true);
-            cell = Label(20, ink, game.bodyFont);
+            cell = Label(23, ink, game.bodyFont);
             cell.alignment = TextAnchor.MiddleLeft; cell.wordWrap = false; cell.clipping = TextClipping.Clip;
             cellRight = new GUIStyle(cell) { alignment = TextAnchor.MiddleRight };
-            header = Label(18, LowPolyUI.Gold, game.bodyFont);
+            header = Label(22, LowPolyUI.Gold, game.bodyFont);
             header.alignment = TextAnchor.MiddleLeft; header.wordWrap = false;
             headerRight = new GUIStyle(header) { alignment = TextAnchor.MiddleRight };
-            badge = Label(17, ink, game.bodyFont);
+            badge = Label(22, ink, game.bodyFont);
             badge.alignment = TextAnchor.MiddleCenter; badge.wordWrap = false;
         }
         private static void Fill(Rect rect, Color colour) { LowPolyUI.Fill(rect, colour); }
@@ -172,9 +172,9 @@ namespace SneakHouse
             if (firstNight)
             {
                 GUI.Label(new Rect(92, 673, 690, 32), "FIRST NIGHT", header);
-                Text(92, 707, 690, 54, "Steal the console and return to the entrance. Stay quiet when a patrol is near.", left);
-                Text(92, 767, 690, 54, "WASD   Move      Mouse   Look      C   Sneak      Shift   Run\nE   Take      F   Hide      Q   Distract      T   Flashlight", cell);
-                Text(92, 816, 690, 30, "Endless Expedition: new maps. Meet each day's quota or restart.", left);
+                Text(92, 708, 690, 34, "Take the console and escape through the entrance.", left);
+                Text(92, 748, 690, 60, "WASD   Move      Mouse   Look      C   Sneak      Shift   Run\nE   Take      F   Hide      Q   Distract      T   Flashlight", cell);
+                Text(92, 811, 690, 34, "Expedition: meet the quota. Rituals start on Day 2.", left);
                 return;
             }
             GUI.Label(new Rect(92, 672, 690, 28), "BEST RECORDS    /    SCORE & FASTEST ESCAPE", header);
@@ -214,7 +214,7 @@ namespace SneakHouse
         private void BoardTable(Rect area, CampaignLevel level, LevelRecord record)
         {
             LowPolyUI.Inset(area);
-            int size = heading.fontSize; heading.fontSize = 24;
+            int size = heading.fontSize; heading.fontSize = 34;
             Text(area.x + 20, area.y + 12, area.width - 40, 46, level.Name.ToUpperInvariant(), heading);
             heading.fontSize = size;
             int best = record == null ? 0 : record.bestScore;
@@ -255,7 +255,7 @@ namespace SneakHouse
             LowPolyUI.Inset(new Rect(442, 206, 556, 342));
             Text(460, 215, 520, 330, "WASD / Arrow   -   Move\nShift   -   Sprint (stamina)\nCtrl / C   -   Sneak\nE   -   Take relic\nQ   -   Drop can\nF   -   Hide / leave\nT   -   Flashlight\nEsc   -   Pause\nF1   -   AI Debug", body);
             Text(450, 552, 540, 36, "First person   /   Mouse: look", small);
-            Text(450, 598, 540, 48, "Take the cursed relics and escape to unlock the next night.", small);
+            Text(450, 586, 540, 64, "Escape with all relics to unlock the next night.", small);
             if (Button(new Rect(490, 654, 460, 52), "Credits", false)) showCredits = true;
             if (Button(new Rect(490, 726, 460, 60), "Back", false)) showGuide = false;
         }
@@ -271,25 +271,25 @@ namespace SneakHouse
         private void Privacy()
         {
             PlayerProfile prof = TelemetryLog.CurrentProfile;
-            Card(new Rect(310, 110, 820, 680));
-            Text(360, 146, 720, 70, "DATA & PRIVACY", heading);
-            Text(360, 232, 720, 120,
-                "All gameplay telemetry, DDA skill estimates, and play-style profiles are stored locally on this device only. No personal data is collected and nothing is sent over any network.", body);
-            LowPolyUI.Inset(new Rect(360, 366, 720, 160));
-            Text(380, 382, 680, 34,
+            Card(new Rect(240, 54, 960, 792));
+            Text(300, 86, 840, 70, "DATA & PRIVACY", heading);
+            Text(300, 166, 840, 108,
+                "Gameplay logs, difficulty estimates and play styles stay on this device. No personal data is collected or sent over the network.", body);
+            LowPolyUI.Inset(new Rect(290, 302, 860, 238));
+            Text(314, 318, 812, 40,
                 string.Format("Adaptive Skill: {0:0.00}   |   Difficulty D: {1:0.00}   |   Missions: {2}",
                     AdaptiveDdaController.CurrentSkill, AdaptiveDdaController.CurrentD, prof.MissionCount), small);
-            Text(380, 422, 680, 34,
-                string.Format("Style Confidence: {0:P0}   |   Dominant Style: {1}   |   Policy: {2}",
+            Text(314, 362, 812, 60,
+                string.Format("Confidence: {0:P0}   |   Style: {1}   |   Policy: {2}",
                     prof.Confidence, prof.LongTerm.DominantName(), prof.StyleAdaptationActive ? "Active" : "Cold Start (<3)"), small);
-            Text(380, 464, 680, 48, "Local folder: " + TelemetryLog.TelemetryDirectory, left);
+            Text(314, 428, 812, 96, "Local folder: " + TelemetryLog.TelemetryDirectory, left);
             if (!string.IsNullOrEmpty(privacyStatus))
-                Text(360, 532, 720, 48, privacyStatus, small);
-            if (Button(new Rect(410, 586, 620, 64), "Delete Local Telemetry & Adaptive Data"))
+                Text(300, 548, 840, 80, privacyStatus, small);
+            if (Button(new Rect(386, 640, 668, 64), "Delete Local Telemetry & Adaptive Data"))
                 privacyStatus = TelemetryLog.DeleteAllLocalData()
                     ? "Local telemetry CSVs and adaptive player profiles deleted."
                     : "Adaptive profile reset. Some CSVs could not be removed. Close any app using them and retry.";
-            if (Button(new Rect(490, 672, 460, 62), "Back", false)) showPrivacy = false;
+            if (Button(new Rect(490, 726, 460, 62), "Back", false)) showPrivacy = false;
         }
         private void OpenLevels()
         {
@@ -301,7 +301,7 @@ namespace SneakHouse
             Card(new Rect(330, 85, 780, 730));
             int titleSize = heading.fontSize;
             string title = "LEVEL " + level.Number + "  /  " + level.Name.ToUpperInvariant();
-            heading.fontSize = Mathf.Min(28, Mathf.FloorToInt(680f / title.Length));
+            heading.fontSize = Mathf.Min(42, Mathf.FloorToInt(1240f / title.Length));
             Text(368, 118, 704, 76, title, heading);
             heading.fontSize = titleSize;
             Text(380, 194, 680, 46, level.MapName + "   /   " + AdaptiveDebugUI.DifficultyLabel(game.ActiveDifficulty.D), body);
@@ -309,8 +309,7 @@ namespace SneakHouse
             RequiredPortraits();
             int guards = game.ActiveGuards;
             Text(380, 504, 680, 38, $"{guards} {(guards == 1 ? "monster" : "monsters")}  /  {game.player.Distractions.Remaining} cans  /  F3 Change difficulty", small);
-            Text(390, 552, 660, 76, level.TacticalHint, small);
-            if (!game.MissionReady) Text(380, 624, 680, 42, game.MissionIssue, small);
+            Text(390, 548, 660, 112, game.MissionReady ? level.TacticalHint : game.MissionIssue, small);
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && game.MissionReady;
             if (Button(new Rect(380, 688, 330, 76), "Enter House")) game.BeginMission();
@@ -336,7 +335,7 @@ namespace SneakHouse
         {
             bool finalWin = game.Won && game.Level.Number == CampaignLevels.Count;
             Card(new Rect(350, 32, 740, 836));
-            int size = heading.fontSize; heading.fontSize = 30;
+            int size = heading.fontSize; heading.fontSize = 42;
             Text(388, 60, 664, 70, finalWin ? "YOU SURVIVED" : game.Won ? "YOU ESCAPED" : "THEY GOT YOU", heading);
             heading.fontSize = size;
             Text(400, 128, 640, 32, "Level " + game.Level.Number + "  /  " + game.Level.Name, small);

@@ -13,7 +13,6 @@ namespace SneakHouse
     {
         public static readonly Color FogColour = new Color(.018f, .023f, .035f);
         public static bool Night { get; private set; }
-        public static Font TitleFont { get; private set; }
 
         [Header("Darkness")]
         [Range(0, .3f)] public float indoorFog = .036f;
@@ -59,7 +58,6 @@ namespace SneakHouse
         {
             game = GetComponent<GameSession>();
             Night = true;
-            TitleFont = Resources.Load<Font>("Horror/Fonts/Creepster-Regular");
         }
 
         private void Start()

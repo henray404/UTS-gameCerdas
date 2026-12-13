@@ -39,7 +39,7 @@ namespace SneakHouse
 
         private void CreateStyles()
         {
-            title = Label(HorrorDirector.TitleFont ?? game.titleFont, 42);
+            title = Label(game.titleFont, 40);
             title.normal.textColor = LowPolyUI.Gold;
             body = Label(game.bodyFont, 28);
             small = Label(game.bodyFont, 23);
@@ -56,8 +56,8 @@ namespace SneakHouse
             marker = Label(null, 12);
             marker.fontStyle = FontStyle.Bold;
             report = new GUIStyle(line) { alignment = TextAnchor.UpperLeft };
-            primary = LowPolyUI.ButtonStyle(game.bodyFont, 26, true);
-            secondary = LowPolyUI.ButtonStyle(game.bodyFont, 24, false);
+            primary = LowPolyUI.ButtonStyle(game.titleFont, 27, true);
+            secondary = LowPolyUI.ButtonStyle(game.titleFont, 26, false);
         }
 
         private static GUIStyle Label(Font font, int size) => new GUIStyle(GUI.skin.label)
@@ -74,7 +74,7 @@ namespace SneakHouse
             if (game.Phase == GameSession.ScreenState.Briefing)
             {
                 bool ready = run.Layout != null;
-                GUI.Label(new Rect(x + 28, 154, 664, 56), "ENDLESS EXPEDITION", title);
+                GUI.Label(new Rect(x + 28, 154, 664, 56), "Endless Expedition", title);
                 GUI.Label(new Rect(x + 36, 212, 648, 36), $"Day {run.Day}   /   Quota {run.Quota}   /   4 slots", accent);
                 if (ready)
                 {
@@ -101,7 +101,7 @@ namespace SneakHouse
             }
             else if (game.Phase == GameSession.ScreenState.Paused)
             {
-                GUI.Label(new Rect(x + 28, 230, 664, 70), "EXPEDITION PAUSED", title);
+                GUI.Label(new Rect(x + 28, 230, 664, 70), "Expedition Paused", title);
                 GUI.Label(new Rect(x + 36, 312, 648, 48), tally, accent);
                 if (contract)
                 {
@@ -113,7 +113,7 @@ namespace SneakHouse
             }
             else if (game.Phase == GameSession.ScreenState.Results)
             {
-                GUI.Label(new Rect(x + 28, 154, 664, 60), game.Won ? "DAY CLEARED" : "EXPEDITION LOST", title);
+                GUI.Label(new Rect(x + 28, 154, 664, 60), game.Won ? "Day Cleared" : "Expedition Lost", title);
                 GUI.Label(new Rect(x + 44, 220, 632, 40), tally, body);
                 if (contract)
                     GUI.Label(new Rect(x + 44, 262, 632, 40),

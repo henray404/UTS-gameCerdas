@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: dfaac20370d61bf49969243ba7d238a3
+guid: e32b0af41d0c4d45a1f9a657ee8b60a9
 TrueTypeFontImporter:
   externalObjects: {}
   serializedVersion: 4
@@ -9,10 +9,10 @@ TrueTypeFontImporter:
   characterPadding: 1
   includeFontData: 1
   fontNames:
-  - Press Start 2P
+  - PT Sans
   fallbackFontReferences: []
   customCharacters: 
-  fontRenderingMode: 2
+  fontRenderingMode: 0
   ascentCalculationMode: 1
   useLegacyBoundsCalculation: 0
   shouldRoundAdvanceValue: 1

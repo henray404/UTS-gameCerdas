@@ -111,6 +111,9 @@ namespace SneakHouse
             }
         }
 
+        // Back to Auto (used when an Endless session starts from the menu: F3 is a per-briefing demo tool).
+        public static void ResetOverride() => overrideMode = DdaOverrideMode.Auto;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {

@@ -85,6 +85,7 @@ namespace SneakHouse
         // Entering the house: from here a quit or crash is recorded as an abandoned run at the next start.
         internal static void EnterHouse(int day)
         {
+            if (!Stats.AcceptsDay(day)) return;
             Stats.Begin(day);
             PlayerPrefs.SetInt(RunPrefix + "InRun", Stats.InRun);
             PlayerPrefs.SetInt(RunPrefix + "InRunDay", Stats.InRunDay);
@@ -125,6 +126,13 @@ namespace SneakHouse
         internal static ExpeditionStats.Entry Finish(int day, RunOutcome outcome, int haul, int quota, bool riteDone,
             int seed, int house)
         {
+            if (!Stats.AcceptsDay(day))
+            {
+                // Not the saved day (see ExpeditionStats.AcceptsDay): show the result, record nothing.
+                LastEntry = new ExpeditionStats.Entry { Outcome = outcome, Day = day, NextDay = Stats.ContinueDay, Haul = haul };
+                LastReward = 0;
+                return LastEntry;
+            }
             LastEntry = Stats.Record(day, outcome, haul, quota, riteDone, seed, house);
             LastReward = LastEntry.Marks;
             Credits = Mathf.Min(Credits, int.MaxValue - LastReward) + LastReward;

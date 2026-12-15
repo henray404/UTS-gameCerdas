@@ -78,6 +78,8 @@ public static class ExpeditionLoopTests
         Check(stats.ContinueDay == 1 && stats.ContinueSeed == 0, "Fresh profile starts Day 1 with a new house");
 
         stats.Begin(1);
+        Check(stats.AcceptsDay(1) && !stats.AcceptsDay(2) && !stats.AcceptsDay(6),
+            "Only the saved day can be recorded (an F3 practice day skip cannot pay marks or move Best Day)");
         ExpeditionStats.Entry win = stats.Record(1, RunOutcome.Extracted, 130, 96, false, 777);
         Check(win.NextDay == 2 && stats.ContinueDay == 2 && stats.ContinueSeed == 0, "Win leaves Day 2 pending, new seed");
         Check(win.NewBestDay && win.NewBestHaul && stats.BestDay == 1 && stats.BestHaul == 130, "First win sets bests");

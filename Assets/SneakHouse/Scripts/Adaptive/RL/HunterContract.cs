@@ -45,6 +45,10 @@ namespace SneakHouse
         public static float TerminalReward(bool hunterEndedRun, bool playerEscaped) =>
             hunterEndedRun ? CatchReward : playerEscaped ? EscapeReward : 0;
 
+        // Training/eval missions stop at HunterDecision.MaxMissionSeconds. That cut is a truncation: nobody won,
+        // so the last transition bootstraps (Q) instead of ending at value 0.
+        public static bool IsTerminal(bool timedOut) => !timedOut;
+
         public static MemoryKind KindFromSource(string source)
         {
             switch (source)

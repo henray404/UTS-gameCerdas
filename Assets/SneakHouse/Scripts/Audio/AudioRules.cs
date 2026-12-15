@@ -18,7 +18,7 @@ namespace SneakHouse
         public readonly string[] Clips;      // Resources paths under AudioRules.Root, no extension, lower-case
         public readonly CueRole Role;
         public readonly AudioBus Bus;
-        public readonly float LevelDb;       // source gain; chosen from measured loudness (evidence/audio/clip-inventory.md)
+        public readonly float LevelDb;       // source gain; chosen from each clip's measured loudness (ffmpeg ebur128)
         public readonly float MinDistance;   // MaxDistance 0 = 2D
         public readonly float MaxDistance;
         public readonly float Cooldown;
@@ -46,8 +46,8 @@ namespace SneakHouse
         public const float OccludedCutoffHz = 1100f, OpenCutoffHz = 22000f;
         public const float SliderRangeDb = 40f;
         public const float JumpscareHeadroomDb = 6f;
-        // Loudness references (LUFS, after Unity's import peak-normalisation, at the code volumes in ChaseAtmosphere
-        // and MissionMusic). See evidence/audio/clip-inventory.md for the derivation.
+        // Loudness references (integrated LUFS measured with ffmpeg ebur128 on the shipped clips, after Unity's import
+        // peak-normalisation, at the code volumes in ChaseAtmosphere and MissionMusic).
         public const float ChaseBedLufs = -25f, ExplorationBedLufs = -31.6f, JumpscareClipLufs = -12.3f;
         public const int VoiceCap = 14;
 
@@ -180,7 +180,7 @@ namespace SneakHouse
             return MonsterSoundState.Idle;
         }
 
-        // Adapter for the AI area's GuardBrain.Cue (enum MonsterCue, wt/ai MonsterRules.cs:9). Values are the enum
+        // Adapter for GuardBrain.Cue (enum MonsterCue in Scripts/Adaptive/AI/MonsterRules.cs). Values are the enum
         // order: Idle, Suspicious (patrol stare), Alerted (investigate/search/check spot), Aggro (chase/charge run),
         // WindUp (attack wind-up or Bull plant), Strike (hit landed), Recover (retreat/stagger), Signature.
         public const int AiCueIdle = 0, AiCueSuspicious = 1, AiCueAlerted = 2, AiCueAggro = 3, AiCueWindUp = 4,
@@ -346,11 +346,21 @@ namespace SneakHouse
             return inspecting ? InspectingCaptions[k] : listening ? ListeningCaptions[k] : null;
         }
 
+        // One immutable CueDef per (kind, state), built on first use: MonsterVoice.Say asks for one every few seconds
+        // per monster and must not allocate a cue, its clip list and its id string each time.
+        private static readonly CueDef[,] monsterCues = new CueDef[6, 5];
+
         public static CueDef MonsterCue(MonsterVoiceKind kind, MonsterSoundState state)
         {
             string key = StateKey(state);
             if (key == null) return null;
             int k = (int)kind, s = (int)state;
+            if (k < 0 || k >= monsterCues.GetLength(0) || s < 0 || s >= monsterCues.GetLength(1)) return null;
+            return monsterCues[k, s] ?? (monsterCues[k, s] = BuildMonsterCue(kind, state, key, k, s));
+        }
+
+        private static CueDef BuildMonsterCue(MonsterVoiceKind kind, MonsterSoundState state, string key, int k, int s)
+        {
             string root = "Monsters/" + KindKey(kind) + "-" + key + "-";
             string[] clips = state == MonsterSoundState.Idle ? new[] { root + "0", root + "1" } : new[] { root + "0" };
             CueRole role = state == MonsterSoundState.WindUp ? CueRole.Warning

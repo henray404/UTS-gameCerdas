@@ -24,7 +24,7 @@ namespace SneakHouse
             if (voice == null && guard != null) voice = guard.GetComponent<MonsterVoice>();
             bool active = voice == null && game != null && game.Phase == GameSession.ScreenState.Playing &&
                 atmosphere != null && atmosphere.isActiveAndEnabled && atmosphere.horrorEnabled &&
-                guard != null && guard.isActiveAndEnabled && guard.IsThreat;   // Chase, Attack and (AI area) the Bull's Charge
+                guard != null && guard.isActiveAndEnabled && guard.IsThreat;   // Chase, Attack and the Bull's Charge
             if (!active) { distance = 0; if (steps != null) steps.Stop(); return; }
             if (steps == null || steps.clip == null || !guard.Agent.isOnNavMesh) return;
             float speed = guard.Agent.velocity.magnitude;

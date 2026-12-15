@@ -172,7 +172,12 @@ public static class AudioRulesTests
             Check(windup.Role == CueRole.Warning && windup.Spatial && !string.IsNullOrEmpty(windup.Caption), "wind-up warning + caption: " + kind);
             Check(AudioRules.MonsterCue(kind, MonsterSoundState.Silent) == null, "silent has no cue: " + kind);
             Check(AudioRules.MonsterCue(kind, MonsterSoundState.Idle).Clips.Length == 2, "two idle variations: " + kind);
+            foreach (MonsterSoundState state in Enum.GetValues(typeof(MonsterSoundState)))
+                Check(ReferenceEquals(AudioRules.MonsterCue(kind, state), AudioRules.MonsterCue(kind, state)),
+                    "monster cue is built once and reused (no allocation per Say): " + kind + " " + state);
         }
+        Check(AudioRules.MonsterCue((MonsterVoiceKind)99, MonsterSoundState.Aggro) == null &&
+              AudioRules.MonsterCue(MonsterVoiceKind.Warden, (MonsterSoundState)99) == null, "unknown kind or state has no cue");
         // ---- caption labels: short, and present for every cue the player must not miss
         foreach (MonsterVoiceKind kind in Enum.GetValues(typeof(MonsterVoiceKind)))
         {

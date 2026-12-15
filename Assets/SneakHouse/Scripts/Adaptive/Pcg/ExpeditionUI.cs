@@ -290,9 +290,10 @@ namespace SneakHouse
             GUI.Label(rect, label, slot);
         }
 
-        private static readonly System.Collections.Generic.Dictionary<GUIStyle, GUIStyle> lefts =
+        // Per instance: the keys are this UI's own styles, which die with the scene (a static map grew every load).
+        private readonly System.Collections.Generic.Dictionary<GUIStyle, GUIStyle> lefts =
             new System.Collections.Generic.Dictionary<GUIStyle, GUIStyle>();
-        private static GUIStyle LeftStyle(GUIStyle style)
+        private GUIStyle LeftStyle(GUIStyle style)
         {
             if (!lefts.TryGetValue(style, out GUIStyle left))
                 lefts[style] = left = new GUIStyle(style) { alignment = TextAnchor.UpperLeft };

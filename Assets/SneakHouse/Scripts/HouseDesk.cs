@@ -12,6 +12,10 @@ namespace SneakHouse
         private static readonly string[] equipment = { "Decoy bandolier", "Copper filament", "Felt insoles" };
         private static readonly string[] benefits = { "+1 distraction can per rank", "10% less battery drain per rank", "10% less sprint drain per rank" };
 
+        // Without a domain reload (Enter Play Mode options) statics survive Play; a desk left open must not reappear.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() { open = notes = false; }
+
         internal static bool IsOpen => open;
         internal static void Open() { open = true; notes = false; }
 

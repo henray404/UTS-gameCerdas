@@ -45,8 +45,10 @@ namespace SneakHouse.Pcg
         private const float ExitRadius = 1.45f;
         private const float PickupRadius = 1.35f;
         private float spawnDistance = 8f;   // per run, from DDA (EndlessDifficulty.SpawnDistance)
-        // A spawn on the player's floor band must also be this far in straight line (AI request: no arrival "next door").
-        private const float SameFloorDistance = 12f, FloorBand = 1.6f;
+        // Arrival gate: SpawnRules.Allows (floor-aware, scales with spawnDistance). The player's position is snapped
+        // to the NavMesh within this radius so a hidden or mid-air player still gets a walking route.
+        private const float PlayerRouteSnap = 2f;
+        private readonly float[] cornerXyz = new float[64 * 3];
         private static readonly float[] LootWeights = { 1.25f, 1.15f, 1.0f, .85f, .75f };
         private readonly GameSession game;
         private readonly ModularPickup[] slots = new ModularPickup[ExpeditionRules.SlotCount];
@@ -322,6 +324,8 @@ namespace SneakHouse.Pcg
         private void AdvanceThreat()
         {
             Vector3 player = game.player.transform.position;
+            Vector3 routeTarget = NavMesh.SamplePosition(player, out NavMeshHit playerHit, PlayerRouteSnap, NavMesh.AllAreas)
+                ? playerHit.position : player;
             GuardBrain guard = game.guards[spawned];
             NavMeshAgent agent = guard.GetComponent<NavMeshAgent>();
             int rejNav = 0, rejDist = 0, rejLos = 0, rejCap = 0, rejPath = 0;
@@ -332,14 +336,20 @@ namespace SneakHouse.Pcg
                 Vector3 position = enemyPoints[current];
                 if (!NavMesh.SamplePosition(position, out NavMeshHit hit, .15f, NavMesh.AllAreas)) { rejNav++; continue; }
                 position = hit.position;
-                if ((position - player).sqrMagnitude < spawnDistance * spawnDistance) { rejDist++; continue; }
-                Vector3 flat = position - player;
-                if (Mathf.Abs(flat.y) < FloorBand && new Vector2(flat.x, flat.z).sqrMagnitude < SameFloorDistance * SameFloorDistance)
-                { rejDist++; continue; }
-                // Walls can hide a point that is only a few steps away by NavMesh: gate on walking distance too.
-                if (NavMesh.CalculatePath(position, player, NavMesh.AllAreas, spawnPath) &&
-                    spawnPath.status == NavMeshPathStatus.PathComplete && PathLength(spawnPath) < spawnDistance)
-                { rejDist++; continue; }
+                Vector3 offset = position - player;
+                if (offset.sqrMagnitude < spawnDistance * spawnDistance) { rejDist++; continue; }
+                // Walls can hide a point that is only a few steps away by NavMesh, and a slab can hide a short
+                // straight line: the gate also weighs the walk and, off the player's floor, the foot of the climb.
+                float walk = -1f, walkToClimb = -1f;
+                if (NavMesh.CalculatePath(position, routeTarget, NavMesh.AllAreas, spawnPath) &&
+                    spawnPath.status == NavMeshPathStatus.PathComplete)
+                {
+                    int corners = CopyCorners(spawnPath);
+                    walk = SpawnRules.Length(cornerXyz, corners);
+                    walkToClimb = SpawnRules.WalkToClimb(cornerXyz, corners);
+                }
+                if (!SpawnRules.Allows(spawnDistance, offset.magnitude, new Vector2(offset.x, offset.z).magnitude, offset.y,
+                        walk, walkToClimb, out _)) { rejDist++; continue; }
                 if (!Physics.Linecast(player + Vector3.up * 1.45f, position + Vector3.up * 1.2f,
                         ArchitectureMask, QueryTriggerInteraction.Ignore)) { rejLos++; continue; }
                 float r = agent.radius;
@@ -385,12 +395,17 @@ namespace SneakHouse.Pcg
             NextSpawnAt = game.Elapsed + 3f;
         }
 
-        private float PathLength(NavMeshPath path)
+        // Path corners (spawn first) into cornerXyz for the pure SpawnRules; returns the corner count.
+        private int CopyCorners(NavMeshPath path)
         {
             int count = path.GetCornersNonAlloc(pathCorners);
-            float length = 0f;
-            for (int i = 1; i < count; i++) length += Vector3.Distance(pathCorners[i - 1], pathCorners[i]);
-            return length;
+            for (int i = 0; i < count; i++)
+            {
+                cornerXyz[3 * i] = pathCorners[i].x;
+                cornerXyz[3 * i + 1] = pathCorners[i].y;
+                cornerXyz[3 * i + 2] = pathCorners[i].z;
+            }
+            return count;
         }
 
         private static Transform Node(Transform parent, string label, Vector3 position)

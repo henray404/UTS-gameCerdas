@@ -83,6 +83,8 @@ public static class MonsterTacticsRulesTests
         HidingChecks();
         StrikeChecks();
         ChargeChecks();
+        FloorChecks();
+        SpawnChecks();
         ExitChecks(hiderPolicy);
         SignatureChecks();
         Console.WriteLine("PASS: " + checks + " monster tactics assertions");
@@ -154,6 +156,14 @@ public static class MonsterTacticsRulesTests
         }
         var fresh = new GlareState();
         Check(GlareRules.Step(ref fresh, true, 0f, .1f), "A held beam does stagger the Hollow Man at first");
+
+        // Lamp sighting has the same pitch gate as Sees: a lamp straight through a floor or ceiling is not seen.
+        BeamGlance above = Facing(3.4f); above.VerticalGap = 3.1f; above.FlatDistance = 1.2f;
+        Check(LightRules.NoticeRate(above, warden, 1f) == 0f, "A lamp one floor up, 1.2 m across, is not seen through the ceiling");
+        BeamGlance below = Facing(3.6f); below.VerticalGap = -3.4f; below.FlatDistance = 1f;
+        Check(LightRules.NoticeRate(below, hollow, 1f) == 0f, "A lamp one floor down is not seen through the floor either");
+        BeamGlance stair = Facing(5f); stair.VerticalGap = 2f; stair.FlatDistance = 4.6f;
+        Check(LightRules.NoticeRate(stair, warden, 1f) > 0f, "A lamp up the open annex stair (slope ~0.6) is still seen");
     }
 
     private static void HearingChecks()
@@ -261,6 +271,67 @@ public static class MonsterTacticsRulesTests
         Check(!ChargeRules.Connects(-1f, 0f, 0f, false), "The bull cannot hit what is behind it");
         Check(!ChargeRules.Connects(.91f, 0f, 0f, true), "A charge stopped by a wall cannot hit a player flush behind it");
         Check(ChargeRules.WindupSec >= .6f && ChargeRules.Speed(3.05f) <= ChargeRules.MaxSpeed, "Charge is telegraphed and speed-capped");
+        // The charge obeys the strike timers (R1 P2-8d): arrival grace, its own strike recovery, the shared grace.
+        Check(ChargeRules.Ready(10f, 5f, 5f, 5f, 5f), "A settled bull may charge");
+        Check(!ChargeRules.Ready(10f, 12f, 5f, 5f, 5f), "No charge inside the arrival grace");
+        Check(!ChargeRules.Ready(10f, 5f, 11f, 5f, 5f), "No charge while recovering from its last strike");
+        Check(!ChargeRules.Ready(10f, 5f, 5f, 10.5f, 5f), "No charge right after another monster's hit");
+        Check(!ChargeRules.Ready(10f, 5f, 5f, 5f, 13f), "No charge during the charge cooldown");
+        var fresh = new StrikeCheck { Hostile = true, Sees = true, Distance = 1f, Reach = 1.4f, Now = 10f, ArrivalGraceUntil = 12f };
+        Check(!AttackRules.CanBeginStrike(fresh, out _) && !ChargeRules.Ready(fresh.Now, fresh.ArrivalGraceUntil, 0f, 0f, 0f),
+            "Strike and charge agree on the arrival grace");
+    }
+
+    // One floor band, and floor muffling only where a floor is actually between source and listener (R2 P2-6).
+    private static void FloorChecks()
+    {
+        Check(SenseRules.FloorBandMeters == FloorBands.SameFloorMeters, "Senses use the shared same-floor band");
+        Check(FloorBands.SameFloorMeters < 3.15f * .5f, "The same-floor band is under half the lowest storey (annex 3.15 m)");
+        Check(FloorBands.SameFloorMeters < FloorBands.PlacementSpacingMeters && FloorBands.PlacementSpacingMeters < FloorBands.PickupReachMeters &&
+            FloorBands.PickupReachMeters < FloorBands.CaptionAboveBelowMeters && FloorBands.CaptionAboveBelowMeters < 3.15f,
+            "Every named band stays inside one storey");
+        // Annex stair: 3.15 m up over 5.3 m, open air. A player 60 % up is 1.9 m above a monster at the foot.
+        Check(!SenseRules.FloorBetween(1.9f, 3.2f, false, 0f), "A player high on the open stair is not behind a floor");
+        Check(!SenseRules.FloorBetween(3.15f, 5.3f, false, 0f), "A player at the stair head over open air is not behind a floor");
+        Check(SenseRules.FloorBetween(3.15f, 2f, true, -1f), "The annex deck between them is a floor");
+        Check(SenseRules.FloorBetween(-3.15f, 2.5f, true, 1f), "Hearing down through a floor is muffled too");
+        Check(SenseRules.FloorBetween(3.6f, 1f, false, 0f), "Straight down through a slab with no collider still counts as a floor");
+        Check(!SenseRules.FloorBetween(2f, 8f, true, 0f), "Off-band behind a wall (hit normal horizontal) is a wall, not a floor");
+        Check(!SenseRules.FloorBetween(.5f, 1f, true, -1f), "Same band never gets the floor muffle");
+        float stair = SenseRules.HearingReach(6f, 1f, 1f, false, false, SenseRules.FloorBetween(1.9f, 3.2f, false, 0f));
+        Check(stair == SenseRules.HearingReach(6f, 1f, 1f, false, false, false) &&
+            SenseRules.LocateErrorMeters(1f, false, false, false) == 1f, "Open-stair footsteps: full reach, normal locate error");
+    }
+
+    // Monster arrivals (R2 P2-5, R1 P2-2): floor-aware, and the DDA spawn distance acts on the player's floor.
+    private static void SpawnChecks()
+    {
+        Check(Math.Abs(SpawnRules.Clearance(8f) - 12f) < 1e-4f, "Neutral D keeps the 12 m same-floor rule");
+        // Same floor, 10.5 m straight and a 14 m walk: fine at the hardest D (6.5 m), too close at the easiest (9.6 m).
+        Check(SpawnRules.Allows(6.5f, 10.5f, 10.5f, 0f, 14f, 14f, out _), "Hard D lets a monster arrive 10.5 m away on the same floor");
+        Check(!SpawnRules.Allows(9.6f, 10.5f, 10.5f, 0f, 14f, 14f, out _), "Easy D keeps it farther than 10.5 m");
+        Check(!SpawnRules.Allows(8f, 8.5f, 8.5f, 0f, -1f, -1f, out _), "Same floor inside the clearance is rejected even without a path");
+        Check(!SpawnRules.Allows(8f, 12.5f, 12.5f, .2f, 9f, 9f, out _), "Same floor: a short walk around a wall is rejected");
+        Check(SpawnRules.Allows(8f, 12.5f, 12.5f, .2f, 16f, 16f, out _), "Same floor, far by line and by foot");
+        // Player in the annex room (3.15 m up). Monster at the stair foot: 7.4 m flat, 13 m walk, climbing right away.
+        float straight = (float)Math.Sqrt(7.4 * 7.4 + 3.15 * 3.15);
+        Check(!SpawnRules.Allows(8f, straight, 7.4f, -3.15f, 13f, .4f, out string why) && why.Contains("climb"),
+            "Never at the foot of the player's only way down: " + why);
+        Check(!SpawnRules.Allows(8f, straight, 7.4f, -3.15f, 11f, 9f, out _), "Other floor still needs the clearance on foot");
+        Check(SpawnRules.Allows(8f, 9f, 8f, -3.15f, 22f, 9f, out _), "Other floor, far on foot and away from the stair foot");
+        Check(!SpawnRules.Allows(8f, 9f, 8f, -3.15f, -1f, -1f, out _), "Other floor without a complete route is not judged safe");
+        Check(!SpawnRules.Allows(8f, 6f, 6f, -3.15f, 30f, 20f, out _), "Never inside the straight spawn distance");
+
+        // Route: spawn at (0,0,0) -> stair foot (8,0,0) -> stair head (13.3,3.15,0) -> annex room (17,3.15,0).
+        float[] route = { 0f, 0f, 0f, 8f, 0f, 0f, 13.3f, 3.15f, 0f, 17f, 3.15f, 0f };
+        float rampRun = (float)Math.Sqrt(5.3 * 5.3 + 3.15 * 3.15);
+        Check(Math.Abs(SpawnRules.Length(route, 4) - (8f + rampRun + 3.7f)) < 1e-3f, "Route length sums the corners");
+        float toClimb = SpawnRules.WalkToClimb(route, 4);
+        Check(toClimb > 8f && toClimb < 8f + rampRun * .15f, "The climb starts just up the stair foot: " + toClimb);
+        float[] downhill = { 0f, 3.15f, 0f, 4f, 3.15f, 0f, 9.3f, 0f, 0f };
+        Check(SpawnRules.WalkToClimb(downhill, 3) > 4f && SpawnRules.WalkToClimb(downhill, 3) < 5f, "A descent also counts as leaving the floor");
+        float[] flat = { 0f, 0f, 0f, 5f, .1f, 0f, 9f, 0f, 3f };
+        Check(Math.Abs(SpawnRules.WalkToClimb(flat, 3) - SpawnRules.Length(flat, 3)) < 1e-4f, "A route on one floor never climbs");
     }
 
     private static void ExitChecks(StylePolicy policy)

@@ -84,15 +84,44 @@ namespace SneakHouse
         }
     }
 
+    // Vertical bands, feet to feet (the player pivot and the NavMeshAgent base offset are both at the feet).
+    // Each constant has exactly one meaning; storeys are 3.15 m (annex upper floor) and 3.6 m (campaign house-3).
+    // Code outside the AI area still carries literal copies; see evidence/fixA/REPORT.md "Requests to other areas".
+    public static class FloorBands
+    {
+        // Same walkable floor: bodies touch, strike and charge only inside it, hearing and monster arrivals treat it
+        // as the player's floor. Under half the lowest storey, so a slab always separates two floors; the lower
+        // ~40 % of the annex stair still counts as the floor at its foot.
+        public const float SameFloorMeters = 1.3f;
+        // Player hand reach to a pickup (PlayerMotor): items stand on furniture up to ~1 m above the floor and the
+        // player may be a few steps up a stair. A reach, not a floor test.
+        public const float PickupReachMeters = 1.8f;
+        // Resource placement spacing (ResourceSpawnRules): points further apart than this vertically are on
+        // different floors and do not crowd each other.
+        public const float PlacementSpacingMeters = 1.5f;
+        // Caption direction (UiLayout): a sound is captioned "above" or "below" only beyond most of a storey.
+        public const float CaptionAboveBelowMeters = 2.2f;
+    }
+
     // Senses. All callers still occlusion-check with the wall layer; these rules decide what a clear signal means.
     public static class SenseRules
     {
         // A monster can only touch or strike what is on its own floor band (stairs included, slabs excluded).
-        public const float FloorBandMeters = 1.3f;
+        public const float FloorBandMeters = FloorBands.SameFloorMeters;
         public const float WallMuffle = SoundPropagation.WallFactor, FloorMuffle = .45f, DecoyWallMuffle = .8f;
         public const float LitSightMul = 1.2f;
+        // A sound line that hits a surface facing up or down more than ~45 degrees hit a floor or ceiling.
+        public const float FloorNormalMinY = .7f;
 
         public static bool SameFloorBand(float verticalGap) => Math.Abs(verticalGap) <= FloorBandMeters;
+
+        // Floor muffling needs an actual floor between source and listener, not just a height difference: the
+        // annex stair is open air, so a player high on it is heard unmuffled from its foot. Off the floor band,
+        // the sound line must hit a floor/ceiling-like surface, or be steeper than any open stair (SightPitchOk),
+        // which also covers a floor that has no collider.
+        public static bool FloorBetween(float verticalGap, float flatDistance, bool lineBlocked, float hitNormalY) =>
+            !SameFloorBand(verticalGap) &&
+            ((lineBlocked && Math.Abs(hitNormalY) >= FloorNormalMinY) || !SightPitchOk(verticalGap, flatDistance));
 
         // Sight through a floor or ceiling: a target steeper than ~35 degrees (plus 0.5 m of slack for stairs) is
         // not seen even if a floor collider is missing. A stair run (3 m up over 4 m) stays visible.
@@ -128,6 +157,8 @@ namespace SneakHouse
         public bool Occluded;
         // Lamp to monster eye, metres.
         public float Distance;
+        // Lamp height minus monster eye height, and horizontal lamp distance: the same pitch gate as Sees.
+        public float VerticalGap, FlatDistance;
         // Angle between the monster's facing and the direction to the lamp.
         public float LampBearingDeg;
         // Angle between the beam axis and the direction from lamp to monster.
@@ -147,6 +178,8 @@ namespace SneakHouse
         internal static float NoticeRate(in BeamGlance g, MonsterTraits t, float noticeMul)
         {
             if (!g.LampOn || g.Occluded || t == null) return 0f;
+            // A lamp straight through a floor or ceiling is not seen, even where a floor collider is missing.
+            if (!SenseRules.SightPitchOk(g.VerticalGap, g.FlatDistance)) return 0f;
             float reach = Math.Max(.1f, g.MonsterVision * t.LampSightMul);
             if (g.Distance > reach || g.Distance < 0f) return 0f;
             bool lampInView = g.LampBearingDeg <= g.MonsterFov * .5f;
@@ -273,6 +306,12 @@ namespace SneakHouse
             sees && laneClear && SenseRules.SameFloorBand(verticalGap) && distance >= MinDistance && distance <= MaxDistance &&
             straightness >= MinStraightness;
 
+        // The charge is a strike: it obeys the same timers as AttackRules.CanBeginStrike (arrival grace, the bull's
+        // own strike recovery, the shared no-chain-hit grace) plus its own charge cooldown.
+        public static bool Ready(float now, float arrivalGraceUntil, float strikeCooldownUntil, float sharedGraceUntil,
+            float chargeReadyAt) =>
+            now >= arrivalGraceUntil && now >= strikeCooldownUntil && now >= sharedGraceUntil && now >= chargeReadyAt;
+
         // Player position relative to the locked heading: along the lane and sideways from it.
         // wallBetween: a wall between the bull and the player blocks the hit; the charge stops at the NavMesh edge,
         // close enough that a player flush behind a thin wall would otherwise sit inside the hit window.
@@ -280,6 +319,80 @@ namespace SneakHouse
             !wallBetween && along >= -.2f && along <= 1.2f && Math.Abs(lateral) <= HitHalfWidth && SenseRules.SameFloorBand(verticalGap);
 
         public static float Speed(float chaseSpeed) => Math.Min(MaxSpeed, Math.Max(0f, chaseSpeed) * SpeedMul);
+    }
+
+    // Where a monster may enter the house relative to the player. spawnDistance is the DDA lever
+    // (EndlessDifficulty.SpawnDistance: 9.6 m at D 0, 8 m at D 0.5, 6.5 m at D 1).
+    public static class SpawnRules
+    {
+        // Arrival clearance = ClearanceMul x spawnDistance: 12 m at the neutral 8 m (the "no arrival next door"
+        // rule), 9.75 m at the hardest D and 14.4 m at the easiest, so the lever also acts on the player's floor.
+        public const float ClearanceMul = 1.5f;
+        // A route "starts to climb" where it first rises or drops this far from the spawn's floor height.
+        public const float ClimbRiseMeters = .35f;
+
+        public static float Clearance(float spawnDistance) => ClearanceMul * Math.Max(0f, spawnDistance);
+
+        // straight: 3D spawn-to-player distance; flat: its horizontal part; verticalGap: spawn minus player (feet).
+        // walk: NavMesh walking distance spawn -> player, negative when there is no complete path.
+        // walkToClimb: walking distance from the spawn to where that route starts to climb (WalkToClimb).
+        // Same floor: straight line and walk both at least the clearance (an unknown walk is not held against it).
+        // Other floor: the straight line can be short (a slab is between them), so the walk must reach the
+        // clearance, and the route's foot of the climb (the annex stair foot, the player's only way back down)
+        // must be at least spawnDistance on foot from the spawn. Without a complete path neither can be shown.
+        public static bool Allows(float spawnDistance, float straight, float flat, float verticalGap, float walk,
+            float walkToClimb, out string why)
+        {
+            float clearance = Clearance(spawnDistance);
+            if (straight < spawnDistance) { why = "closer than the spawn distance"; return false; }
+            if (SenseRules.SameFloorBand(verticalGap))
+            {
+                if (flat < clearance) { why = "on the player's floor and inside the clearance"; return false; }
+                if (walk >= 0f && walk < clearance) { why = "a short walk from the player"; return false; }
+                why = "same floor, clear";
+                return true;
+            }
+            if (walk < 0f) { why = "other floor, no complete route to judge"; return false; }
+            if (walk < clearance) { why = "other floor, a short walk from the player"; return false; }
+            if (walkToClimb < spawnDistance) { why = "at the foot of the player's climb"; return false; }
+            why = "other floor, clear";
+            return true;
+        }
+
+        // Path corners as x, y, z triples, from the spawn (corner 0) toward the player.
+        public static float Length(float[] xyz, int count)
+        {
+            float length = 0f;
+            for (int i = 1; i < count; i++) length += Segment(xyz, i);
+            return length;
+        }
+
+        // Walking distance along the corners until the height first leaves the spawn's floor by ClimbRiseMeters,
+        // interpolated inside that segment. A route that never leaves the floor returns its full length.
+        public static float WalkToClimb(float[] xyz, int count)
+        {
+            if (count <= 0) return 0f;
+            float baseY = xyz[1], walked = 0f;
+            for (int i = 1; i < count; i++)
+            {
+                float segment = Segment(xyz, i);
+                float y0 = xyz[3 * i - 2] - baseY, y1 = xyz[3 * i + 1] - baseY;
+                if (Math.Abs(y1) >= ClimbRiseMeters)
+                {
+                    float target = y1 > 0f ? ClimbRiseMeters : -ClimbRiseMeters;
+                    float t = Math.Abs(y1 - y0) > 1e-5f ? Math.Max(0f, Math.Min(1f, (target - y0) / (y1 - y0))) : 0f;
+                    return walked + segment * t;
+                }
+                walked += segment;
+            }
+            return walked;
+        }
+
+        private static float Segment(float[] xyz, int i)
+        {
+            float dx = xyz[3 * i] - xyz[3 * i - 3], dy = xyz[3 * i + 1] - xyz[3 * i - 2], dz = xyz[3 * i + 2] - xyz[3 * i - 1];
+            return (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
     }
 
     // Memory and anti-oscillation.

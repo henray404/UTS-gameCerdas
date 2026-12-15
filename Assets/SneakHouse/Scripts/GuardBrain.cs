@@ -152,6 +152,7 @@ namespace SneakHouse
             Vector3 direction = position + Vector3.up * 1.05f - (transform.position + Vector3.up * eyeHeight);
             Vector3 flat = new Vector3(direction.x, 0, direction.z);
             if (flat.magnitude > EffectiveVision || Vector3.Angle(transform.forward, flat) > EffectiveFieldOfView * .5f) return false;
+            if (!SenseRules.SightPitchOk(direction.y, flat.magnitude)) return false;
             return !Physics.Raycast(transform.position + Vector3.up * eyeHeight, direction.normalized, direction.magnitude, 1 << 8, QueryTriggerInteraction.Ignore);
         }
         public void Step(float delta, float now)

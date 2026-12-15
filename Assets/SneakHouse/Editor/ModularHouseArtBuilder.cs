@@ -26,6 +26,7 @@ namespace SneakHouse.EditorTools
                 ("warmWood", Require<Material>("Materials/WarmWood.mat")),
                 ("teal", Require<Material>("Materials/Ring4CA67A.mat")),
                 ("amber", Require<Material>("Materials/Marker.mat")),
+                ("grounds", Require<Material>("Materials/Exterior/GrassDark.mat")),
                 ("desk", RequireModel("Models/Props/desk.fbx")),
                 ("sofa", RequireModel("Models/Props/loungeSofa.fbx")),
                 ("cabinet", RequireModel("Models/Props/bookcaseClosedDoors.fbx")),

@@ -4,14 +4,15 @@ namespace SneakHouse.Pcg
 {
     internal static class ModularAnnex
     {
-        internal const float DoorWidth = 2.12f;
-        internal const float StairStart = 1.2f, StairEnd = 6.5f, StairWidth = 2.24f;
-        internal const float UpperFloor = 3.15f;
-        internal const float BalconyEnd = 8.75f, BalconyWidth = 4.16f;
-        internal const float CorridorEnd = 11f, CorridorWidth = 2.16f;
-        internal const float RoomEnd = 15.5f, RoomWidth = 4.8f, WallHeight = 2.66f;
-        internal const float WallThickness = .16f;
-        internal const string DeckPiece = "Annex decking", WallPiece = "Annex wall", ParapetPiece = "Annex parapet";
+        // Dimensions live in the pure AnnexPlan so the geometry checker sees the same annex Unity builds.
+        internal const float DoorWidth = AnnexPlan.DoorWidth;
+        internal const float StairStart = AnnexPlan.StairStart, StairEnd = AnnexPlan.StairEnd, StairWidth = AnnexPlan.StairWidth;
+        internal const float UpperFloor = AnnexPlan.UpperFloor;
+        internal const float BalconyEnd = AnnexPlan.BalconyEnd, BalconyWidth = AnnexPlan.BalconyWidth;
+        internal const float CorridorEnd = AnnexPlan.CorridorEnd, CorridorWidth = AnnexPlan.CorridorWidth;
+        internal const float RoomEnd = AnnexPlan.RoomEnd, RoomWidth = AnnexPlan.RoomWidth, WallHeight = AnnexPlan.WallHeight;
+        internal const float WallThickness = AnnexPlan.WallThickness;
+        internal const string DeckPiece = AnnexPlan.DeckPiece, WallPiece = AnnexPlan.WallPiece, ParapetPiece = AnnexPlan.ParapetPiece;
         internal static Vector3 RoomCenter => new Vector3(0f, UpperFloor, (CorridorEnd + RoomEnd) * .5f);
         internal static Vector3 LootPoint => new Vector3(.92f, UpperFloor, RoomCenter.z);
         internal static readonly float StairAngle = Mathf.Atan2(UpperFloor, StairEnd - StairStart) * Mathf.Rad2Deg;
@@ -31,78 +32,18 @@ namespace SneakHouse.Pcg
             annex.SetParent(parent, false);
             annex.localPosition = entrance;
             annex.localRotation = Quaternion.Euler(0f, direction * 90f, 0f);
-
-            Deck(StairWidth + .16f, 0f, StairStart + .035f, 0f);
-            Deck(BalconyWidth, StairEnd - .035f, BalconyEnd, UpperFloor);
-            Deck(CorridorWidth, BalconyEnd, CorridorEnd, UpperFloor);
-            Deck(RoomWidth, CorridorEnd, RoomEnd, UpperFloor);
-
-            // The visible treads follow this continuous surface. Both the controller and the baked
-            // NavMesh cross the same slope without climbing voxelized risers or using a link.
-            float angle = StairAngle;
-            Vector3 stairNormal = Quaternion.Euler(-angle, 0f, 0f) * Vector3.up;
-            const float rampDepth = .24f;
-            Part("Stair walking surface", StairMid - stairNormal * (rampDepth * .5f),
-                new Vector3(StairWidth, rampDepth, StairLength), -angle, visible: false);
-
-            for (int side = -1; side <= 1; side += 2)
+            foreach (AnnexPlan.Part plan in AnnexPlan.Parts())
             {
-                float stairSide = side * (StairWidth * .5f - .065f);
-                Part(ParapetPiece, new Vector3(stairSide, .5f, StairStart * .5f + .05f),
-                    new Vector3(.13f, 1f, StairStart - .1f));
-                Part(ParapetPiece, StairMid + new Vector3(stairSide, .45f, 0f),
-                    new Vector3(.13f, 1.02f, StairLength), -angle);
-
-                float balconySide = side * (BalconyWidth * .5f - .07f);
-                float span = (BalconyWidth - StairWidth) * .5f;
-                Part(ParapetPiece, new Vector3(balconySide, UpperFloor + .5f, (StairEnd + BalconyEnd) * .5f),
-                    new Vector3(.14f, 1f, BalconyEnd - StairEnd));
-                Part(ParapetPiece, new Vector3(side * (StairWidth * .5f + span * .5f - .035f), UpperFloor + .5f, StairEnd + .07f),
-                    new Vector3(span + .07f, 1f, .14f));
-                span = (BalconyWidth - CorridorWidth) * .5f;
-                Part(ParapetPiece, new Vector3(side * (CorridorWidth * .5f + span * .5f), UpperFloor + .5f, BalconyEnd - .07f),
-                    new Vector3(span, 1f, .14f));
-
-                Wall(WallThickness, CorridorEnd - BalconyEnd, side * (CorridorWidth - WallThickness) * .5f,
-                    (BalconyEnd + CorridorEnd) * .5f);
-                Wall(WallThickness, RoomEnd - CorridorEnd, side * (RoomWidth - WallThickness) * .5f,
-                    (CorridorEnd + RoomEnd) * .5f);
-                float returnWidth = (RoomWidth - CorridorWidth) * .5f + WallThickness;
-                Wall(returnWidth, WallThickness, side * (RoomWidth - returnWidth) * .5f, CorridorEnd + WallThickness * .5f);
-
-                Post(balconySide - side * .15f, StairEnd + .2f);
-                Post(side * (RoomWidth * .5f - .31f), CorridorEnd + .34f);
-                Post(side * (RoomWidth * .5f - .31f), RoomEnd - .34f);
-            }
-            Wall(RoomWidth, WallThickness, 0f, RoomEnd - WallThickness * .5f);
-            Roof(CorridorWidth, BalconyEnd, CorridorEnd);
-            Roof(RoomWidth, CorridorEnd, RoomEnd);
-            return annex;
-
-            void Deck(float width, float from, float to, float y) =>
-                Part(DeckPiece, new Vector3(0f, y - .12f, (from + to) * .5f), new Vector3(width, .24f, to - from));
-
-            void Wall(float width, float depth, float x, float z) =>
-                Part(WallPiece, new Vector3(x, UpperFloor + WallHeight * .5f, z), new Vector3(width, WallHeight, depth));
-
-            void Roof(float width, float from, float to) =>
-                Part("Annex roof", new Vector3(0f, UpperFloor + WallHeight + .09f, (from + to) * .5f),
-                    new Vector3(width + .14f, .18f, to - from));
-
-            void Post(float x, float z) => Part("Annex support", new Vector3(x, (UpperFloor - .28f) * .5f, z),
-                new Vector3(.27f, UpperFloor - .20f, .27f));
-
-            void Part(string name, Vector3 center, Vector3 size, float pitch = 0f, bool visible = true)
-            {
-                GameObject part = visible ? GameObject.CreatePrimitive(PrimitiveType.Cube) : new GameObject();
-                if (!visible) part.AddComponent<BoxCollider>();
-                part.name = name;
+                GameObject part = plan.Visible ? GameObject.CreatePrimitive(PrimitiveType.Cube) : new GameObject();
+                if (!plan.Visible) part.AddComponent<BoxCollider>();
+                part.name = plan.Name;
                 part.layer = layer;
                 part.transform.SetParent(annex, false);
-                part.transform.localPosition = center;
-                part.transform.localScale = size;
-                if (pitch != 0f) part.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+                part.transform.localPosition = new Vector3(plan.X, plan.Y, plan.Z);
+                part.transform.localScale = new Vector3(plan.SizeX, plan.SizeY, plan.SizeZ);
+                if (plan.Pitch != 0f) part.transform.localRotation = Quaternion.Euler(plan.Pitch, 0f, 0f);
             }
+            return annex;
         }
     }
 

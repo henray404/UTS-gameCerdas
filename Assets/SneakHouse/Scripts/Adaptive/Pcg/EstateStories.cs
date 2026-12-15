@@ -6,10 +6,7 @@ namespace SneakHouse.Pcg
 {
     internal static class EstateStories
     {
-        private static readonly string[] Names =
-        {
-            "Abandoned Library", "Ritual Dining", "Child's Bedroom", "Basement Storage", "Storeroom"
-        };
+        private static readonly string[] Names = EstatePlan.StoryNames;
 
         private static readonly Color[] LightTones =
         {
@@ -42,56 +39,11 @@ namespace SneakHouse.Pcg
             if (geometry == null) throw new InvalidOperationException("Generate the grid before dressing its estate stories.");
 
             Transform stories = Child(geometry, "Estate Stories", Vector3.zero);
-            var used = new bool[view.Cells.Count];
-            var closed = new List<int>(4);
-            for (int story = 0; story < Names.Length; story++)
-            {
-                int bestScore = -1, bestRoom = -1, bestWall = -1, bestPocket = 0;
-                float bestLateral = 0f;
-                for (int room = 1; room < used.Length; room++)
-                {
-                    if (used[room]) continue;
-                    ModularHouseArt.CollectClosedWalls(view, room, closed);
-                    if (closed.Count == 0) continue;
-                    GridCell cell = view.Cells[room];
-                    int hash = unchecked(view.GeneratedSeed * 397 ^ room * 0x45D9F3B);
-                    int primary = (int)(Math.Abs((long)hash) % closed.Count);
-                    int secondary = (primary + 1) % closed.Count;
-
-                    for (int w = 0; w < closed.Count; w++)
-                    {
-                        int wall = closed[w];
-                        // Prefer a free wall, then an unused side of a furnished wall. A side pocket
-                        // keeps a five-story map possible even when closed walls are split by loops.
-                        int pocket = 0;
-                        float lateral = 0f;
-                        if (w == primary || w == secondary)
-                        {
-                            float furniture = ModularHouseArt.LateralOffset(cell, wall, w == primary ? hash : hash >> 3);
-                            // House art's lateral axis points opposite ours. Leave the furniture on its own side.
-                            float side = furniture == 0f ? ((hash & 8) == 0 ? -1f : 1f) : Mathf.Sign(furniture);
-                            lateral = side * 1.49f;
-                            // When furniture was shifted, the primary wall has a collection over the free side.
-                            pocket = w == primary && furniture != 0f ? 2 : 1;
-                        }
-
-                        GridRoomRole preferred = story == 1 ? GridRoomRole.EnemyNest : story == 3 || story == 4
-                            ? GridRoomRole.ResourceCache : GridRoomRole.Standard;
-                        int score = (pocket == 0 ? 48 : w != primary ? 24 : pocket == 1 ? 12 : 0) +
-                            (cell.Role == preferred ? 8 : 0) +
-                            ((hash >> ((wall + story) * 4)) & 7);
-                        if (score <= bestScore) continue;
-                        bestScore = score;
-                        bestRoom = room;
-                        bestWall = wall;
-                        bestLateral = lateral;
-                        bestPocket = pocket;
-                    }
-                }
-                if (bestRoom < 0) break;
-                used[bestRoom] = true;
-                Mount(stories, view.RoomRect(bestRoom), story, bestWall, bestLateral, bestPocket);
-            }
+            // EstatePlan replays the selection (best free wall, then a pocket beside furniture) so collision
+            // proxies, the coverage checker and these visuals all agree.
+            foreach (StoryPlacement placement in view.Plan.Stories())
+                Mount(stories, view.RoomRect(placement.Room), placement.Story, placement.Wall, placement.Lateral,
+                    placement.Pocket);
         }
 
         private static void Mount(Transform parent, Rect room, int story, int wall, float lateral, int pocket)
@@ -127,6 +79,13 @@ namespace SneakHouse.Pcg
                     default: Storeroom(mesh); break;
                 }
                 Meshes[story] = mesh.Bake(Names[story] + " details");
+                // The collision proxies use EstatePlan's declared solids; warn if a recipe outgrows them.
+                EstatePlan.StoryExtent(story, out float xMin, out float xMax, out float zMax, out _);
+                Bounds baked = Meshes[story].bounds;
+                // Wall-flush art (mirrors, frames, star mobiles) may rise above the solids; the floor footprint may not.
+                if (baked.min.x < xMin - .02f || baked.max.x > xMax + .02f || baked.max.z > zMax + .02f)
+                    Debug.LogWarning($"Estate story '{Names[story]}' mesh {baked} exceeds its EstatePlan footprint " +
+                        $"x {xMin:F2}..{xMax:F2}, z ..{zMax:F2}; update EstatePlan.StorySolids.");
             }
             EstateMesh.Attach(set, Meshes[story], painted, Vector3.zero);
             switch (story)

@@ -30,6 +30,12 @@ public static class DdaRulesTests
         Check(Near(SkillModel.Score(win), .74f), "P menang = .74");
         // Mati, semua metrik terburuk, loot 4/8: .30*.5 = .15
         Check(Near(SkillModel.Score(dead), .15f), "P mati = .15");
+        var quickDeath = new PlayerPerformance(false, true, 60, 240, 2, 1, 10, 3, 3, 0, 3);
+        var longDeath = new PlayerPerformance(false, true, 200, 240, 2, 1, 10, 3, 3, 0, 3);
+        Check(Near(SkillModel.Score(quickDeath), SkillModel.Score(longDeath)), "Mati cepat tidak dinilai lebih terampil dari mati lama");
+        var quickExit = new PlayerPerformance(false, false, 60, 240, 2, 1, 10, 0, 3, 2, 3);
+        var slowExit = new PlayerPerformance(false, false, 200, 240, 2, 1, 10, 0, 3, 2, 3);
+        Check(SkillModel.Score(quickExit) > SkillModel.Score(slowExit), "Keluar hidup dengan cepat tetap dihargai");
         // Keluar dengan loot 6 < quota 8 (gagal), misi bersih: .2+.2+.15+.1 + .3*.75 = .875
         var shortLoot = new PlayerPerformance(true, false, 50, 100, 0, 0, 0, 0, 3, 6, 8);
         Check(!shortLoot.Won && Near(SkillModel.Score(shortLoot), .875f), "P keluar di bawah quota = .875");
@@ -141,6 +147,22 @@ public static class DdaRulesTests
             Check(Math.Abs(winSim[i].D - winSim[i - 1].D) <= DifficultyDirector.MaxStep + 1e-4f, "Langkah naik D <= 0.15");
         }
 
+        // Demo segment (eas-adaptive.md bagian 6, "Skrip rekaman DDA"): from a reset profile, get spotted, chased and
+        // caught twice on level 3; the next run must look visibly easier. Uses the shipped model's AUCs (weight 0).
+        var caughtOnLevel3 = new PlayerPerformance(false, true, 200, 240, 7, 9, 90, 3, 3, 0, 3);
+        var demo = AdaptationSummary.SimulateMissions(SkillModel.InitialSkill, DifficultyDirector.InitialD,
+            new[] { caughtOnLevel3, caughtOnLevel3 }, new SkillPredictor(1, 160, .5706f, .5896f, 0f, weights, means, scales));
+        DifficultyProfile start = DifficultyProfile.FromD(DifficultyDirector.InitialD), eased = DifficultyProfile.FromD(demo[1].D);
+        Console.WriteLine($"DEMO: D {DifficultyDirector.InitialD:0.00} -> {demo[0].D:0.00} -> {demo[1].D:0.00}; " +
+            $"cans {start.ExtraCans:+0;-0;0} -> {eased.ExtraCans:+0;-0;0}, batteries {start.ExtraBatteries} -> {eased.ExtraBatteries}, " +
+            $"pills {start.ExtraSanityPills} -> {eased.ExtraSanityPills}, monsters {start.MonsterDelta:+0;-0;0} -> {eased.MonsterDelta:+0;-0;0}");
+        Check(demo[0].D < DifficultyDirector.InitialD && demo[1].D < demo[0].D, "Demo: each loss lowers D");
+        Check(DifficultyDirector.InitialD - demo[1].D >= .2f, "Demo: two losses move D far enough to see");
+        Check(eased.MonsterDelta < start.MonsterDelta, "Demo: one fewer monster");
+        Check(eased.ExtraCans >= start.ExtraCans && eased.ExtraBatteries > start.ExtraBatteries &&
+              eased.ExtraSanityPills > start.ExtraSanityPills, "Demo: the next run gets more batteries and pills");
+        Check(start.ChecksNearbyHiding && !eased.ChecksNearbyHiding, "Demo: guards stop sweeping nearby hiding spots");
+        Check(eased.VisionMul < start.VisionMul && eased.AttackCooldownSec > start.AttackCooldownSec, "Demo: monsters see less and strike slower");
         Console.WriteLine("PASS: " + checks + " DDA assertions");
         return 0;
     }

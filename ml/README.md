@@ -94,6 +94,21 @@ Rencana lengkap training di PC lab, termasuk prompt untuk agent di sana: [`../pl
 
 Training panjang dijalankan di lab `dnp` lewat `gpurun` dengan build Linux headless, bukan di laptop. Untuk percobaan singkat dari editor, jalankan `mlagents-learn <config>.yaml --run-id <nama>` lalu tekan Play di Unity.
 
+## Verifikasi ulang 2026-12 (CPU saja, seed tetap)
+
+Semua perintah ini jalan tanpa Unity dan tanpa GPU. Hasilnya berkas kecil di `ml/results/`.
+
+| Apa | Perintah | Hasil |
+|---|---|---|
+| Reproduksi skill model | `python3 ml/train_skill_model.py --csv ml/data/telemetry_missions.csv --out <tmp>.json` (seed default 42) | `skill_model.json` identik dengan yang dikirim: CV AUC .5706 vs aturan .5896 |
+| Evaluasi pra-deklarasi | `python3 ml/eval_skill_model.py --csv ml/data/telemetry_missions.csv --out ml/results/rerun-2026-12-15/eval.md` (protokol: `ml/results/rerun-2026-12-15/PROTOCOL.md`) | CV berulang 20 seed: .5884 ± .027 (menang 10/20). Hold-out temporal: +.112, CI95 [−.075, +.280]. **Bobot ML tetap 0.** `ml/results/rerun-2026-12-15/eval.md` |
+| Simulasi DDA | `ml/sim/run-dda-sim.sh [out] [seeds] [runs]` (default 500 × 40) | `ml/results/sim/dda_sim_summary.md` + trace CSV, byte-identik bila diulang |
+| Simulasi lapisan keputusan Hunter | `ml/sim/run-hunter-sim.sh [out] [train-seeds] [episodes] [held-out] [per-house]` (default 5 3000 200 5) | `ml/results/sim/hunter_sim_summary.md`. Q-learning tidak signifikan lebih baik dari GoLastKnown (Bonferroni). Q-table lama −9.4 poin vs thief terampil |
+
+Versi: Python 3.14.10, NumPy 2.5.5, SciPy 1.18.1 (tanpa scikit-learn), Mono 6.13.0. Kedua skrip `ml/sim` butuh `mono` + `mcs` (`MONO_BIN_DIR` seperti `Tests/run-campaign-rules.sh`).
+
+Batas yang belum diuji: simulasi Hunter memakai graf ruangan (1 tik = 1 dtk), bukan NavMesh. Pembanding "FSM" di sana adalah baseline kasar, bukan Utility AI `MonsterTactics`. Biaya inference PPO di WebGL (`HunterGuard.onnx` 98 KB, `com.unity.ai.inference`) **belum diukur**; inference hanya dimuat lewat flag CLI, jadi build WebGL normal tidak menjalankannya.
+
 ## Supervised Skill Prediction (P13.1 & P13.2, non-RL)
 
 Model prediksi kegagalan misi berikutnya (`SkillPredictor`) menggunakan logistic regression (NumPy + SciPy L-BFGS-B) atas pasangan misi berurutan dari `ml/data/telemetry_missions.csv`:
@@ -114,4 +129,4 @@ python3 ml/train_skill_model.py \
   --report ml/results/skill_model_report.md
 ```
 
-Hasil run 160 misi `ThiefBot` (`159` pasangan berurutan, `fail_rate=0.836`): **5-Fold Stratified CV ROC-AUC = `0.5706`** dibanding rule baseline (`1 - SkillModel.Score`) **`0.5896`** (`ml/results/skill_model_report.md`). Karena setiap episode mengacak level (`1..6`) dan skill bot, inference C# memakai blending `0.6·EMA + 0.4·(1 - P(gagal))` (`SkillPredictor.BlendSkill`).
+Hasil run 160 misi `ThiefBot` (`159` pasangan berurutan, `fail_rate=0.836`): **5-Fold Stratified CV ROC-AUC = `0.5706`** dibanding rule baseline (`1 - SkillModel.Score`) **`0.5896`** (`ml/results/skill_model_report.md`). Karena setiap episode mengacak level (`1..6`) dan skill bot, inference C# memakai blending `0.6·EMA + 0.4·(1 - P(gagal))` (`SkillPredictor.BlendSkill`). Karena model kalah dari aturan, bobot blending di runtime = 0 (`SkillPredictor.BlendWeight`), jadi P(gagal) hanya tampil di F2.

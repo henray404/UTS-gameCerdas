@@ -86,7 +86,8 @@ namespace SneakHouse
 
     // Vertical bands, feet to feet (the player pivot and the NavMeshAgent base offset are both at the feet).
     // Each constant has exactly one meaning; storeys are 3.15 m (annex upper floor) and 3.6 m (campaign house-3).
-    // Code outside the AI area still carries literal copies; see evidence/fixA/REPORT.md "Requests to other areas".
+    // Some code outside MonsterRules (PlayerMotor, UiLayout, ResourceSpawnRules, ExpeditionHauntings) still carries
+    // literal copies of these heights; keep them in step when a band changes.
     public static class FloorBands
     {
         // Same walkable floor: bodies touch, strike and charge only inside it, hearing and monster arrivals treat it

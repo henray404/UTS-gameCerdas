@@ -94,6 +94,12 @@ namespace SneakHouse
 
         public static bool SameFloorBand(float verticalGap) => Math.Abs(verticalGap) <= FloorBandMeters;
 
+        // Sight through a floor or ceiling: a target steeper than ~35 degrees (plus 0.5 m of slack for stairs) is
+        // not seen even if a floor collider is missing. A stair run (3 m up over 4 m) stays visible.
+        public const float SightPitchSlope = .7f, SightPitchSlackMeters = .5f;
+        public static bool SightPitchOk(float verticalGap, float flatDistance) =>
+            Math.Abs(verticalGap) <= flatDistance * SightPitchSlope + SightPitchSlackMeters;
+
         // Footsteps scale with level hearing and the monster's ears; thrown cans are loud and only muffled by walls.
         public static float HearingReach(float radius, float hearingScale, float earsMul, bool decoy, bool wallBetween, bool otherFloor)
         {

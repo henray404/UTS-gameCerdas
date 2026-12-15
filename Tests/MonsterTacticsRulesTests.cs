@@ -158,6 +158,10 @@ public static class MonsterTacticsRulesTests
 
     private static void HearingChecks()
     {
+        Check(SenseRules.SightPitchOk(3f, 4f), "a stair run 3 m up over 4 m stays visible");
+        Check(!SenseRules.SightPitchOk(3f, 1f), "a player one floor up and 1 m across is not seen through the floor");
+        Check(!SenseRules.SightPitchOk(-3f, 2f), "a player one floor down and 2 m across is not seen through the floor");
+        Check(SenseRules.SightPitchOk(.2f, 0f), "same-height targets are unaffected");
         float open = SenseRules.HearingReach(6f, 1f, 1f, false, false, false);
         float wall = SenseRules.HearingReach(6f, 1f, 1f, false, true, false);
         float floor = SenseRules.HearingReach(6f, 1f, 1f, false, true, true);

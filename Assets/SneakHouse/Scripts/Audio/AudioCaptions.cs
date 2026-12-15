@@ -3,7 +3,8 @@ using UnityEngine;
 
 namespace SneakHouse
 {
-    // Non-audio hints for key cues. The audio code raises captions; the UI area decides how to draw them.
+    // Non-audio hints for key cues. The audio code raises captions; the HUD decides how to draw them
+    // (ExpeditionUI in Expedition, GameSession.DrawCampaignCaption in Campaign).
     // Subscribe to Raised, or poll Latest/Recent from OnGUI. Captions are raised even when the audio buses are muted
     // and whatever the caption toggle says; consumers filter with Shows(caption), which applies the toggle
     // (AudioSettingsStore.Captions, exposed as Enabled) to non-warnings only: a Warning (monster wind-up) always shows.

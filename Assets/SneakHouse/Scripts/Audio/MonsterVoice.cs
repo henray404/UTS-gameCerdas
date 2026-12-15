@@ -60,8 +60,8 @@ namespace SneakHouse
             }
         }
 
-        // MonsterSkin (AI area) still owns a continuous growl loop and plays the exit latch as its wind-up click.
-        // Until that is removed there, mute that one source: MonsterSkin never writes AudioSource.mute.
+        // MonsterSkin still owns a continuous growl loop and plays the exit latch as its wind-up click.
+        // Monsters now use short tells instead, so that one source is muted: MonsterSkin never writes AudioSource.mute.
         private void MuteLegacyGrowl()
         {
             legacyChecked = true;
@@ -97,7 +97,7 @@ namespace SneakHouse
             // An ambusher waiting in place stays silent; so does a monster backing off after a hit. (GuardBrain never
             // enters Flee any more: light does not scare monsters. The check stays for the unused enum value.)
             bool quiet = mode == GuardBrain.Mode.Retreat || mode == GuardBrain.Mode.Flee || mode == GuardBrain.Mode.Ambush;
-            // IsThreat covers Chase (and the Bull's Charge once the AI area lands); Attack is the wind-up.
+            // IsThreat covers Chase and the Bull's Charge; Attack is the wind-up.
             bool attacking = mode == GuardBrain.Mode.Attack;
             return AudioRules.Classify(attacking, guard.IsThreat && !attacking, tracking, quiet, guard.Suspicion);
         }

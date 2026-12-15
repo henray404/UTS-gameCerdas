@@ -10,7 +10,7 @@ namespace SneakHouse
         internal FieldNote(string name, string tell, string counter) { Name = name; Tell = tell; Counter = counter; }
     }
 
-    // Display view of the AI area's MonsterFieldNotes (the single source of truth): Tell = Entry.Tell,
+    // Display view of MonsterFieldNotes (the single source of truth): Tell = Entry.Tell,
     // Counter = Entry.Short. Built once from that table, so menus, the briefing and the Workshop can never drift
     // from the behaviour notes, even before a GameSession exists.
     internal static class ExpeditionFieldNotes

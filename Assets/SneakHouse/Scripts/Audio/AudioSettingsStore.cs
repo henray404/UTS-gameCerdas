@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 namespace SneakHouse
 {
     // Persistent volume sliders (0..1) and the caption toggle. New PlayerPrefs keys only; nothing existing is renamed.
-    // Menu usage (UI area): read Master/Sfx/Ambience/Music for slider positions, assign on change, call Save() when the
+    // Menu usage (SettingsPanel): read Master/Sfx/Ambience/Music for slider positions, assign on change, call Save() when the
     // menu closes. Master applies to AudioListener.volume immediately; the other buses are read by every audio script
     // through Gain(bus) each frame or when a sound starts.
     public static class AudioSettingsStore

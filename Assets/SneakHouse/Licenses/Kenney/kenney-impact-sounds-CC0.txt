@@ -1,0 +1,22 @@
+Impact Sounds
+
+Created/distributed by Kenney (www.kenney.nl)
+Source page: https://kenney.nl/assets/impact-sounds
+
+------------------------------
+
+License: (Creative Commons Zero, CC0)
+http://creativecommons.org/publicdomain/zero/1.0/
+
+This content is free to use in personal, educational and commercial projects.
+Support us by crediting Kenney or www.kenney.nl (this is not mandatory)
+
+------------------------------
+
+Used in Hollow House:
+  Assets/SneakHouse/Audio/can-impact.wav
+  Assets/SneakHouse/Audio/Footsteps/wood-00..02.wav, grass-00..02.wav
+  Assets/SneakHouse/Resources/Horror/Audio/Steps/wood-0..2.ogg, grass-0..2.ogg (trimmed, mono, 22.05 kHz, OGG)
+
+This notice records the CC0 licence under which Kenney publishes the Impact Sounds pack (the same licence text
+as the other Kenney packs in this folder). The pack's own License.txt was not kept with the imported files.

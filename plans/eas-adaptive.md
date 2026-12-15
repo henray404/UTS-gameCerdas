@@ -48,7 +48,10 @@ Aturan penting: `CampaignLevels` tetap jadi **baseline**. DDA hanya menambah lap
 P = .35·won + .20·(1 − clamp(timeRatio − .5, 0, 1))
   + .20·(1 − min(alerts, 5)/5) + .15·(1 − hits/maxHits) + .10·(1 − min(chaseSec, 60)/60)
 Kalah: tambah .30 × (target terkumpul / target wajib), supaya progres tetap dihargai.
+Mati (tertangkap): suku waktu = 0. Mati cepat bukan tanda skill.
 ```
+
+Tanpa aturan "mati: suku waktu = 0", pemain yang tertangkap di menit pertama mendapat P ≈ 0.40, lebih tinggi dari pemain yang bertahan lama lalu tertangkap (≈ 0.36). Kekalahan dinilai hampir netral (0.5), sehingga D nyaris tidak bergerak setelah dua kali kalah.
 
 **Skill dan difficulty:**
 
@@ -123,6 +126,17 @@ Baris perilaku inilah yang menjawab poin "adaptasi tidak hanya mengubah angka st
 | RL sebagai eksperimen lab | Jangan jadikan Hunter RL bukti utama. Tampilkan tabel `ml/results/summary.md` sebagai eksperimen: di L1 Q-learning menangkap 167/350, sama persis dengan Hunter yang selalu GoLastKnown (167/350, p = 1,000), dan PPO deterministik memilih GoLastKnown 100%. Angka PPO 220/350 berasal dari mode simulasi ML-Agents, bukan hasil belajar. Keunggulan Hunter atas FSM datang dari mekanik hunt loop. |
 | Navigasi dan extraction | Di Expedition, isi empat slot, keluar dengan kuota tercapai, lalu lanjut Day 2. Perlihatkan pengambilan item, rute kembali ke teras berlonceng, dan apa yang terjadi jika kuota tidak terpenuhi. |
 | ML dan batas bukti | F2 menampilkan P(gagal) beserta status bobotnya (saat ini 0, tampilan saja). Laporkan AUC vs baseline dan bahwa data berasal dari bot. F3 hanya pembanding; perubahan `Auto` adalah bukti adaptasi. |
+
+### Skrip rekaman DDA (satu kali ambil)
+
+Rubrik meminta perubahan kesulitan yang **terlihat**. Rekam segmen ini tanpa potong. Angkanya dikunci oleh tes `Tests/DdaRulesTests.cs` ("Demo: ..."), jadi kalau rumus DDA berubah, tes yang gagal memberi tahu sebelum rekaman ulang.
+
+1. Menu utama → Privacy → **Delete Local Telemetry & Adaptive Data**. D kembali ke 0.50. Pastikan F3 di `Auto`.
+2. Buka Campaign Level 3, tekan **F2** di briefing. Tunjukkan D = 0.50 dan parameternya: jumlah monster, baterai/pil tambahan +1, cek tempat sembunyi dekat aktif.
+3. **Kalah pertama, dengan jelas buruk:** lari di depan penjaga, biarkan dikejar sekitar satu menit atau lebih, picu 5+ alert, sampai tertangkap. Kalah yang diam-diam dan singkat menggeser D lebih sedikit. Layar Results menampilkan ringkasan adaptasi: D 0.50 → 0.35.
+4. **Kalah kedua di Level 3 dengan cara yang sama.** Results: D 0.35 → 0.21.
+5. Di briefing berikutnya buka F2 lagi dan bandingkan dengan langkah 2: **+1 baterai dan +1 pil sanity** (2 vs 1), **satu monster lebih sedikit**, jangkauan pandang monster ×0.88 (sebelumnya ×1.00), jeda serangan 3.5 dtk (sebelumnya 2.75 dtk), damage sanity 28 (sebelumnya 32.5), dan monster tidak lagi memeriksa tempat sembunyi di dekatnya.
+6. Tutup dengan briefing Expedition: D yang sama memilih layout untuk tingkat rendah (skor layout serta metrik rute, LOS, dan tempat sembunyi di F2) dan meletakkan resource lebih jauh dari rute patroli.
 
 ## 7. ML (pengembangan)
 

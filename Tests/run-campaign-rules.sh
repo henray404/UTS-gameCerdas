@@ -147,3 +147,27 @@ trap 'rm -rf -- "$test_dir"' EXIT
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/EstateCoverage.cs" \
     "$project_dir/Tests/EstateCoverageTests.cs"
 "$mono_dir/mono" "$test_dir/estate-coverage.exe"
+"$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
+    -out:"$test_dir/dda-policy.exe" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/ExpeditionRules.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/RunConfig.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/DifficultyProfile.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/PlayerPerformance.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/SkillModel.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/DifficultyDirector.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/SkillPredictor.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/EndlessDifficulty.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/DdaExplanation.cs" \
+    "$project_dir/Tests/DdaPlayerSim.cs" \
+    "$project_dir/Tests/DdaPolicyTests.cs"
+"$mono_dir/mono" "$test_dir/dda-policy.exe"
+"$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
+    -out:"$test_dir/hunter-sim.exe" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/RL/HunterContract.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/RL/ThiefPolicy.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/RL/QLearningHunter.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/ModularGrid.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/WeightedPicker.cs" \
+    "$project_dir/Tests/HunterSim.cs" \
+    "$project_dir/Tests/HunterSimTests.cs"
+"$mono_dir/mono" "$test_dir/hunter-sim.exe"

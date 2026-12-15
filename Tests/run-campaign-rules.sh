@@ -109,3 +109,8 @@ trap 'rm -rf -- "$test_dir"' EXIT
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/MonsterTactics.cs" \
     "$project_dir/Tests/MonsterTacticsRulesTests.cs"
 "$mono_dir/mono" "$test_dir/monster-tactics-rules.exe"
+"$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
+    -out:"$test_dir/hud-text.exe" \
+    "$project_dir/Assets/SneakHouse/Scripts/HudText.cs" \
+    "$project_dir/Tests/HudTextTests.cs"
+"$mono_dir/mono" "$test_dir/hud-text.exe"

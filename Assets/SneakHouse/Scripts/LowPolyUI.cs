@@ -148,6 +148,12 @@ namespace SneakHouse
         }
         private static readonly Texture2D[] relics = new Texture2D[System.Enum.GetValues(typeof(EstatePickup)).Length];
 
+        // Painting an icon walks 16k pixels. Do it while the expedition loads, not on the first pickup mid-chase.
+        internal static void PrewarmRelicIcons()
+        {
+            foreach (EstatePickup kind in System.Enum.GetValues(typeof(EstatePickup))) RelicIcon(kind);
+        }
+
         internal static Texture2D RelicIcon(EstatePickup kind)
         {
             int index = (int)kind;

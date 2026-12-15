@@ -9,7 +9,9 @@ namespace SneakHouse
         [Min(.3f)] public float interactionRadius=1.25f;
         public PlayerHiding Occupant { get; private set; }
         public Vector3 Approach => inspectionPoint!=null?inspectionPoint.position:transform.position;
-        public string HiddenText => displayName=="under desk"?"Hidden under desk":"Hidden in "+displayName;
+        private string hiddenText, hidePrompt;
+        public string HiddenText => hiddenText ??= displayName=="under desk"?"Hidden under desk":"Hidden in "+displayName;
+        public string HidePrompt => hidePrompt ??= "[F] Hide: "+displayName;
         public void Occupy(PlayerHiding player) { Occupant=player; }
         public void Vacate(PlayerHiding player) { if(Occupant==player)Occupant=null; }
         public bool Inspect(GuardBrain guard)

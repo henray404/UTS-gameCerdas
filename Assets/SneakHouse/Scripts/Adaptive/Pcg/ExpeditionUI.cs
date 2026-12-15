@@ -12,6 +12,8 @@ namespace SneakHouse
         private static readonly Color Track = new Color(.29f, .32f, .35f, .75f);
         private readonly GUIContent interaction = new GUIContent();
         private Vector2 reportScroll;
+        private readonly HudText quotaLine = new HudText(), vitalsLine = new HudText(), keysLine = new HudText();
+        private static readonly string[] SlotNumbers = { "1", "2", "3", "4", "5", "6", "7", "8" };
 
         internal ExpeditionUI(GameSession game) { this.game = game; }
 
@@ -137,10 +139,12 @@ namespace SneakHouse
             bool canExtract = run.CanExtract;
             bool atExit = run.AtExit;
             LowPolyUI.Fill(new Rect(22, 22, 376, 96), Shade);
-            GUI.Label(new Rect(40, 28, 340, 36), $"Day {run.Day}     Quota   {run.CarriedValue} / {run.Quota}", status);
+            GUI.Label(new Rect(40, 28, 340, 36),
+                quotaLine.Get(run.Day, run.CarriedValue, run.Quota, (d, c, q) => $"Day {d}     Quota   {c} / {q}"), status);
             LowPolyUI.Fill(new Rect(40, 66, 340, 3), Track);
             LowPolyUI.Fill(new Rect(40, 66, 340 * Mathf.Clamp01(run.CarriedValue / (float)run.Quota), 3), LowPolyUI.Gold);
-            GUI.Label(new Rect(40, 74, 340, 36), $"Light {run.Charge:0%}     Sanity {run.Sanity:0%}", status);
+            GUI.Label(new Rect(40, 74, 340, 36), vitalsLine.Get(HudText.Percent(run.Charge), HudText.Percent(run.Sanity), 0,
+                (l, s, _) => $"Light {l}%     Sanity {s}%"), status);
             if (!string.IsNullOrEmpty(run.ObjectiveTitle))
             {
                 float x = run.DebugVisible ? 22 : 808;
@@ -182,7 +186,7 @@ namespace SneakHouse
                 if (hint == null)
                 {
                     ModularPickup item = run.NearestPickup;
-                    if (item != null) hint = item.Value > 0 ? $"[E] Take {item.Label}  +{item.Value}" : $"[E] Use {item.Label}";
+                    if (item != null) hint = item.Prompt;
                 }
                 if (hiding.NearestSpot != null) hint = hint == null ? "[F] Hide" : "[F] Hide     " + hint;
             }
@@ -200,15 +204,15 @@ namespace SneakHouse
                 Rect box = new Rect(310 + 206 * i, 730, 202, 98);
                 LowPolyUI.Inset(box);
                 if (selected) LowPolyUI.Fill(new Rect(box.x + 5, box.y, box.width - 10, 4), LowPolyUI.Gold);
-                GUI.Label(new Rect(box.x + 6, box.y, 32, box.height), (i + 1).ToString(), selected ? accent : quiet);
+                GUI.Label(new Rect(box.x + 6, box.y, 32, box.height), i < SlotNumbers.Length ? SlotNumbers[i] : (i + 1).ToString(), selected ? accent : quiet);
                 if (item == null) continue;
                 GUI.DrawTexture(new Rect(box.x + 39, box.y + 7, 86, 86), LowPolyUI.RelicIcon(item.Kind));
-                GUI.Label(new Rect(box.x + 124, box.y, 74, box.height), "+" + item.Value, selected ? accent : slot);
+                GUI.Label(new Rect(box.x + 124, box.y, 74, box.height), item.ValueText, selected ? accent : slot);
             }
             int cans = game.player.Distractions.Remaining;
             Rect keys = new Rect(310, 832, 820, 42);
             LowPolyUI.Fill(keys, Shade);
-            GUI.Label(keys, $"1–4  Select     G  Drop     Q  Distract ({cans})     T  Light     Esc  Pause", quiet);
+            GUI.Label(keys, keysLine.Get(cans, n => $"1–4  Select     G  Drop     Q  Distract ({n})     T  Light     Esc  Pause"), quiet);
         }
 
         private void Banner(string text, float y, GUIStyle style, bool debug)

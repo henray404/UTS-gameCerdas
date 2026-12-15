@@ -17,6 +17,7 @@ namespace SneakHouse
         private string privacyStatus = string.Empty;
         private int boardLevel = 1;
         private LevelSelectionUI levelMenu;
+        private SettingsPanel settings;
         private ExpeditionUI expeditionUI;
         private GUIStyle heading, body, small, number, action, secondary, row, selectedRow, left, hero;
         private GUIStyle tab, selectedTab, cell, cellRight, header, headerRight, badge;
@@ -29,8 +30,9 @@ namespace SneakHouse
             cover = Resources.Load<Texture2D>("Horror/Cover");
             boardLevel = game.Level.Number;
             levelMenu = new LevelSelectionUI(game);
+            settings = new SettingsPanel(game.titleFont, game.bodyFont);
         }
-        private void OnDestroy() { levelMenu?.Dispose(); }
+        private void OnDestroy() { levelMenu?.Dispose(); settings?.Close(); }
         private GUIStyle Label(int size, Color colour, Font font)
         {
             GUIStyle style = new GUIStyle(GUI.skin.label) { font = font, fontSize = size, wordWrap = true };
@@ -147,14 +149,15 @@ namespace SneakHouse
         private void MainMenu()
         {
             if (HouseDesk.Draw(game)) { campaignProgress = null; return; }
+            if (settings.Draw((1440 - SettingsRules.PanelWidth) / 2, SettingsRules.DefaultTop)) return;
             if (showPrivacy) { Privacy(); return; }
             if (showCredits) { Credits(); return; }
             if (showGuide) { Guide(); return; }
             if (showRecords) { Records(); return; }
 #if UNITY_WEBGL && !UNITY_EDITOR
-            ReadKeys(7);
-#else
             ReadKeys(8);
+#else
+            ReadKeys(9);
 #endif
             if (cover != null) GUI.DrawTexture(new Rect(60, 40, 756, 560), cover, ScaleMode.ScaleToFit);
             else LowPolyUI.Title(new Rect(60, 40, 756, 560), "HOLLOW HOUSE", heading, true);
@@ -187,15 +190,16 @@ namespace SneakHouse
             if (Action(new Rect(898, 494, 430, 66), playLabel, secondary, 3)) OpenLevels();
 
             Fill(new Rect(898, 590, 430, 2), new Color(.6f, .5f, .3f, .5f));
-            if (Action(new Rect(898, 610, 430, 56), "How to Play & Captions", secondary, 4)) showGuide = true;
+            if (Action(new Rect(898, 610, 209, 56), "How to Play", secondary, 4)) showGuide = true;
+            if (Action(new Rect(1119, 610, 209, 56), "Settings", secondary, 5)) settings.Open();
             string ddaLabel = AdaptiveDdaController.DdaEnabled ? "Adaptive difficulty: ON" : "Adaptive difficulty: OFF";
-            if (Action(new Rect(898, 678, 430, 56), ddaLabel, secondary, 5))
+            if (Action(new Rect(898, 678, 430, 56), ddaLabel, secondary, 6))
                 AdaptiveDdaController.SetDdaEnabled(!AdaptiveDdaController.DdaEnabled);
 #if UNITY_WEBGL && !UNITY_EDITOR
-            if (Action(new Rect(898, 746, 430, 56), "Privacy", secondary, 6)) { privacyStatus = string.Empty; showPrivacy = true; }
+            if (Action(new Rect(898, 746, 430, 56), "Privacy", secondary, 7)) { privacyStatus = string.Empty; showPrivacy = true; }
 #else
-            if (Action(new Rect(898, 746, 209, 56), "Privacy", secondary, 6)) { privacyStatus = string.Empty; showPrivacy = true; }
-            if (Action(new Rect(1119, 746, 209, 56), "Quit", secondary, 7)) Quit();
+            if (Action(new Rect(898, 746, 209, 56), "Privacy", secondary, 7)) { privacyStatus = string.Empty; showPrivacy = true; }
+            if (Action(new Rect(1119, 746, 209, 56), "Quit", secondary, 8)) Quit();
 #endif
         }
         // New players get the loop in three lines; returning players see their Endless statistics.
@@ -331,8 +335,7 @@ namespace SneakHouse
                 "T   -   Flashlight          Esc   -   Pause\n" +
                 "Endless: fill the quota, return to the lantern.\n" +
                 "Short of quota you may go home: the day repeats.", left);
-            string captions = HouseProgress.Captions ? "Sound captions: ON" : "Sound captions: OFF";
-            if (Button(new Rect(490, 574, 460, 58), captions, false)) HouseProgress.SetCaptions(!HouseProgress.Captions);
+            if (Button(new Rect(490, 574, 460, 58), "Volume & Captions", false)) settings.Open();
             if (Button(new Rect(490, 648, 460, 58), "Credits", false)) showCredits = true;
             if (Button(new Rect(490, 722, 460, 64), "Back", false) || Back()) showGuide = false;
         }

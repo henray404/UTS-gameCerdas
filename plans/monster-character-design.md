@@ -254,3 +254,41 @@ Usulan dari brief Blender (bagian 7):
 - Temuan screenshot `Tests/screenshots/horror-fps-monster.png`: kulit monster terlihat abu-abu mengilap saat disorot senter, dan matanya tidak terlihat menyala merah. Desain di bagian 2 dan 3 bergantung pada mata yang terlihat dalam gelap. Penyebabnya belum dicek: screenshot lama atau glow yang kalah oleh senter.
 - Tanda visual dan audio sebelum menyerang (bergantung pada mekanik Attack di `eas-adaptive.md` bagian 5).
 - Nasib nama "The Hollow Man" yang tidak dipakai roster.
+
+## 10. Perilaku v2: senter sebagai alat navigasi dan ciri khas per monster (Expedition overhaul)
+
+Bagian ini menggantikan "Sifat" di bagian 3 dan tabel di bagian 3 kalau ada yang bertentangan. Angka ada di `Scripts/Adaptive/AI/MonsterRules.cs` (`MonsterTraits`, `LightRules`, `GlareRules`, `AttackRules`, `ChargeRules`, `HideCheckRules`, `MemoryRules`). Teks untuk pemain ada di `MonsterFieldNotes.cs`. Semua aturan dites di `Tests/MonsterTacticsRulesTests.cs`.
+
+### Senter
+
+- Tidak ada monster yang takut atau kabur karena senter. Mode `Flee`, `ShouldFleeLight`, `FlashlightImmune` (D ≥ 0.75), dan `FlashlightFleeBonus` dihapus.
+- Lampu bisa membuka posisi pemain, tetapi hanya kalau monster punya garis pandang ke lampu (linecast dinding), menghadap ke lampu (di dalam FOV-nya), berada dalam jarak `penglihatan × LampSightMul`, dan melihatnya cukup lama (eksposur naik sesuai jarak dan sudut berkas, lalu meluruh 0.7/dtk dalam gelap).
+- Hasilnya *lead* ke posisi lampu dengan galat `0.12 × jarak` (maksimal 3 m) dan suspicion 0.45. Monster datang menyelidiki, tetapi tidak langsung mengejar. Ada cooldown 2.5 dtk supaya kejadian ini tidak berulang setiap frame.
+- Di dalam kerucut pandang, pemain yang membawa lampu menyala lebih cepat terlihat (×1.2).
+- DDA hanya mengubah kecepatan sadar dengan halus: `LampNoticeMul` dari 0.85 sampai 1.15. Relief rubber band memberi ×0.75 selama 45 dtk.
+- Bertahan tanpa senter: putus garis pandang, berjalan senyap, kaleng sebagai umpan, pintu dan sudut, bersembunyi, serta mengatur waktu terhadap jeda dan recovery monster.
+
+### Ciri khas
+
+| Monster | Indera | Tanda | Serangan (wind-up) | Counterplay | Recovery |
+|---|---|---|---|---|---|
+| The Warden | FOV ×0.74, jarang istirahat (×0.35), melihat lampu dari 1.5× jarak pandang | Berhenti dan menatap saat curiga | Cengkeram 0.45 dtk | Lewati dari samping, matikan lampu di koridornya | 2.2 dtk setelah kena, 1.0 dtk setelah meleset |
+| The Hare | Telinga ×1.4 dan tepat (tanpa galat), mata ×0.72, selalu mengejar kaleng | Lari ke titik bunyi, lalu diam mendengar 2 dtk | Gigitan cepat 0.40 dtk, damage ×0.8 | Jongkok supaya senyap, atau lempar kaleng | 1.8 / 0.8 dtk |
+| The Glutton | Normal, mengejar ×0.86 | Wind-up paling lambat | Terjangan 0.72 dtk, jangkauan 1.6 m, damage ×1.3 | Mundur saat wind-up, kabur dengan lari | 3.0 / 1.6 dtk |
+| The Crawler | Telinga ×0.75 | Mengendus perabot 1.3 dtk; pemain di dalamnya mendapat notifikasi | 0.55 dtk | Putus jejak sebelum bersembunyi | 2.2 / 1.0 dtk |
+| Sentry Bull | FOV ×0.9, mengejar ×0.8 | Berhenti dan wind-up 0.8 dtk. Arah terkunci pada 60% wind-up | Seruduk lurus maksimal 1.4 dtk (≤ 6 m/dtk), lebar kena ±0.9 m | Menyingkir dari jalur atau belok di sudut | Overshoot 2.2 dtk, cooldown seruduk 4 dtk |
+| The Hollow Man | Merasakan berkas di badannya dari arah mana pun, melihat lampu dari 2× jarak pandang, mengejar ×1.12 | Bentuk tubuh pemain | 0.5 dtk | Matikan lampu di dekatnya. Berkas yang ditahan memperlambatnya ×0.5 maksimal 1.5 dtk, lalu ia beradaptasi 5 dtk. Kedipan lampu tidak mereset hitungan | 2.2 / 1.0 dtk |
+
+Tempat sembunyi: tempat yang terlihat dimasuki selalu diperiksa. Tempat yang tidak terlihat dimasuki hanya diperiksa kalau ada bukti segar di dekatnya. Untuk The Crawler batasnya ≤ 3 m dan ≤ 8 dtk, untuk monster lain ≤ 1.1 m dan ≤ 4 dtk. Pemeriksaan Utility yang disengaja sedikit lebih jauh. Lama pemeriksaan sama, baik tempatnya kosong maupun berisi.
+
+### State machine
+
+Patrol → Curious (berhenti dan menatap, atau menoleh ke bunyi selama `CuriousSec`) → Investigate (pergi ke lead lalu mendengar selama `ListenSec`) → Search / CheckHidingSpot / Intercept / Ambush (Utility) → Chase (suspicion penuh) → Attack atau Charge (wind-up) → Retreat (recovery).
+
+- Setelah serangan kena, monster mundur. Setelah meleset, ia diam terhuyung.
+- Memori meluruh linear dan dilupakan setelah 20 dtk.
+- Bunyi tidak pernah menurunkan Chase. Bunyi hanya memperbarui lead.
+- Lead dalam 1.5 m dari lead lama hanya me-refresh memori, dan berlaku dwell minimal 0.75 dtk sebelum ganti target.
+- Sentuhan dari belakang membuat monster menoleh tanpa menyerang.
+- Serangan butuh jarak lantai ≤ 1.3 m. Setelah satu serangan kena, ada grace bersama 3 dtk untuk semua monster, dan monster yang baru masuk Expedition punya grace 3 dtk.
+- Intercept berjaga minimal 5 m dari exit dengan cooldown 25 dtk per monster.

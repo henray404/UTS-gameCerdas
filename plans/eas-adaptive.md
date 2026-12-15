@@ -9,7 +9,7 @@ Acuan tugas: `../context.md` (Project EAS — Adaptive Game AI: PCG + DDA + Game
 | PCG + validasi | 4 bentuk rumah, 3 variasi tiap ruangan (27 kombinasi), seed statis per level. | **Selesai:** Endless Expedition modular + Campaign adaptive pool (`AdaptiveLayoutPicker`), `ResourceSpawner` + baterai/pil sanity, repair strategy, metrik CSV 27×4 & modular (`Tests/reports/*.csv`). |
 | DDA | Kurva tetap `CampaignLevels`, tanpa DDA. | **Selesai:** `AdaptiveDdaController`, `PlayerPerformanceTracker`, `SkillModel`, `DifficultyDirector`, `RubberBandRules`, UI Adaptation, F2/F3 debug, toggle Main Menu. |
 | Game AI | FSM 5 state tanpa Attack/Flee/Utility AI. | **Selesai:** HFSM + `Attack` (telegraph + sanity + retreat) + `Flee` (`D >= 0.75`), `MonsterTactics` Utility AI, adaptasi 5 label gaya, Hunter gate `D >= 0.6`, F1 Utility & Q-value. |
-| ML/RL | Belum ada. | **Selesai (ML supervised + Q/PPO integrasi):** `ml/train_skill_model.py` (NumPy/SciPy) melatih `Resources/Adaptive/skill_model.json` pada 160 misi `ThiefBot` (`ml/results/skill_model_report.md`, CV AUC `0.5706` vs rule `0.5896`); Hunter RL (`D >= 0.6`) terintegrasi dari hasil lab. |
+| ML/RL | Belum ada. | **Selesai (ML supervised + Q/PPO integrasi):** `ml/train_skill_model.py` (NumPy/SciPy) melatih `Resources/Adaptive/skill_model.json` pada 160 misi `ThiefBot` (`ml/results/skill_model_report.md`, CV AUC `0.5706` vs rule `0.5896`, sehingga bobotnya di D = 0). Hunter RL (`D >= 0.6`) terintegrasi sebagai **eksperimen lab**: belum mengalahkan heuristik GoLastKnown (lihat bagian 7). Pusat demo pengambilan keputusan adalah Utility AI di F1. |
 
 Prioritas utama DDA sebagai penggerak PCG dan AI kini aktif pada mode Campaign maupun Endless Expedition.
 
@@ -119,7 +119,8 @@ Baris perilaku inilah yang menjawab poin "adaptasi tidak hanya mengubah angka st
 |---|---|
 | Variasi PCG dan spawn aman | Di briefing Expedition, tekan F3 untuk Low lalu High dan buka F2 lagi setelah reload. Bandingkan seed, skor layout, kandidat, waktu kedatangan, dan log spawn. |
 | Data performa dan DDA | Biarkan F3 di `Auto`. Main Campaign sampai kewalahan, lihat F2 (alert, hit, detik chase) dan catat perbedaan D serta parameter di Results dan briefing berikutnya. |
-| Deteksi, memori, dan keputusan | Di Campaign 5/6, tunjukkan tiga atau lebih penjaga aktif. Perlihatkan dinding memutus FOV, bunyi kaleng memicu Investigate, lalu Chase → Search di F1 bersama memori, peran, dan skor Utility. |
+| Deteksi, memori, dan keputusan | Di Campaign 5/6, tunjukkan tiga atau lebih penjaga aktif. Perlihatkan dinding memutus FOV, bunyi kaleng memicu Investigate, lalu Chase → Search di F1 bersama memori, peran, dan skor Utility. **Ini pusat demo untuk poin rubrik "decision making"**: skor Utility di F1 menjelaskan setiap pilihan aksi. |
+| RL sebagai eksperimen lab | Jangan jadikan Hunter RL bukti utama. Tampilkan tabel `ml/results/summary.md` sebagai eksperimen: di L1 Q-learning menangkap 167/350, sama persis dengan Hunter yang selalu GoLastKnown (167/350, p = 1,000), dan PPO deterministik memilih GoLastKnown 100%. Angka PPO 220/350 berasal dari mode simulasi ML-Agents, bukan hasil belajar. Keunggulan Hunter atas FSM datang dari mekanik hunt loop. |
 | Navigasi dan extraction | Di Expedition, isi empat slot, keluar dengan kuota tercapai, lalu lanjut Day 2. Perlihatkan pengambilan item, rute kembali ke teras berlonceng, dan apa yang terjadi jika kuota tidak terpenuhi. |
 | ML dan batas bukti | F2 menampilkan P(gagal) beserta status bobotnya (saat ini 0, tampilan saja). Laporkan AUC vs baseline dan bahwa data berasal dari bot. F3 hanya pembanding; perubahan `Auto` adalah bukti adaptasi. |
 
@@ -136,6 +137,8 @@ Baris perilaku inilah yang menjawab poin "adaptasi tidak hanya mengubah angka st
 - Hasil evaluasi pada 160 misi `ThiefBot` (`159` pasangan berurutan, `fail_rate=0.836`, level & skill diacak tiap misi): **5-Fold Stratified CV ROC-AUC = `0.5706`** dibanding baseline aturan (`1 - SkillModel.Score`) **`0.5896`** (`ml/results/skill_model_report.md`). Catatan jujur: dataset masih kecil dan level misi berikutnya acak sehingga prediktabilitas antar-misi terbatas.
 
 **Opsi B, hanya kalau waktu sisa: RL dengan ML-Agents** untuk satu monster "Hunter".
+
+> **Status: eksperimen lab, bukan fitur andalan.** Q-learning dan PPO sama-sama berakhir di kebijakan "selalu GoLastKnown", yang sudah bisa ditulis sebagai satu aturan. Laporkan RL sebagai eksperimen dengan hasil negatif yang jujur (`ml/results/summary.md`), dan tunjukkan Utility AI di F1 untuk pengambilan keputusan. Sebelum melatih ulang, pakai reward terminal yang sudah diperbaiki: `HunterContract.TerminalReward` hanya memberi CatchReward untuk pukulan yang benar-benar mengakhiri misi. Sejak 12-02, temuan di tempat sembunyi yang tidak fatal sempat ikut dihitung sebagai tangkapan.
 
 - Observation: ray sensor + posisi terakhir pemain. Action: arah gerak. Reward: menangkap pemain, dikurangi waktu.
 - Risikonya tinggi (instal package, training berjam-jam, perilaku sulit dikontrol). Jangan dijadikan andalan.

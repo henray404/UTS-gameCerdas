@@ -188,7 +188,8 @@ namespace SneakHouse
                 refSec = run.Layout != null && run.Layout.View != null && run.Layout.View.Cells.Count > 0
                     ? EndlessDifficulty.ReferenceSeconds(run.Layout.View.Cells.Count)
                     : EndlessDifficulty.ReferenceSecondsForDay(endlessDay);
-                objectiveMet = run.ObjectiveComplete;
+                // The rite is optional (bonus marks only); the quota alone decides an Endless win, as in ExpeditionLoop.
+                objectiveMet = true;
                 if (game.Finished || endlessOutcome.HasValue)
                 {
                     bool caught = run.WasCaught;

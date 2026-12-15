@@ -229,7 +229,7 @@ namespace SneakHouse
 
             // Hollow Man: a held beam staggers it for at most 1.5 s, then it adapts for 5 s.
             bool beamOnBody = lampOn && glance.BeamOffAxisDeg <= LightRules.BeamHalfAngleDeg && glance.Distance <= EffectiveVision * traits.LampSightMul &&
-                (CanSeePlayer || !glance.Occluded);
+                SenseRules.SightPitchOk(glance.VerticalGap, glance.FlatDistance) && (CanSeePlayer || !glance.Occluded);
             glared = traits.GlareSlows && GlareRules.Step(ref glare, beamOnBody && State == Mode.Chase, now, delta);
 
             if (HunterDecision.Looping)
@@ -310,7 +310,9 @@ namespace SneakHouse
                     Agent.speed = chaseSpeed * traits.ChaseSpeedMul * (glared ? GlareRules.SlowMul : 1f);
                     if (traits.GlareSlows && game.DebugMode) SignatureNote = glared ? "Staggered by the beam" : now < glare.AdaptedUntil
                         ? "Adapted to the beam " + (glare.AdaptedUntil - now).ToString("0.0") + "s" : "Hunting in the dark";
-                    if (traits.ChargeAttack && now >= chargeReadyAt && sees)
+                    // Same timers as a strike: no charge inside the arrival grace, the strike recovery or the shared grace.
+                    if (traits.ChargeAttack && sees &&
+                        ChargeRules.Ready(now, arrivalGraceUntil, attackCooldownUntil, SharedHitGraceUntil, chargeReadyAt))
                     {
                         float straight = toPlayer.sqrMagnitude > .0001f ? Vector3.Dot(transform.forward, toPlayer.normalized) : 0f;
                         bool lane = !NavMesh.Raycast(self, target, out _, Agent.areaMask);
@@ -515,8 +517,10 @@ namespace SneakHouse
             MonsterTraits t = Traits;
             bool decoy = source == "Dropped can";
             Vector3 self = transform.position;
-            bool wall = Physics.Linecast(self + Vector3.up, point + Vector3.up, 1 << 8, QueryTriggerInteraction.Ignore);
-            bool otherFloor = !SenseRules.SameFloorBand(point.y - self.y);
+            bool wall = Physics.Linecast(self + Vector3.up, point + Vector3.up, out RaycastHit block, 1 << 8, QueryTriggerInteraction.Ignore);
+            // Only a floor/ceiling actually between them muffles as "another floor" (the annex stair is open air).
+            Vector3 across = point - self;
+            bool otherFloor = SenseRules.FloorBetween(across.y, new Vector2(across.x, across.z).magnitude, wall, wall ? block.normal.y : 0f);
             float reach = SenseRules.HearingReach(radius, hearingScale, t.HearingMul, decoy, wall, otherFloor);
             if (!SenseRules.Hears(Vector3.Distance(self, point), reach)) return;
             float now = Time.time;
@@ -817,6 +821,8 @@ namespace SneakHouse
             glance.LampOn = true;
             glance.Distance = toLamp.magnitude;
             glance.LampBearingDeg = Vector3.Angle(transform.forward, new Vector3(toLamp.x, 0, toLamp.z));
+            glance.VerticalGap = toLamp.y;
+            glance.FlatDistance = new Vector2(toLamp.x, toLamp.z).magnitude;
             glance.BeamOffAxisDeg = Vector3.Angle(torch.transform.forward, -toLamp);
             glance.MonsterFov = EffectiveFieldOfView;
             glance.MonsterVision = EffectiveVision;

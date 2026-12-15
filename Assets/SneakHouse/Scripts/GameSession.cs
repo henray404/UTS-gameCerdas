@@ -117,6 +117,7 @@ namespace SneakHouse
             ResourcesSpawner = GetComponent<ResourceSpawner>() ?? gameObject.AddComponent<ResourceSpawner>();
             if (LoadingExpedition)
             {
+                HouseProgress.BeginRun();
                 Expedition = new ModularExpedition(this, expeditionDay, Guid.NewGuid().GetHashCode(),
                     lastExpeditionTopology);
                 if (Expedition.Layout != null) lastExpeditionTopology = Expedition.Layout.Topology;

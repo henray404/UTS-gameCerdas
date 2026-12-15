@@ -48,7 +48,19 @@ public static class DdaPolicyTests
         Check(Run(DdaOutcome.Caught, 1).Outcome == DdaOutcome.Caught, "Caught");
         Check(Run(DdaOutcome.NerveLost, 1).Outcome == DdaOutcome.NerveLost, "Sanity ran out");
         var riteUnfinished = new PlayerPerformance(true, false, 200, 300, 0, 0, 0, 0, 3, 120, 96, 0, 0, 0, 3, false, false);
-        Check(!riteUnfinished.Won && riteUnfinished.Outcome == DdaOutcome.Retreated, "Quota met but rite unfinished is not a win");
+        Check(!riteUnfinished.Won && riteUnfinished.Outcome == DdaOutcome.Retreated, "A required objective left unfinished is not a win (Endless passes objectiveMet=true: its rite is optional)");
+        {
+            // Endless clears with the optional rite skipped must still count as wins and raise D (review P1).
+            DdaState st = DdaState.Sanitize(.60f, .55f, 0, 10);
+            for (int i = 0; i < 10; i++)
+            {
+                var clear = new PlayerPerformance(true, false, 200f, 340f, 0, 0, 0f, 0, 3, 160, 120, 0, 0, 0, 3, false, true, false);
+                DdaStep step = DdaPolicy.Step(st, clear);
+                if (i == 0) Check(step.Won && step.Outcome == DdaOutcome.Extracted, "A quota-met Endless exit is an extraction");
+                st = DdaState.Sanitize(step.SkillAfter, step.DAfter, step.LossStreakAfter, st.Missions + 1);
+            }
+            Check(st.D > .70f, "Ten clean Day-3 clears raise D (" + st.D.ToString("0.00") + ")");
+        }
         var campaignWin = new PlayerPerformance(true, false, 90, 100, 2, 1, 30, 1, 3, 10, 8);
         Check(campaignWin.Won && campaignWin.EndlessDay == 0 && campaignWin.Outcome == DdaOutcome.Extracted, "Old constructor unchanged");
         PlayerPerformance shortExit = Run(DdaOutcome.Retreated, 1, 150f);

@@ -107,6 +107,9 @@ namespace SneakHouse
         {
             Event current = Event.current;
             if (current.type != EventType.KeyDown) return;
+            if (current.keyCode == KeyCode.Escape) { current.Use(); game.ShowMainMenu(); return; }
+            if ((current.keyCode == KeyCode.Return || current.keyCode == KeyCode.KeypadEnter) && game.Progress.IsUnlocked(selectedLevel))
+            { current.Use(); game.StartLevel(selectedLevel); return; }
             if (current.keyCode != KeyCode.LeftArrow && current.keyCode != KeyCode.RightArrow) return;
             int direction = current.keyCode == KeyCode.RightArrow ? 1 : -1;
             selectedLevel = Mathf.Clamp(selectedLevel + direction, 1, CampaignLevels.Count);

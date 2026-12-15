@@ -573,12 +573,14 @@ namespace SneakHouse
         }
         public void NotifyHidingHit(float now)
         {
+            // A hiding hit is a hit: start the shared grace so a second monster cannot strike straight after.
+            SharedHitGraceUntil = now + AttackRules.SharedHitGraceSec;
             Recover(now, true, "Dragged the intruder out of hiding");
         }
 
         private HidingSpot[] Spots(float now)
         {
-            if (now - spotsRefreshedAt > 3f || spots.Length == 0)
+            if (now - spotsRefreshedAt > 3f)
             {
                 spots = FindObjectsByType<HidingSpot>(FindObjectsSortMode.None);
                 spotsRefreshedAt = now;

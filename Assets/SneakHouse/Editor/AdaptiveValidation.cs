@@ -157,7 +157,7 @@ namespace SneakHouse.EditorTools
                     if (game.Phase != GameSession.ScreenState.Briefing) return;
                     Check(AdaptiveDdaController.OverrideMode == DdaOverrideMode.ForceHigh &&
                         Mathf.Approximately(game.ActiveDifficulty.D, .85f), "Briefing override reloads at High D");
-                    Check(game.guards[0].hunter != null, "Hunter activates when D >= 0.6");
+                    Check(game.guards[0].hunter == null, "The learned Hunter stays off in normal play, even at High D (lab only, -hunter flags)");
                     float autoDifficulty = AdaptiveDdaController.CurrentD;
                     game.BeginMission();
                     game.End(false);

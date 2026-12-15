@@ -274,8 +274,10 @@ namespace SneakHouse
             straightness >= MinStraightness;
 
         // Player position relative to the locked heading: along the lane and sideways from it.
-        public static bool Connects(float along, float lateral, float verticalGap) =>
-            along >= -.2f && along <= 1.2f && Math.Abs(lateral) <= HitHalfWidth && SenseRules.SameFloorBand(verticalGap);
+        // wallBetween: a wall between the bull and the player blocks the hit; the charge stops at the NavMesh edge,
+        // close enough that a player flush behind a thin wall would otherwise sit inside the hit window.
+        public static bool Connects(float along, float lateral, float verticalGap, bool wallBetween) =>
+            !wallBetween && along >= -.2f && along <= 1.2f && Math.Abs(lateral) <= HitHalfWidth && SenseRules.SameFloorBand(verticalGap);
 
         public static float Speed(float chaseSpeed) => Math.Min(MaxSpeed, Math.Max(0f, chaseSpeed) * SpeedMul);
     }

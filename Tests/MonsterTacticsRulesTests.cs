@@ -256,9 +256,10 @@ public static class MonsterTacticsRulesTests
         Check(!ChargeRules.ShouldWind(true, 6f, 1f, 0f, false), "No charge when the lane is blocked");
         Check(!ChargeRules.ShouldWind(false, 6f, 1f, 0f, true), "No charge without sight");
         Check(!ChargeRules.ShouldWind(true, 6f, 1f, 3f, true), "No charge at another floor");
-        Check(ChargeRules.Connects(.5f, .3f, 0f), "A target in the lane is hit");
-        Check(!ChargeRules.Connects(.5f, 1.5f, 0f), "A sidestep out of the lane avoids the charge");
-        Check(!ChargeRules.Connects(-1f, 0f, 0f), "The bull cannot hit what is behind it");
+        Check(ChargeRules.Connects(.5f, .3f, 0f, false), "A target in the lane is hit");
+        Check(!ChargeRules.Connects(.5f, 1.5f, 0f, false), "A sidestep out of the lane avoids the charge");
+        Check(!ChargeRules.Connects(-1f, 0f, 0f, false), "The bull cannot hit what is behind it");
+        Check(!ChargeRules.Connects(.91f, 0f, 0f, true), "A charge stopped by a wall cannot hit a player flush behind it");
         Check(ChargeRules.WindupSec >= .6f && ChargeRules.Speed(3.05f) <= ChargeRules.MaxSpeed, "Charge is telegraphed and speed-capped");
     }
 

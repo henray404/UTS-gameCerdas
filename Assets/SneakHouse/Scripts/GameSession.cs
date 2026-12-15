@@ -118,6 +118,7 @@ namespace SneakHouse
             if (LoadingExpedition)
             {
                 HouseProgress.BeginRun();
+                LowPolyUI.PrewarmRelicIcons();
                 Expedition = new ModularExpedition(this, expeditionDay, Guid.NewGuid().GetHashCode(),
                     lastExpeditionTopology);
                 if (Expedition.Layout != null) lastExpeditionTopology = Expedition.Layout.Topology;
@@ -453,6 +454,9 @@ namespace SneakHouse
         private GUIStyle debugLine;
         private Rect[] markerAreas;
         private readonly GUIContent hudHint = new GUIContent();
+        private readonly HudText levelLine = new HudText(), relicLine = new HudText(), cansLine = new HudText(),
+            vitalsLine = new HudText(), clockLine = new HudText();
+        private HudText[] targetLines = System.Array.Empty<HudText>();
 
         private void DrawTargetMarkers(float w, float h, float scale)
         {
@@ -469,7 +473,12 @@ namespace SneakHouse
                 float x = point.x / scale, y = (Screen.height - point.y) / scale;
                 if (behind) { x = w - x; y = h - y; }
                 int distance = Mathf.RoundToInt(Vector3.Distance(player.transform.position, target.transform.position));
-                string label = target.Label + "  " + distance + "m";
+                if (targetLines.Length != targets.Length)
+                {
+                    targetLines = new HudText[targets.Length];
+                    for (int t = 0; t < targetLines.Length; t++) targetLines[t] = new HudText();
+                }
+                string label = targetLines[i].Get(target.Label, "  ", distance, "m");
                 const float halfWidth = 128, halfHeight = 20;
                 bool visible = !behind && x >= halfWidth && x <= w - halfWidth &&
                     y >= halfHeight + 24 && y <= h - halfHeight - 140;
@@ -536,8 +545,8 @@ namespace SneakHouse
             Matrix4x4 old = GUI.matrix; GUI.matrix = Matrix4x4.Scale(Vector3.one * scale);
             float w = Screen.width / scale, h = Screen.height / scale;
             LowPolyUI.Board(new Rect(24, 22, 404, 116));
-            GUI.Label(new Rect(50, 36, 126, 40), "Level " + Level.Number + " / " + CampaignLevels.Count, text);
-            GUI.Label(new Rect(50, 78, 164, 40), "Relics  " + Collected + " / " + RequiredTargetCount, text);
+            GUI.Label(new Rect(50, 36, 126, 40), levelLine.Get(Level.Number, CampaignLevels.Count, 0, (n, c, _) => "Level " + n + " / " + c), text);
+            GUI.Label(new Rect(50, 78, 164, 40), relicLine.Get(Collected, RequiredTargetCount, 0, (n, r, _) => "Relics  " + n + " / " + r), text);
             int portrait = 0;
             for (int i = 0; i < targets.Length; i++)
             {
@@ -554,10 +563,11 @@ namespace SneakHouse
             }
             LowPolyUI.Inset(new Rect(24, 144, 404, 54));
             if (player.Distractions != null)
-                GUI.Label(new Rect(42, 151, 132, 40), "[Q] Cans " + player.Distractions.Remaining, small);
+                GUI.Label(new Rect(42, 151, 132, 40), cansLine.Get(player.Distractions.Remaining, n => "[Q] Cans " + n), small);
             if (PerformanceTracker != null)
                 GUI.Label(new Rect(162, 151, 256, 40),
-                    $"Light {PerformanceTracker.FlashlightCharge:0%}   Sanity {PerformanceTracker.Sanity:0%}", small);
+                    vitalsLine.Get(HudText.Percent(PerformanceTracker.FlashlightCharge), HudText.Percent(PerformanceTracker.Sanity), 0,
+                        (l, s, _) => $"Light {l}%   Sanity {s}%"), small);
             float suspicion = 0;
             foreach (GuardBrain g in guards) if (g.gameObject.activeInHierarchy) suspicion = Mathf.Max(suspicion, g.Suspicion);
             LowPolyUI.Board(new Rect(w - 280, 22, 256, 116));
@@ -566,7 +576,7 @@ namespace SneakHouse
             GUI.Label(new Rect(w - 252, 36, 205, 36), status, text);
             LowPolyUI.Fill(new Rect(w - 252, 76, 200, 8), new Color(.3f, .36f, .35f));
             LowPolyUI.Fill(new Rect(w - 252, 76, 200 * suspicion, 8), suspicion >= 1 ? LowPolyUI.Red : LowPolyUI.Gold);
-            GUI.Label(new Rect(w - 252, 87, 200, 36), MissionFlowUI.FormatTime(Elapsed), small);
+            GUI.Label(new Rect(w - 252, 87, 200, 36), clockLine.Get(Mathf.Max(0, Mathf.FloorToInt(Elapsed)), s => MissionFlowUI.FormatTime(s)), small);
             if (player.Stamina != null)
             {
                 PlayerStamina stamina = player.Stamina;
@@ -589,7 +599,7 @@ namespace SneakHouse
                 HidingSpot spot=player.Hiding.NearestSpot;Vector3 p=Camera.main.WorldToScreenPoint(spot.Approach+Vector3.up*.45f);
                 bool firstPerson=player.View!=null && player.View.FirstPersonControls;
                 if(firstPerson || p.z>0) DrawInteraction(firstPerson ? new Rect(w/2-232,h/2+94,464,50)
-                    : new Rect(p.x/scale-150,(Screen.height-p.y)/scale-30,300,45),"[F] Hide: "+spot.displayName);
+                    : new Rect(p.x/scale-150,(Screen.height-p.y)/scale-30,300,45),spot.HidePrompt);
             }
             if (player != null && !player.IsHidden && !Finished && !Paused && (player.NearestLoot != null || player.NearestResource != null))
             {

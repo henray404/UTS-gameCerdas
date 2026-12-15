@@ -19,11 +19,16 @@ namespace SneakHouse.Pcg
         internal readonly GameObject Root;
         internal string Label => (uint)Kind < (uint)Labels.Length ? Labels[(int)Kind] : Kind.ToString();
         internal int Value { get; }
+        // Built once: the HUD shows these every frame while the pickup is in reach or in a slot.
+        internal string ValueText { get; }
+        internal string Prompt { get; }
 
         internal ModularPickup(EstatePickup kind, int value, Transform parent, Vector3 position, ModularHouseArt art)
         {
             Kind = kind;
             Value = value;
+            ValueText = "+" + value;
+            Prompt = value > 0 ? $"[E] Take {Label}  +{value}" : $"[E] Use {Label}";
             Root = new GameObject(Label);
             Root.transform.SetParent(parent, false);
             Root.transform.position = position;

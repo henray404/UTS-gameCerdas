@@ -305,7 +305,96 @@ public static class ModularGridTests
         rejected = false;
         try { ModularGrid.Signature(null); } catch (ArgumentNullException) { rejected = true; }
         Check(rejected, "Null signature input must be rejected");
+        CheckPerSeedRules();
         Console.WriteLine("PASS: " + checks + " modular grid assertions");
         return 0;
+    }
+
+    // Per-seed generator guarantees. The aggregate role count above only shows each role appears somewhere.
+    private static void CheckPerSeedRules()
+    {
+        var weightSets = new[] { new float[] { 1, 1, 1, 1 }, new float[] { 1, 1, 1, .05f } };
+        var noNest = new float[] { 1, 1, 1, 0 };
+        int galleryMaps = 0;
+        foreach (int rooms in new[] { 5, 6, 7, 8, 10, 12, 16, 24 })
+            for (int seed = 0; seed < 150; seed++)
+            {
+                foreach (float[] roles in weightSets)
+                {
+                    GridCell[] cells = ModularGrid.Generate(seed, rooms, new float[] { 1, 1, 1, 1 }, roles);
+                    if (rooms >= 8)
+                    {
+                        bool deepNest = false;
+                        for (int i = 1; i < cells.Length; i++)
+                            deepNest |= cells[i].Role == GridRoomRole.EnemyNest && !NearEntry(cells[i]);
+                        Check(deepNest, $"Seed {seed}, {rooms} rooms, nest weight {roles[3]}: a nest away from the foyer");
+                        // Loop connections may shorten dead ends but must keep one secluded room.
+                        int leaves = 0;
+                        for (int i = 1; i < cells.Length; i++)
+                            if (OpeningCount(cells[i].Openings) == 1) leaves++;
+                        Check(leaves >= 1, $"Seed {seed}, {rooms} rooms: a leaf room survives the loop pass");
+                    }
+                }
+                foreach (GridCell cell in ModularGrid.Generate(seed, rooms, new float[] { 1, 1, 1, 1 }, noNest))
+                    Check(cell.Role != GridRoomRole.EnemyNest, $"Seed {seed}: nest weight 0 never places a nest");
+
+                GridCell[] map = ModularGrid.Generate(seed, rooms);
+                CheckAnnex(map, seed, rooms);
+                if (CheckGalleries(map, seed, rooms)) galleryMaps++;
+            }
+        Check(galleryMaps > 0, "Galleries open on some maps");
+        Check(EstateLayoutRules.OpenGalleries(ModularGrid.Generate(3, 4), new Random(3)).Length == 4 &&
+              Array.TrueForAll(EstateLayoutRules.OpenGalleries(ModularGrid.Generate(3, 4), new Random(3)), m => m == 0),
+              "Fewer than five rooms never open a gallery");
+    }
+
+    private static void CheckAnnex(GridCell[] cells, int seed, int rooms)
+    {
+        var (room, wall) = EstateLayoutRules.SelectAnnexWall(cells, seed);
+        Check(EstateLayoutRules.SelectAnnexWall(cells, seed).Equals((room, wall)), "Annex choice is deterministic per seed");
+        Check(room >= 1 && room < cells.Length, $"Seed {seed}, {rooms} rooms: annex never hangs off the foyer");
+        Check(wall == 0 || wall == 1 || wall == 3, $"Seed {seed}: annex never takes the porch (south) side");
+        GridCell host = cells[room];
+        Check((host.Openings & Bits[wall]) == 0, $"Seed {seed}: annex wall has no door");
+        foreach (GridCell other in cells)
+            Check(!(other.X == host.X + Dx[wall] && other.Z == host.Z + Dz[wall]) &&
+                  (wall == 0 ? other.Z <= host.Z : wall == 1 ? other.X <= host.X : other.X >= host.X),
+                  $"Seed {seed}: annex sits on the bounding edge");
+    }
+
+    private static bool CheckGalleries(GridCell[] cells, int seed, int rooms)
+    {
+        int[] merged = EstateLayoutRules.OpenGalleries(cells, new Random(seed));
+        int[] again = EstateLayoutRules.OpenGalleries(cells, new Random(seed));
+        Check(merged.Length == cells.Length, "One gallery mask per room");
+        Check(merged[0] == 0, $"Seed {seed}: the foyer is never part of a gallery");
+        int mergedRooms = 0, corners = 0;
+        for (int i = 0; i < cells.Length; i++)
+        {
+            Check(merged[i] == again[i], "Galleries are deterministic for the same random state");
+            if (merged[i] == 0) continue;
+            mergedRooms++;
+            if (OpeningCount(merged[i]) == 2) corners++;
+            Check((cells[i].Openings & merged[i]) == merged[i], $"Seed {seed}: galleries only remove real doors");
+            for (int d = 0; d < 4; d++)
+            {
+                if ((merged[i] & Bits[d]) == 0) continue;
+                int j = Array.FindIndex(cells, c => c.X == cells[i].X + Dx[d] && c.Z == cells[i].Z + Dz[d]);
+                Check(j > 0 && (merged[j] & Bits[(d + 2) % 4]) != 0, $"Seed {seed}, {rooms} rooms: an open gallery wall is open from both sides");
+            }
+        }
+        Check(corners <= 1 && mergedRooms <= 5, $"Seed {seed}: at most one L gallery and one straight pair");
+        return mergedRooms > 0;
+    }
+
+    private static bool NearEntry(GridCell cell) =>
+        (cell.X == 0 && cell.Z == 1 && (cell.Openings & 4) != 0) ||
+        (cell.Z == 0 && ((cell.X == 1 && (cell.Openings & 8) != 0) || (cell.X == -1 && (cell.Openings & 2) != 0)));
+
+    private static int OpeningCount(int openings)
+    {
+        int count = 0;
+        for (int bit = 0; bit < 4; bit++) if ((openings & (1 << bit)) != 0) count++;
+        return count;
     }
 }

@@ -151,6 +151,16 @@ a fallback patrol point while preserving that clearance. Adaptive tests cover
 normalized L/C/H/T scoring, hiding/line-of-sight soft metrics, low/high-D layout
 selection, invalid candidates, and seeded weighted selection. Pure tests do
 not measure campaign NavMesh metrics.
+
+Per-seed generator rules run over 150 seeds at 5–24 rooms: every map of 8+
+rooms has an enemy nest away from the foyer (also with a near-zero nest
+weight, which exercises the fallback), a nest weight of 0 never places one, and
+the loop pass always leaves at least one dead-end room. `EstateLayoutRules`
+holds the annex and gallery choices that `ModularGridView` used to make
+inline. The tests check that the annex takes a doorless north, east or west
+wall on the bounding edge, never the foyer, and that galleries only remove
+real doors, open from both sides, skip the foyer, and number at most one L
+plus one straight pair.
 On Windows, compile and run the grid test with Unity's Mono:
 
 ```powershell

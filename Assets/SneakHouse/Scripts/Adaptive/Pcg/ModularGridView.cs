@@ -100,8 +100,8 @@ namespace SneakHouse.Pcg
             float[] zs = Strips(minZ, maxZ, random, true);
             Footprint = Rect.MinMaxRect(xs[0], Mathf.Min(-CellSize * 1.5f, zs[0]),
                 xs[xs.Length - 1], zs[zs.Length - 1]);
-            SelectAnnexWall(cells, minX, maxX, maxZ, layoutSeed);
-            int[] galleries = OpenGalleries(cells, indices, random);
+            (AnnexRoom, AnnexWall) = EstateLayoutRules.SelectAnnexWall(cells, layoutSeed);
+            int[] galleries = EstateLayoutRules.OpenGalleries(cells, random);
             for (int i = 0; i < count; i++)
             {
                 GridCell cell = cells[i];
@@ -150,20 +150,6 @@ namespace SneakHouse.Pcg
                 Mathf.Max(Footprint.xMax, extension.xMax), Mathf.Max(Footprint.yMax, extension.yMax));
         }
 
-        private void SelectAnnexWall(GridCell[] cells, int minX, int maxX, int maxZ, int layoutSeed)
-        {
-            // Reserve a blank wall on the bounding edge so annex clearance never depends on individual bays.
-            var random = new System.Random(layoutSeed ^ 0x4C4F4654);
-            int choices = 0;
-            for (int i = cells.Length > 1 ? 1 : 0; i < cells.Length; i++)
-            {
-                GridCell cell = cells[i];
-                if (cell.Z == maxZ && random.Next(++choices) == 0) { AnnexRoom = i; AnnexWall = 0; }
-                if (cell.X == maxX && random.Next(++choices) == 0) { AnnexRoom = i; AnnexWall = 1; }
-                if (cell.X == minX && random.Next(++choices) == 0) { AnnexRoom = i; AnnexWall = 3; }
-            }
-        }
-
         private static readonly Vector2Int[] Steps =
             { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left };
 
@@ -177,44 +163,6 @@ namespace SneakHouse.Pcg
                 edges[i] = edges[i + 1] - (reservePorch && i + min == -1 ? CellSize : Span());
             for (int i = 2 - min; i < edges.Length; i++) edges[i] = edges[i - 1] + Span();
             return edges;
-        }
-
-        // Remove two internal partitions at a bend for a walk-through L, then one for a long salon.
-        // Never punch through a closed graph edge, share a bay, or absorb the safe foyer.
-        private static int[] OpenGalleries(GridCell[] cells, Dictionary<Vector2Int, int> indices, System.Random random)
-        {
-            var merged = new int[cells.Length];
-            if (cells.Length < 5) return merged;
-            int start = random.Next(cells.Length - 1);
-            for (int pass = 0; pass < 2; pass++)
-            {
-                for (int n = 0; n < cells.Length - 1; n++)
-                {
-                    int i = 1 + (start + n) % (cells.Length - 1);
-                    if (merged[i] != 0) continue;
-                    GridCell c = cells[i];
-                    var address = new Vector2Int(c.X, c.Z);
-                    for (int a = 0; a < 4; a++)
-                    {
-                        int b = (a + 1) % 4;
-                        int mask = (1 << a) | (pass == 0 ? 1 << b : 0);
-                        if ((c.Openings & mask) != mask) continue;
-                        int left = indices[address + Steps[a]];
-                        if (left == 0 || merged[left] != 0) continue;
-                        if (pass == 0)
-                        {
-                            int right = indices[address + Steps[b]];
-                            if (right == 0 || merged[right] != 0) continue;
-                            merged[right] = 1 << (b ^ 2);
-                        }
-                        merged[left] = 1 << (a ^ 2);
-                        merged[i] = mask;
-                        break;
-                    }
-                    if (merged[i] != 0) break;
-                }
-            }
-            return merged;
         }
 
         [ContextMenu("Generate Grid")]

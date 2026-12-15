@@ -85,7 +85,6 @@ namespace SneakHouse.Pcg
             var measurements = new List<LayoutCandidate>(CandidateCount);
             var topologies = new HashSet<string>(StringComparer.Ordinal);
             if (!string.IsNullOrEmpty(previousTopology)) topologies.Add(previousTopology);
-            var cells = new GridCell[roomCount];
             var attempts = new StringBuilder();
             int tried = 0;
             try
@@ -95,7 +94,7 @@ namespace SneakHouse.Pcg
                 {
                     // The replayed house was accepted once with this topology; it is not a repeat of itself.
                     topologies.Clear();
-                    Evaluate(pinnedSeed);
+                    Evaluate(pinnedSeed, ModularGrid.Generate(pinnedSeed, roomCount));
                     pinned = accepted.Count == 1;
                     if (pinned) tried = 1;
                     else
@@ -108,39 +107,40 @@ namespace SneakHouse.Pcg
 
                 // Houses without a single loop have no second way back to the porch. Try them only when no
                 // looped candidate in the pool survives validation (about 9% of 12-room seeds are loop-free).
-                var deferred = new List<int>();
+                List<(int Seed, GridCell[] Cells)> deferred = null;
                 for (; !pinned && tried < MaxAttempts && accepted.Count < CandidateCount; tried++)
                 {
                     int candidateSeed = unchecked(seed + tried);
-                    if (ModularGrid.LoopCount(ModularGrid.Generate(candidateSeed, roomCount)) == 0)
+                    GridCell[] cells = ModularGrid.Generate(candidateSeed, roomCount);
+                    if (ModularGrid.LoopCount(cells) == 0)
                     {
-                        deferred.Add(candidateSeed);
+                        (deferred ??= new List<(int, GridCell[])>()).Add((candidateSeed, cells));
                         attempts.AppendLine($"Seed {candidateSeed}: no return loop, kept as fallback.");
                         continue;
                     }
-                    Evaluate(candidateSeed);
+                    Evaluate(candidateSeed, cells);
                 }
-                if (accepted.Count == 0)
-                    foreach (int candidateSeed in deferred)
+                if (accepted.Count == 0 && deferred != null)
+                    foreach (var (candidateSeed, cells) in deferred)
                     {
-                        Evaluate(candidateSeed);
+                        Evaluate(candidateSeed, cells);
                         if (accepted.Count >= CandidateCount) break;
                     }
 
-                void Evaluate(int candidateSeed)
+                void Evaluate(int candidateSeed, GridCell[] cells)
                 {
-                    var candidate = new ModularLayout(parent, candidateSeed);
+                    string topology = ModularGrid.TopologySignature(cells);
+                    if (!topologies.Add(topology))
+                    {
+                        attempts.AppendLine($"Seed {candidateSeed}: repeat topology.");
+                        return;
+                    }
+
+                    var candidate = new ModularLayout(parent, candidateSeed) { Topology = topology };
                     bool keep = false;
                     try
                     {
-                        candidate.View.Generate(candidateSeed, roomCount);
-                        for (int i = 0; i < cells.Length; i++) cells[i] = candidate.View.Cells[i];
-                        candidate.Topology = ModularGrid.TopologySignature(cells);
-                        if (!topologies.Add(candidate.Topology))
-                        {
-                            attempts.AppendLine($"Seed {candidateSeed}: repeat topology.");
-                            return;
-                        }
+                        candidate.View.Materialize(candidateSeed, cells, architectureLayer);
                         if (!candidate.TryPrepare(art, cells, mask, quota, out string reason))
                         {
                             attempts.AppendLine($"Seed {candidateSeed}: {reason}");
@@ -360,8 +360,6 @@ namespace SneakHouse.Pcg
                 Exit = exit;
                 if (!DoorConnects(0, 2)) return Fail("Entrance doorway is blocked.", out reason);
 
-                var indices = new Dictionary<Vector2Int, int>(cells.Length);
-                for (int i = 0; i < cells.Length; i++) indices.Add(new Vector2Int(cells[i].X, cells[i].Z), i);
                 var queue = new int[cells.Length];
                 int head = 0, tail = 1;
                 depths[0] = 0;
@@ -373,7 +371,8 @@ namespace SneakHouse.Pcg
                     for (int direction = 0; direction < Directions.Length; direction++)
                     {
                         if ((cell.Openings & (1 << direction)) == 0) continue;
-                        int neighbor = indices[new Vector2Int(cell.X, cell.Z) + Directions[direction]];
+                        Vector2Int offset = Directions[direction];
+                        int neighbor = view.Plan.RoomAt(cell.X + offset.x, cell.Z + offset.y);
                         // Check every physical crossing once, including shortcuts not used by BFS.
                         if (room < neighbor && !DoorConnects(room, direction))
                             return Fail($"Door between rooms {room} and {neighbor} is blocked.", out reason);

@@ -105,6 +105,7 @@ namespace SneakHouse
         private NavMeshPath candidatePath;
         private HorrorDirector director;
         private HidingSpot[] spots = new HidingSpot[0];
+        private static readonly RaycastHit[] hearingHits = new RaycastHit[8];
         private float spotsRefreshedAt = -100;
         // Sentry Bull charge.
         private bool chargeRunning, headingLocked;
@@ -520,7 +521,16 @@ namespace SneakHouse
             bool wall = Physics.Linecast(self + Vector3.up, point + Vector3.up, out RaycastHit block, 1 << 8, QueryTriggerInteraction.Ignore);
             // Only a floor/ceiling actually between them muffles as "another floor" (the annex stair is open air).
             Vector3 across = point - self;
-            bool otherFloor = SenseRules.FloorBetween(across.y, new Vector2(across.x, across.z).magnitude, wall, wall ? block.normal.y : 0f);
+            float floorNormal = wall ? block.normal.y : 0f;
+            if (wall && !SenseRules.SameFloorBand(across.y) && Mathf.Abs(floorNormal) < SenseRules.FloorNormalMinY)
+            {
+                // The first hit was a wall: look along the whole line for a floor or ceiling behind it.
+                int n = Physics.RaycastNonAlloc(self + Vector3.up, across.normalized, hearingHits, across.magnitude, 1 << 8,
+                    QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < n; i++)
+                    if (Mathf.Abs(hearingHits[i].normal.y) >= SenseRules.FloorNormalMinY) { floorNormal = hearingHits[i].normal.y; break; }
+            }
+            bool otherFloor = SenseRules.FloorBetween(across.y, new Vector2(across.x, across.z).magnitude, wall, floorNormal);
             float reach = SenseRules.HearingReach(radius, hearingScale, t.HearingMul, decoy, wall, otherFloor);
             if (!SenseRules.Hears(Vector3.Distance(self, point), reach)) return;
             float now = Time.time;

@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using SneakHouse;
 
-// Simulated players for the Endless DDA loop (evidence/dda/, plans/eas-adaptive.md bagian 6).
+// Simulated players for the Endless DDA loop (ml/results/sim/, plans/eas-adaptive.md bagian 6).
 // A toy outcome model, not the Unity game: it tests the controller (stability, response to losing streaks,
 // day/skill separation, exploits), not the absolute win rates of real players.
 //

@@ -34,31 +34,15 @@ namespace SneakHouse
 
         public static int Pressure(int day) => Math.Min(Math.Max(1, day) - 1, 5);
 
-        // ---- Mirrors of the Endless loop rules on expedition-overhaul (13408e4..d07f414). ----
-        // MERGE: replace each body with the named call (ExpeditionRules / ExpeditionLoop are not in this branch yet).
-        // Tests/DdaPolicyTests.cs pins the values so the switch is checked.
-
-        // ExpeditionRules.BaseMonsters(day): 1, 2, 2, 3, 3, 4, 4 ... (Day 1 teaches one threat).
-        public const int MaxEndlessMonsters = 4;
-        public static int BaseMonsters(int day) => Math.Min(MaxEndlessMonsters, 1 + Math.Max(1, day) / 2);
-
-        // ExpeditionRules.MonsterCount(day, ddaDelta, available): Day 1 always 1; later base + delta (-1..+1),
-        // never more than the day number or the usable roster.
-        public static int MonsterCount(int day, int ddaDelta, int available)
-        {
-            int cap = Math.Min(MaxEndlessMonsters, Math.Max(0, available));
-            if (cap == 0) return 0;
-            if (day <= 1) return 1;
-            int wanted = BaseMonsters(day) + Math.Max(-1, Math.Min(1, ddaDelta));
-            return Math.Max(1, Math.Min(Math.Min(cap, day), wanted));
-        }
-
-        // ExpeditionRules.FirstArrival / ArrivalInterval, fed with the run's target difficulty (the layout target).
-        public static float FirstArrivalSeconds(int day, float layoutTarget) => day <= 1
-            ? 40f * Lerp(1.15f, .90f, layoutTarget)
-            : Math.Max(10f, 16f - Pressure(day) * 2f) * Lerp(1.25f, .80f, layoutTarget);
-        public static float SpawnIntervalSeconds(int day, float layoutTarget) =>
-            (30f - Pressure(day) * 2f) * Lerp(1.25f, .80f, layoutTarget);
+        // ---- Endless loop rules. Monster and arrival rules call ExpeditionRules directly. ----
+        // NextDay and Marks mirror ExpeditionLoop (keyed by DdaOutcome); DdaPolicyTests and ExpeditionLoopTests pin
+        // both to the same values, so a change on one side fails a test.
+        public const int MaxEndlessMonsters = ExpeditionRules.MaxMonsters;
+        public static int BaseMonsters(int day) => ExpeditionRules.BaseMonsters(day);
+        public static int MonsterCount(int day, int ddaDelta, int available) =>
+            ExpeditionRules.MonsterCount(day, ddaDelta, available);
+        public static float FirstArrivalSeconds(int day, float layoutTarget) => ExpeditionRules.FirstArrival(day, layoutTarget);
+        public static float SpawnIntervalSeconds(int day, float layoutTarget) => ExpeditionRules.ArrivalInterval(day, layoutTarget);
 
         // ExpeditionLoop.NextDay(day, outcome): extraction advances, a retreat repeats the day, death/abandon -> Day 1.
         public static int NextDay(int day, DdaOutcome outcome)
@@ -79,7 +63,6 @@ namespace SneakHouse
             day = Math.Max(1, day);
             return 3 + Math.Min(3, day - 1) + (surplus <= 0 ? 0 : Math.Min(3, surplus / 30)) + (riteDone ? 2 : 0);
         }
-        // ---- end of mirrors ----
 
         private static float Lerp(float a, float b, float t) => a + (b - a) * Math.Max(0f, Math.Min(1f, t));
 

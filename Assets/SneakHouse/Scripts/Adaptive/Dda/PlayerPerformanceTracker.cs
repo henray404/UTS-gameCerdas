@@ -133,7 +133,7 @@ namespace SneakHouse
             {
                 HunterDecision.EnsureDdaHunter(game);
                 game.Telemetry?.LogEvent("RubberBand", playerPos, RubberBand.LastEvent);
-                game.Notify("The house grows restless — something guards the exit.");
+                game.Notify("The house grows restless — something guards the exit.", NoticeLevel.Warning);
             }
         }
 
@@ -151,7 +151,7 @@ namespace SneakHouse
             if (reliefTriggered && game != null)
             {
                 game.Telemetry?.LogEvent("RubberBand", pos, RubberBand.LastEvent);
-                game.Notify("The monsters recoil briefly — suspicion slowed for 45s.");
+                game.Notify("The monsters recoil briefly — suspicion slowed for 45s.", NoticeLevel.Warning);
             }
             return Sanity <= 0.001f;
         }

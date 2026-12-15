@@ -44,7 +44,7 @@ namespace SneakHouse.Pcg
         private const int ArchitectureMask = 1 << 8;
         private const float ExitRadius = 1.45f;
         private const float PickupRadius = 1.35f;
-        private const float SpawnDistance = 8f;
+        private float spawnDistance = 8f;   // per run, from DDA (EndlessDifficulty.SpawnDistance)
         // A spawn on the player's floor band must also be this far in straight line (AI request: no arrival "next door").
         private const float SameFloorDistance = 12f, FloorBand = 1.6f;
         private static readonly float[] LootWeights = { 1.25f, 1.15f, 1.0f, .85f, .75f };
@@ -112,8 +112,9 @@ namespace SneakHouse.Pcg
             Seed = seed;
             Quota = ExpeditionRules.Quota(day);
             DifficultyProfile profile = AdaptiveDdaController.EffectiveProfile;
-            TargetDifficulty = (AdaptiveDdaController.DdaEnabled || AdaptiveDdaController.OverrideMode != DdaOverrideMode.Auto)
-                ? profile.D : ExpeditionRules.Difficulty(day);
+            // The designed day curve offset by D (D 0.50 = the curve); without DDA it is the curve itself.
+            TargetDifficulty = AdaptiveDdaController.EndlessLayoutTarget(day);
+            spawnDistance = AdaptiveDdaController.EndlessSpawnDistance;
             HideAuthoredScene(game);
 
             ModularHouseArt art = ModularHouseArt.Load();
@@ -331,13 +332,13 @@ namespace SneakHouse.Pcg
                 Vector3 position = enemyPoints[current];
                 if (!NavMesh.SamplePosition(position, out NavMeshHit hit, .15f, NavMesh.AllAreas)) { rejNav++; continue; }
                 position = hit.position;
-                if ((position - player).sqrMagnitude < SpawnDistance * SpawnDistance) { rejDist++; continue; }
+                if ((position - player).sqrMagnitude < spawnDistance * spawnDistance) { rejDist++; continue; }
                 Vector3 flat = position - player;
                 if (Mathf.Abs(flat.y) < FloorBand && new Vector2(flat.x, flat.z).sqrMagnitude < SameFloorDistance * SameFloorDistance)
                 { rejDist++; continue; }
                 // Walls can hide a point that is only a few steps away by NavMesh: gate on walking distance too.
                 if (NavMesh.CalculatePath(position, player, NavMesh.AllAreas, spawnPath) &&
-                    spawnPath.status == NavMeshPathStatus.PathComplete && PathLength(spawnPath) < SpawnDistance)
+                    spawnPath.status == NavMeshPathStatus.PathComplete && PathLength(spawnPath) < spawnDistance)
                 { rejDist++; continue; }
                 if (!Physics.Linecast(player + Vector3.up * 1.45f, position + Vector3.up * 1.2f,
                         ArchitectureMask, QueryTriggerInteraction.Ignore)) { rejLos++; continue; }

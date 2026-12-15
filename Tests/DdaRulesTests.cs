@@ -113,6 +113,10 @@ public static class DdaRulesTests
         Check(Near(pFailDead, (float)(1.0 / (1.0 + Math.Exp(-2.0)))), "Sigmoid P(gagal) sesuai hitung tangan");
         Check(pFailDead > pFailWin, "Kalah dengan hit tinggi punya P(gagal) lebih tinggi");
         Check(Near(SkillPredictor.BlendSkill(.5f, .25f), .6f * .5f + .4f * .75f), "Rumus S' = 0.6*EMA + 0.4*(1-P(gagal))");
+        Check(predictor.BeatsBaseline && Near(predictor.Blend(.5f, .25f), .6f * .5f + .4f * .75f), "Model AUC > aturan: ikut memberi suara 0.4");
+        var weaker = new SkillPredictor(1, 160, .5706f, .5896f, 0f, weights, means, scales);
+        Check(!weaker.BeatsBaseline && weaker.BlendWeight == 0f, "Model AUC < aturan: bobot 0");
+        Check(Near(weaker.Blend(.5f, .25f), .5f) && Near(weaker.Blend(.5f, .95f), .5f), "Model lemah tidak menggeser S'");
         Check(!SkillPredictor.TryParse("{\"bias\":0,\"weights\":[1,2]}", out _), "Model JSON dimensi salah ditolak");
 
         // Diff parameter dan simulasi stabilitas 10 misi (11.4 & 11.7).

@@ -85,6 +85,15 @@ namespace SneakHouse
             DifficultyProfile.Clamp01(EmaWeight * DifficultyProfile.Clamp01(emaSkill) +
                 MlWeight * (1f - DifficultyProfile.Clamp01(failProbability)));
 
+        // The model earns its vote only by out-predicting the rule it sits next to (cross-validated AUC).
+        // The shipped model (0.5706 vs 0.5896) does not, so it is display-only: F2 shows P(fail), D ignores it.
+        // Retraining on better data flips this on without a code change.
+        public bool BeatsBaseline => CvAuc > BaselineAuc;
+        public float BlendWeight => BeatsBaseline ? MlWeight : 0f;
+
+        public float Blend(float emaSkill, float failProbability) =>
+            BeatsBaseline ? BlendSkill(emaSkill, failProbability) : DifficultyProfile.Clamp01(emaSkill);
+
         public string ToJson()
         {
             var sb = new StringBuilder();

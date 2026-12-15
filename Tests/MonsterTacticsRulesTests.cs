@@ -73,6 +73,12 @@ public static class MonsterTacticsRulesTests
         Check(MonsterTactics.StyleHunterBias(HunterAction.CheckHidingSpot, hiderPolicy) > 0f, "Hider biases CheckHidingSpot");
         Check(MonsterTactics.StyleHunterBias(HunterAction.InterceptExit, speedPolicy) > 0f, "Speedrunner biases InterceptExit");
 
+        // Contact sense: a bump from behind is noticed, a pass at arm's length is not.
+        Check(MonsterTactics.ContactRangeMeters < MonsterTactics.AttackRangeMeters, "Contact radius sits inside attack range");
+        Check(MonsterTactics.SensesContact(.6f, false, false), "Bumping an unhidden player is sensed");
+        Check(!MonsterTactics.SensesContact(1.2f, false, false), "Passing behind beyond contact range is not sensed");
+        Check(!MonsterTactics.SensesContact(.6f, true, false), "A hidden player is never sensed by touch");
+        Check(!MonsterTactics.SensesContact(.6f, false, true), "A wall blocks the contact sense");
         Console.WriteLine("PASS: " + checks + " monster tactics assertions");
         return 0;
     }

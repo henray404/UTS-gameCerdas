@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Builds the Hollow House runtime cue set (deterministic, offline).
 
-Everything under Resources/Horror/Audio/{Monsters,Steps,Ambience,Cues} comes from this script:
+This script builds the original cues under Resources/Horror/Audio/{Monsters,Steps,Ambience,Cues}:
   * original synthesis (numpy/scipy, fixed seeds) for monster voices, ghost steps, room tone, bells, buzz;
   * edits of CC0 recordings already credited in Audio-Credits.md (Kenney "Impact Sounds" steps already in the
-    repo, Kenney "50 RPG sound effects" from OpenGameArt, "wind1" by Luke.RUSTLTD, "Mech stomp step").
+    repo, Kenney "50 RPG sound effects" from OpenGameArt, "Mech stomp step").
 Every output is mono, 22.05 kHz, OGG Vorbis q4, true peak <= -1 dBTP (4x oversampled estimate).
 It also replaces Audio/chase-drone.wav in place with a 24 s seamless loop (same path, same GUID).
 
@@ -270,10 +270,6 @@ for k in range(5):
     tick = filt(noise(.04), "bandpass", [500, 2200]) * expdecay(int(.04 * SR), .008) * rng.uniform(.08, .15)
     p = int(rng.uniform(.5, L) * SR); room[p:p + len(tick)] += tick
 write_ogg("Ambience/interior-tone", normalise(seamless(room, 1.0)[:int(L * SR)], -3.0, fade=0), loop=True)
-# Exterior: 'wind1' (CC0) trimmed to 16 s, high-passed a touch, seamless crossfade.
-wind = load(os.path.join(AUD, "garden-wind.wav"))
-wind = filt(wind[int(3 * SR): int(3 * SR) + int((L + 1.5) * SR)], "highpass", 70, 2)
-write_ogg("Ambience/exterior-wind", normalise(seamless(wind, 1.5), -3.0, fade=0), loop=True)
 
 # ---------------------------------------------------------------- event cues
 cues = {}

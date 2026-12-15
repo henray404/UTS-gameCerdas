@@ -28,6 +28,11 @@ namespace SneakHouse
         private readonly System.Random random = new System.Random();
         private int architecture;
         private float nextProbe;
+        private float foregroundUntil = float.NegativeInfinity;
+
+        // Based on an audible cue's duration, not caption settings or the longer scare cooldown.
+        internal static float BackgroundGain => Active == null ? 1f
+            : Mathf.Lerp(.22f, 1f, (Time.time - Active.foregroundUntil) / .65f);
         private bool paused;
         private Transform listener;
 
@@ -132,6 +137,7 @@ namespace SneakHouse
             source.minDistance = Mathf.Max(.1f, cue.MinDistance);
             source.maxDistance = cue.Spatial ? AudioRules.AudibleRange(cue.MaxDistance, blocked) : 500f;
             source.pitch = pitch;
+            source.priority = 150 - cue.Priority;
             source.clip = clip;
             source.loop = false;
             voice.Filter.enabled = blocked;
@@ -142,6 +148,8 @@ namespace SneakHouse
             priority[slot] = cue.Priority;
             startedAt[slot] = Time.unscaledTime;
             if (cue.Role <= CueRole.Threat) Gate.Quiet(Time.time, 8f);
+            if (source.volume > 0f && AudioRules.DucksBackground(cue))
+                foregroundUntil = Mathf.Max(foregroundUntil, Time.time + clip.length / Mathf.Max(.1f, Mathf.Abs(source.pitch)));
             if (caption) AudioCaptions.Raise(cue, position, Listener);
             return true;
         }
@@ -164,6 +172,7 @@ namespace SneakHouse
         {
             foreach (Voice voice in voices) { voice.Source.Stop(); voice.Cue = null; }
             paused = false;
+            foregroundUntil = float.NegativeInfinity;
             Gate.Clear();
         }
 

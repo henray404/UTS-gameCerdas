@@ -18,9 +18,16 @@ Asset: SneakHouse/Audio/Music/pursuit.ogg
 
 ORIGINAL HOLLOW HOUSE SOUND EFFECTS
 The estate clockwork, radio interference, frame creak, folio rustle, votive
-sputter, ironwork in wind, birdbath, satchel and latch were synthesized offline
+sputter, ironwork in wind, satchel and latch were synthesized offline
 for Hollow House. No recordings, samples or external assets were used.
-Assets: Resources/Horror/Audio/estate-*.wav
+Assets: Resources/Horror/Audio/estate-*.wav, except estate-birdbath.wav.
+
+PARK RECORDINGS (CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/)
+Park ambiences — Thimras — https://opengameart.org/content/park-ambiences
+  park_ambience_wind.wav → Resources/Horror/Audio/Ambience/exterior-wind.ogg
+  park_ambience_river.wav → Resources/Horror/Audio/estate-birdbath.wav
+  Excerpts from recordings in Adelaide, South Australia. Downmixed to mono,
+  filtered, gain-adjusted, resampled and crossfaded for looping.
 
 SOUND EFFECTS — CC BY 3.0 (attribution required)
 https://creativecommons.org/licenses/by/3.0/
@@ -64,7 +71,7 @@ EXPEDITION AUDIO PASS (see Audio-Credits.md in the repository for details)
   Edited (trim, mono, pitch, filter, loudness): Resources/Horror/Audio/Steps/porch-*, stair-*, wood-3,
   Cues/loot-drop, battery, pills, monster-arrives
 Edits of CC0 sounds listed above: Steps/wood-*, grass-* (Kenney Impact Sounds), Steps/monster-heavy-*
-  (Mech stomp step), Ambience/exterior-wind (wind1), Audio/chase-drone.wav shortened to a 24 s loop
+  (Mech stomp step), Audio/chase-drone.wav shortened to a 24 s loop
   (Dark Cavern Ambient).
 Original Hollow House syntheses (no recordings or samples): Resources/Horror/Audio/Monsters/*,
   Steps/ghost-*, monster-light-*, monster-skitter-*, monster-drag-*, Ambience/interior-tone,

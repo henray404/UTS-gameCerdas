@@ -46,9 +46,8 @@ namespace SneakHouse
         public const float OccludedCutoffHz = 1100f, OpenCutoffHz = 22000f;
         public const float SliderRangeDb = 40f;
         public const float JumpscareHeadroomDb = 6f;
-        // Loudness references (integrated LUFS measured with ffmpeg ebur128 on the shipped clips, after Unity's import
-        // peak-normalisation, at the code volumes in ChaseAtmosphere and MissionMusic).
-        public const float ChaseBedLufs = -25f, ExplorationBedLufs = -31.6f, JumpscareClipLufs = -12.3f;
+        // Fixed scare limiter reference: calm exploration now deliberately has no score to match against.
+        public const float ChaseBedLufs = -28.5f, JumpscareClipLufs = -12.3f;
         public const int VoiceCap = 14;
 
         public static float Clamp01(float value) => value < 0f ? 0f : value > 1f ? 1f : (float.IsNaN(value) ? 0f : value);
@@ -477,14 +476,16 @@ namespace SneakHouse
             return null;
         }
 
-        public static readonly CueDef InteriorBed = Def("interior-tone", "Ambience/interior-tone", CueRole.Ambient, AudioBus.Ambience, -18.9f, 0f, 0f, 0f, null);
-        public static readonly CueDef ExteriorBed = Def("exterior-wind", "Ambience/exterior-wind", CueRole.Ambient, AudioBus.Ambience, -18.8f, 0f, 0f, 0f, null);
-        // Indoors the wind drops to ~-14 dB (through walls), outdoors the room tone fades out completely.
-        public static float BedGain(bool interior, float indoors01)
+        public static readonly CueDef ExteriorBed = Def("exterior-wind", "Ambience/exterior-wind", CueRole.Ambient, AudioBus.Ambience, -13f, 0f, 0f, 0f, null);
+
+        public static float ExteriorExposure(float indoors01)
         {
-            indoors01 = Clamp01(indoors01);
-            return interior ? indoors01 : 1f - .8f * indoors01;
+            float outdoors = 1f - Clamp01(indoors01);
+            return outdoors * outdoors;
         }
+
+        public static bool DucksBackground(CueDef cue) => cue.Role <= CueRole.Threat ||
+            (cue.Role == CueRole.Info && Array.IndexOf(Events, cue) >= 0);
     }
 
     // Per-key cooldowns plus a global quiet window (used to keep scares away from real cues). Pure, time is passed in.

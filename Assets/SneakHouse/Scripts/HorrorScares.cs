@@ -331,17 +331,19 @@ namespace SneakHouse
         // Photograph the real attacker once. The rush uses a cropped still, not another camera per frame.
         private void CaptureAttacker()
         {
-            GuardBrain attacker = null;
+            // The session records the monster whose hit ended the run. Fall back to the nearest one
+            // only for endings that came from somewhere else.
+            GuardBrain attacker = game.LastAttacker;
             float nearest = float.PositiveInfinity;
-            foreach (GuardBrain candidate in game.guards)
-            {
-                if (candidate == null || !candidate.isActiveAndEnabled) continue;
-                float distance = (candidate.transform.position - game.player.transform.position).sqrMagnitude;
-                if (!candidate.CaughtPlayer && distance >= nearest) continue;
-                nearest = distance;
-                attacker = candidate;
-                if (candidate.CaughtPlayer) break;
-            }
+            if (attacker == null)
+                foreach (GuardBrain candidate in game.guards)
+                {
+                    if (candidate == null || !candidate.isActiveAndEnabled) continue;
+                    float distance = (candidate.transform.position - game.player.transform.position).sqrMagnitude;
+                    if (distance >= nearest) continue;
+                    nearest = distance;
+                    attacker = candidate;
+                }
             if (attacker == null || !attacker.TryGetComponent(out MonsterSkin skin) || skin.Head == null) return;
             var source = attacker.acting.animator.GetComponentInChildren<SkinnedMeshRenderer>();
             var still = new GameObject("Last sight");

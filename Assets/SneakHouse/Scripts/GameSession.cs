@@ -23,6 +23,8 @@ namespace SneakHouse
         public bool DdaDebugVisible { get; private set; }
         public bool Finished { get; private set; }
         public bool Won { get; private set; }
+        // The monster whose hit ended the run; null for a win or a quit. Survived hits never set it.
+        public GuardBrain LastAttacker { get; private set; }
         public bool Paused { get; private set; }
         public int Collected { get; private set; }
         public int AlertReports { get; private set; }
@@ -331,6 +333,14 @@ namespace SneakHouse
         public void Broadcast(GuardBrain sender, Vector3 point, float timestamp)
         {
             AlertReports++; SharedAlert?.Invoke(sender, point, timestamp);
+        }
+        // The only way a monster ends a run: the jumpscare and the hunter's terminal reward read what it records.
+        internal void Catch(GuardBrain attacker)
+        {
+            if (Phase != ScreenState.Playing) return;
+            LastAttacker = attacker;
+            if (attacker != null) attacker.CaughtPlayer = true;
+            End(false);
         }
         public void End(bool win)
         {

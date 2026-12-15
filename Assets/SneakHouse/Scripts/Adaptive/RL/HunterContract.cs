@@ -40,6 +40,11 @@ namespace SneakHouse
         public const float CatchReward = 1, EscapeReward = -1, ReacquireReward = .2f, ReacquireCooldown = 10;
         public const float FoundHiddenReward = .3f, EmptyHidingCheckReward = -.02f, StepReward = -.001f;
 
+        // Only the hit that ended the run is a catch. A survived hiding-spot find already paid FoundHiddenReward;
+        // paying CatchReward too would reward a hunter whose player then escaped.
+        public static float TerminalReward(bool hunterEndedRun, bool playerEscaped) =>
+            hunterEndedRun ? CatchReward : playerEscaped ? EscapeReward : 0;
+
         public static MemoryKind KindFromSource(string source)
         {
             switch (source)

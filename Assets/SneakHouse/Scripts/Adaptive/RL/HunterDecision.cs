@@ -189,7 +189,7 @@ namespace SneakHouse
             if (spot == null) return false;
             if (spot.Occupant != null && spot.Inspect(guard))
             {
-                pendingReward += HunterContract.FoundHiddenReward; guard.CaughtPlayer = true; return true;
+                pendingReward += HunterContract.FoundHiddenReward; return true;
             }
             pendingReward += HunterContract.EmptyHidingCheckReward;
             return false;
@@ -313,7 +313,7 @@ namespace SneakHouse
         private void EndMission(GameSession game)
         {
             ended = true; restartAt = Time.unscaledTime + .5f;
-            float terminal = guard.CaughtPlayer ? HunterContract.CatchReward : game.Won ? HunterContract.EscapeReward : 0;
+            float terminal = HunterContract.TerminalReward(game.LastAttacker == guard, game.Won);
             if (pending && Training)
                 Table.Update(pendingState, pendingAction, pendingReward + terminal, 0, QLearningHunter.Allowed(default), true);
             // An episode without any decision has nothing to credit; the agent's removal on scene reload closes it.

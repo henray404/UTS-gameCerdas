@@ -81,7 +81,8 @@ namespace SneakHouse
         {
             if (guard.acting == null || guard.acting.animator == null || HunterDecision.Looping) return;
             if (guard.acting.animator != skinned) Apply(guard.acting.animator);
-            bool attacking = guard.State == GuardBrain.Mode.Attack;
+            // Attack wind-up and the Sentry Bull's planted charge wind-up share the same visible tell.
+            bool attacking = guard.WindingUp;
             glow.intensity = (attacking ? 2.4f : guard.IsThreat ? 1.1f : .52f) * (.8f + .2f * Mathf.PerlinNoise(Time.time * 3, seed));
             GameSession game = GameSession.Instance;
             bool live = game != null && game.Phase == GameSession.ScreenState.Playing;

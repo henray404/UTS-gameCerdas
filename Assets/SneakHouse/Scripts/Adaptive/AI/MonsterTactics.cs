@@ -24,6 +24,8 @@ namespace SneakHouse
         public bool ChecksNearbyHiding;
         public bool InterceptorEnabled;
         public bool AmbushEnabled;
+        // This guard intercepted recently; stops one monster from parking on the exit.
+        public bool InterceptOnCooldown;
         public StylePolicy Policy;
     }
 
@@ -43,7 +45,8 @@ namespace SneakHouse
         }
     }
 
-    // Pure C# Utility AI, HFSM layer mapping, Distractor decoy filter, Flashlight reaction, and Hunter D>=0.6 gate (P12.5, P12.6, P14.7).
+    // Pure C# Utility AI, HFSM layer mapping, Distractor decoy filter, exit stand-off and Hunter D>=0.6 gate (P12.5, P14.7).
+    // Light no longer scares monsters: see LightRules in MonsterRules.cs.
     public static class MonsterTactics
     {
         public const int ActionCount = 6;
@@ -55,6 +58,10 @@ namespace SneakHouse
         public const float AttackTelegraphSec = .45f;
         public const float DecoyRadiusMeters = 4.0f;
         public const float DecoyMemoryHorizonSec = 90f;
+        // An interceptor waits on the route to the exit, never on top of it, and not twice in a row.
+        public const float MinExitStandoffMeters = 5f;
+        public const float InterceptCooldownSec = 25f;
+        public const float InterceptLerp = .60f;
 
         public static bool SensesContact(float distanceMeters, bool playerHidden, bool wallBetween) =>
             !playerHidden && !wallBetween && distanceMeters <= ContactRangeMeters;
@@ -65,6 +72,7 @@ namespace SneakHouse
             {
                 case "Chase":
                 case "Attack":
+                case "Charge":
                 case "Flank":
                     return HfsmLayer.Hostile;
                 case "Investigate":
@@ -104,7 +112,7 @@ namespace SneakHouse
                     (ctx.Policy.Active ? ctx.Policy.HidingCheckWeightBoost : 0f);
             }
 
-            if (ctx.InterceptorEnabled && !ctx.TeammateIntercepting)
+            if (ctx.InterceptorEnabled && !ctx.TeammateIntercepting && !ctx.InterceptOnCooldown)
             {
                 scores[(int)UtilityAction.Intercept] = .38f + d * .32f +
                     (ctx.Policy.Active ? ctx.Policy.ExitInterceptWeightBoost : 0f) +
@@ -133,19 +141,19 @@ namespace SneakHouse
             return new UtilityDecision(chosen, role, scores, reason);
         }
 
-        public static float UpdateExposure(float currentExposure, bool illuminated, float delta, float rubberBandBonus = 0f)
+        // Point on the lead->exit line, pulled back so it stays at least MinExitStandoffMeters from the exit.
+        public static void InterceptPost(float leadX, float leadZ, float exitX, float exitZ, out float x, out float z)
         {
-            if (delta <= 0f) return Math.Max(0f, currentExposure);
-            if (illuminated) return Math.Max(0f, currentExposure + delta * (1f + Math.Max(0f, rubberBandBonus)));
-            return Math.Max(0f, currentExposure - delta * .6f);
-        }
-
-        public static bool ShouldFleeLight(float exposure, DifficultyProfile profile)
-        {
-            if (profile != null && profile.FlashlightImmune) return false;
-            float d = profile != null ? profile.D : .5f;
-            float threshold = 1.0f + .6f * DifficultyProfile.Clamp01(d);
-            return exposure >= threshold;
+            x = leadX + (exitX - leadX) * InterceptLerp;
+            z = leadZ + (exitZ - leadZ) * InterceptLerp;
+            float dx = x - exitX, dz = z - exitZ;
+            float d = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (d >= MinExitStandoffMeters) return;
+            float lx = leadX - exitX, lz = leadZ - exitZ;
+            float ld = (float)Math.Sqrt(lx * lx + lz * lz);
+            if (ld < .01f) { x = leadX; z = leadZ; return; }
+            x = exitX + lx / ld * MinExitStandoffMeters;
+            z = exitZ + lz / ld * MinExitStandoffMeters;
         }
 
         public static bool ShouldEnableHunter(DifficultyProfile profile, bool rubberBandPressure,

@@ -40,17 +40,25 @@ namespace SneakHouse
                 LowPolyUI.Board(new Rect(x, y, 452, 192));
 
                 string roleText = g.hunter != null ? "Hunter(RL)" : g.Role.ToString();
+                float now = Time.time;
                 var sb = new StringBuilder();
+                // Line 1: who, layer/state/sub-state, role, audio cue.
                 sb.AppendFormat(CultureInfo.InvariantCulture,
-                    "{0} / {1} / {2}:{3} ({4}) [{5}]\n",
-                    g.characterName, g.patrolZone, g.Layer, g.State, g.SubStateLabel, roleText);
+                    "{0} / {1}:{2} ({3}) [{4}] cue:{5}\n",
+                    g.characterName, g.Layer, g.State, g.SubStateLabel, roleText, g.Cue);
+                // Line 2: the real reason behind the current choice.
+                sb.Append("Why: ").Append(g.DecisionReason).Append('\n');
+                // Line 3: senses this frame (sight/touch, hearing, lamp) and the strike gate.
                 sb.AppendFormat(CultureInfo.InvariantCulture,
-                    "See:{0} Susp:{1:0.00} Light:{2:0.00} Reports:{3}\n",
-                    g.CanSeePlayer, g.Suspicion, g.FlashlightExposure, game.AlertReports);
+                    "See:{0}{1} Susp:{2:0.00} | Heard:{3} | Lamp:{4} | Strike:{5}\n",
+                    g.CanSeePlayer ? "Y" : "N", g.Touching ? "+touch" : "", g.Suspicion,
+                    now - g.LastHeardTime < 6f ? g.LastHeard + " " + (now - g.LastHeardTime).ToString("0.0", CultureInfo.InvariantCulture) + "s" : "-",
+                    g.LampNote, g.StrikeNote);
+                // Line 4: memory and the monster's signature state.
                 sb.AppendFormat(CultureInfo.InvariantCulture,
-                    "Mem: {0} ({1}s ago) | {2}\n",
-                    g.MemorySource, g.HasMemory ? (Time.time - g.LastEvidenceTime).ToString("0.0", CultureInfo.InvariantCulture) : "-",
-                    g.DecisionReason);
+                    "Mem:{0} {1}s conf:{2:0.00} | Sig:{3} | Reports:{4}\n",
+                    g.MemorySource, g.HasMemory ? (now - g.LastEvidenceTime).ToString("0.0", CultureInfo.InvariantCulture) : "-",
+                    g.MemoryConfidence, g.SignatureNote, game.AlertReports);
 
                 if (g.hunter != null)
                 {
@@ -71,7 +79,7 @@ namespace SneakHouse
                         sc[0], sc[1], sc[2], sc[3], sc[4], sc[5]);
                 }
 
-                GUI.Label(new Rect(x + 16, y + 12, 420, 170), sb.ToString(), small);
+                GUI.Label(new Rect(x + 16, y + 8, 424, 180), sb.ToString(), small);
                 card++;
             }
         }
@@ -108,9 +116,9 @@ namespace SneakHouse
                 game.ActiveRunConfig != null ? game.ActiveRunConfig.Monsters : game.ActiveGuards,
                 prof.ExtraCans, prof.ExtraBatteries, prof.ExtraSanityPills);
             sb.AppendFormat(CultureInfo.InvariantCulture,
-                "Flags: HideChk={0} Hunter(D>=.6)={1} LightImm={2} Ambush={3} | ResPatrol>={4:0.0}m\n",
+                "Flags: HideChk={0} Hunter(D>=.6)={1} Lamp x{2:0.00} Ambush={3} | ResPatrol>={4:0.0}m\n",
                 prof.ChecksNearbyHiding, prof.InterceptorRole || (tr != null && tr.RubberBand.PressureHunterActive),
-                prof.FlashlightImmune, prof.AmbushUnclaimedLoot, prof.ResourceMinPatrolDistance);
+                prof.LampNoticeMul, prof.AmbushUnclaimedLoot, prof.ResourceMinPatrolDistance);
 
             if (tr != null)
             {

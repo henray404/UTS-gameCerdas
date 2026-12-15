@@ -56,12 +56,10 @@ public static class MonsterTacticsRulesTests
         Check(!decoys.RegisterCanAndCheckIgnore(5.5f, 5.2f, 25f, StylePolicy.Inactive(1, 3), out _),
             "Cold start policy does not ignore repeat cans");
 
-        // Flashlight flee vs immunity (12.6).
-        var lowProf = DifficultyProfile.FromD(.2f);
-        var highProf = DifficultyProfile.FromD(.85f);
-        float exp = MonsterTactics.UpdateExposure(0f, true, 1.2f, 0f);
-        Check(MonsterTactics.ShouldFleeLight(exp, lowProf), "Low D monster flees flashlight after exposure");
-        Check(!MonsterTactics.ShouldFleeLight(exp, highProf), "High D >= 0.75 monster is immune to flashlight");
+        // The universal flashlight flee and the D>=0.75 immunity are gone (light is a navigation tool).
+        Check(typeof(MonsterTactics).GetMethod("ShouldFleeLight") == null && typeof(MonsterTactics).GetMethod("UpdateExposure") == null,
+            "No flee-from-light rule remains");
+        Check(typeof(DifficultyProfile).GetProperty("FlashlightImmune") == null, "No D-based light immunity flag remains");
 
         // Hunter D >= 0.6 gate (14.7).
         Check(!MonsterTactics.ShouldEnableHunter(DifficultyProfile.FromD(.55f), false, false, false), "Hunter off when D < 0.6");
@@ -79,7 +77,246 @@ public static class MonsterTacticsRulesTests
         Check(!MonsterTactics.SensesContact(1.2f, false, false), "Passing behind beyond contact range is not sensed");
         Check(!MonsterTactics.SensesContact(.6f, true, false), "A hidden player is never sensed by touch");
         Check(!MonsterTactics.SensesContact(.6f, false, true), "A wall blocks the contact sense");
+        LightChecks();
+        HearingChecks();
+        MemoryChecks();
+        HidingChecks();
+        StrikeChecks();
+        ChargeChecks();
+        ExitChecks(hiderPolicy);
+        SignatureChecks();
         Console.WriteLine("PASS: " + checks + " monster tactics assertions");
         return 0;
+    }
+
+    private static BeamGlance Facing(float distance, bool occluded = false) => new BeamGlance
+    {
+        LampOn = true, Occluded = occluded, Distance = distance, LampBearingDeg = 5f, BeamOffAxisDeg = 5f,
+        MonsterFov = 120f, MonsterVision = 9f
+    };
+
+    private static float SecondsToReveal(BeamGlance g, MonsterTraits t, float mul, float limit)
+    {
+        float exposure = 0f;
+        for (float time = 0f; time < limit; time += .05f)
+        {
+            exposure = LightRules.UpdateExposure(exposure, LightRules.NoticeRate(g, t, mul), .05f);
+            if (LightRules.Reveals(exposure, time, -100f)) return time;
+        }
+        return float.PositiveInfinity;
+    }
+
+    private static void LightChecks()
+    {
+        MonsterTraits warden = MonsterTraits.For(MonsterKind.Warden);
+        MonsterTraits hollow = MonsterTraits.For(MonsterKind.Hollow);
+        BeamGlance g = Facing(6f);
+        Check(LightRules.NoticeRate(g, warden, 1f) > 0f, "A monster facing a lamp pointed at it notices it");
+        Check(LightRules.NoticeRate(Facing(6f, true), warden, 1f) == 0f, "An occluded lamp is never noticed");
+        BeamGlance off = g; off.LampOn = false;
+        Check(LightRules.NoticeRate(off, warden, 1f) == 0f, "A lamp that is off is never noticed");
+        Check(LightRules.NoticeRate(Facing(9f * warden.LampSightMul + .5f), warden, 1f) == 0f, "A lamp beyond lamp-sight range is not noticed");
+        BeamGlance back = g; back.LampBearingDeg = 170f;
+        Check(LightRules.NoticeRate(back, warden, 1f) == 0f, "A beam on a monster's back means nothing to it");
+        Check(LightRules.NoticeRate(back, hollow, 1f) > 0f, "Only the Hollow Man feels a beam on its body");
+        BeamGlance spill = g; spill.BeamOffAxisDeg = 70f;
+        Check(LightRules.NoticeRate(spill, warden, 1f) < LightRules.NoticeRate(g, warden, 1f), "Spill is noticed slower than a beam in the face");
+        Check(LightRules.NoticeRate(Facing(3f), warden, 1f) > LightRules.NoticeRate(Facing(9f), warden, 1f), "Nearer lamps are noticed faster");
+
+        float near = SecondsToReveal(Facing(3f), warden, 1f, 10f), far = SecondsToReveal(Facing(11f), warden, 1f, 10f);
+        Check(near >= .3f && near <= 1.2f && far > near && far <= 3f, "Reveal takes time and depends on distance: " + near + "s / " + far + "s");
+        Check(float.IsPositiveInfinity(SecondsToReveal(Facing(3f, true), warden, 1f, 30f)), "Behind a wall the lamp never reveals");
+        Check(SecondsToReveal(Facing(6f), warden, .75f, 10f) > SecondsToReveal(Facing(6f), warden, 1f, 10f), "Relief multiplier slows lamp notice");
+        Check(LightRules.RevealSuspicion < 1f && LightRules.RevealSuspicion > .35f, "A lamp sighting starts an investigation, not a chase");
+        Check(LightRules.LeadErrorMeters(10f) > .5f && LightRules.LeadErrorMeters(2f) < LightRules.LeadErrorMeters(10f),
+            "Lamp lead is approximate and vaguer with distance (no GPS)");
+        Check(!LightRules.Reveals(1.1f, 5f, 4f) && LightRules.Reveals(1.1f, 7f, 4f), "Reveal cooldown prevents re-triggering every frame");
+        float e = LightRules.UpdateExposure(.9f, 0f, 1f);
+        Check(e < .9f && e >= 0f, "Exposure decays in darkness");
+
+        // Toggling cannot stunlock: Hollow glare is capped and habituates; quick flicks do not reset it.
+        float[] onPeriods = { .2f, .5f, 1.4f, 30f };
+        float[] offPeriods = { .2f, .5f, .2f, 0f };
+        for (int p = 0; p < onPeriods.Length; p++)
+        {
+            var state = new GlareState();
+            float slowed = 0f, run = 0f, longest = 0f, t = 0f, dt = .05f;
+            while (t < 30f)
+            {
+                float cycle = onPeriods[p] + offPeriods[p];
+                bool lit = offPeriods[p] <= 0f || (t % cycle) < onPeriods[p];
+                bool slow = GlareRules.Step(ref state, lit, t, dt);
+                if (slow) { slowed += dt; run += dt; longest = Math.Max(longest, run); } else run = 0f;
+                t += dt;
+            }
+            Check(longest <= GlareRules.GlareMaxSec + .06f && slowed / 30f <= .3f,
+                "Beam toggling pattern " + p + " slows Hollow at most " + (slowed / 30f).ToString("0.00") + " of the time");
+        }
+        var fresh = new GlareState();
+        Check(GlareRules.Step(ref fresh, true, 0f, .1f), "A held beam does stagger the Hollow Man at first");
+    }
+
+    private static void HearingChecks()
+    {
+        float open = SenseRules.HearingReach(6f, 1f, 1f, false, false, false);
+        float wall = SenseRules.HearingReach(6f, 1f, 1f, false, true, false);
+        float floor = SenseRules.HearingReach(6f, 1f, 1f, false, true, true);
+        Check(SenseRules.Hears(5f, open) && !SenseRules.Hears(5f, wall), "A wall muffles footsteps out of earshot");
+        Check(floor < wall, "A floor muffles more than a wall");
+        Check(SenseRules.HearingReach(6f, 1f, 1.4f, false, false, false) > open, "Hare ears reach further");
+        Check(SenseRules.HearingReach(20f, .5f, .5f, true, true, false) > SenseRules.HearingReach(20f, 1f, 1f, false, true, false),
+            "A thrown can ignores level/ear scaling and is only lightly muffled");
+        Check(SenseRules.LocateErrorMeters(1f, false, false, true) > SenseRules.LocateErrorMeters(1f, false, false, false),
+            "Muffled sounds are placed less precisely");
+        Check(SenseRules.LocateErrorMeters(1f, true, false, true) == 0f && SenseRules.LocateErrorMeters(1f, false, true, false) == 0f,
+            "Hare ears and can impacts are exact");
+        Check(SenseRules.SightGainMul(true) > SenseRules.SightGainMul(false), "A lit lamp makes the carrier easier to spot inside the cone");
+    }
+
+    private static void MemoryChecks()
+    {
+        Check(MemoryRules.Confidence(0f) == 1f && Math.Abs(MemoryRules.Confidence(10f) - .5f) < 1e-4f && MemoryRules.Confidence(25f) == 0f,
+            "Memory confidence decays linearly");
+        Check(!MemoryRules.ShouldForget(19f) && MemoryRules.ShouldForget(20f), "Memory is forgotten after the horizon");
+        Check(MemoryRules.OnNewLead(HfsmLayer.Hostile, false, true, 8f, 5f) == LeadResponse.Refresh,
+            "A footstep never demotes a chase; it only refreshes the lead");
+        Check(MemoryRules.OnNewLead(HfsmLayer.Hostile, true, true, 8f, 5f) == LeadResponse.Ignore, "A committed strike/recovery ignores noise");
+        Check(MemoryRules.OnNewLead(HfsmLayer.Alert, false, true, 1f, 5f) == LeadResponse.Refresh, "Same lead refreshes without re-pathing");
+        Check(MemoryRules.OnNewLead(HfsmLayer.Alert, false, true, 6f, .3f) == LeadResponse.Refresh, "Minimum dwell stops footstep thrash");
+        Check(MemoryRules.OnNewLead(HfsmLayer.Alert, false, true, 6f, 1f) == LeadResponse.Redirect, "A distinct lead after the dwell redirects");
+        Check(MemoryRules.OnNewLead(HfsmLayer.Calm, false, false, float.PositiveInfinity, 30f) == LeadResponse.Restart, "A calm monster starts investigating");
+        Check(MemoryRules.OnNewLead(HfsmLayer.Recover, false, true, 6f, 2f) == LeadResponse.Restart, "A returning monster can be drawn back");
+    }
+
+    private static void HidingChecks()
+    {
+        MonsterTraits crawler = MonsterTraits.For(MonsterKind.Crawler), warden = MonsterTraits.For(MonsterKind.Warden);
+        Check(HideCheckRules.ShouldInspect(warden, true, 9f, 18f, false, false), "A witnessed hide is always checked");
+        Check(HideCheckRules.ShouldInspect(crawler, false, 2.5f, 5f, false, false), "Crawler sniffs a spot near fresh evidence");
+        Check(!HideCheckRules.ShouldInspect(warden, false, 2.5f, 5f, false, false), "Other monsters ignore an unwitnessed spot 2.5 m away");
+        Check(!HideCheckRules.ShouldInspect(crawler, false, 2.5f, 10f, false, false), "Old evidence does not lead the Crawler to a spot");
+        Check(HideCheckRules.ShouldInspect(warden, false, 1f, 2f, false, false), "Evidence right at a spot gets it checked");
+        Check(!HideCheckRules.ShouldInspect(warden, false, 3f, 2f, false, false) && HideCheckRules.ShouldInspect(warden, false, 3f, 2f, true, true),
+            "A deliberate (Utility) check with the DDA flag reaches a bit further, still evidence-based");
+        Check(!HideCheckRules.ShouldInspect(warden, false, 8f, 1f, true, true), "No monster checks a spot far from any evidence");
+        Check(crawler.InspectSec > warden.InspectSec, "Crawler's sniff is longer (a readable warning)");
+    }
+
+    private static StrikeCheck Base() => new StrikeCheck
+    {
+        Hostile = false, Suspicion = .55f, Sees = false, Touching = true, BearingDeg = 170f, Distance = .6f,
+        Reach = MonsterTactics.AttackRangeMeters, VerticalGap = 0f, Now = 50f, CooldownUntil = 0f, SharedGraceUntil = 0f, ArrivalGraceUntil = 0f
+    };
+
+    private static void StrikeChecks()
+    {
+        StrikeCheck c = Base();
+        Check(!AttackRules.CanBeginStrike(c, out string why) && why == "turning toward touch", "A touch from behind turns the monster, it does not strike blind");
+        c.BearingDeg = 20f; c.Sees = true;
+        Check(AttackRules.CanBeginStrike(c, out _), "Face to face inside contact range starts a wind-up");
+        c = Base(); c.Touching = false; c.Sees = true; c.BearingDeg = 10f; c.Distance = 1.2f; c.Suspicion = .2f;
+        Check(!AttackRules.CanBeginStrike(c, out why) && why == "not alarmed yet", "An unalarmed monster does not strike at arm's length");
+        c.Hostile = true;
+        Check(AttackRules.CanBeginStrike(c, out _), "A chasing monster strikes in reach");
+        StrikeCheck h = c; h.PlayerHidden = true;
+        Check(!AttackRules.CanBeginStrike(h, out _), "No strike on a hidden player");
+        h = c; h.VerticalGap = 2.8f;
+        Check(!AttackRules.CanBeginStrike(h, out why) && why == "target on another floor", "No cross-floor strike");
+        h = c; h.SharedGraceUntil = 51f;
+        Check(!AttackRules.CanBeginStrike(h, out why) && why == "another monster just struck", "No chain hit from a second monster");
+        h = c; h.ArrivalGraceUntil = 52f;
+        Check(!AttackRules.CanBeginStrike(h, out _), "A just-arrived monster cannot strike");
+        h = c; h.CooldownUntil = 52f;
+        Check(!AttackRules.CanBeginStrike(h, out _), "Own cooldown blocks a new strike");
+
+        Check(AttackRules.Resolve(true, true, false, 0f, .5f, 34f) == StrikeOutcome.Wound, "Non-fatal hit wounds");
+        Check(AttackRules.Resolve(true, true, false, 0f, .3f, 34f) == StrikeOutcome.Fatal, "Hit that empties sanity is fatal");
+        Check(AttackRules.Resolve(false, true, false, 0f, .1f, 34f) == StrikeOutcome.Miss, "Out of reach at the end of the wind-up misses");
+        Check(AttackRules.Resolve(true, true, true, 0f, .1f, 34f) == StrikeOutcome.Miss, "Hiding during the wind-up makes it miss");
+        Check(AttackRules.Resolve(true, true, false, 3f, .1f, 34f) == StrikeOutcome.Miss, "Different floor at the end of the wind-up misses");
+
+        Check(AttackRules.WindupCancels(true, true, .5f, 1.4f, 0f), "Wind-up cancels when the target hides");
+        Check(AttackRules.WindupCancels(false, true, 3f, 1.4f, 0f), "Wind-up cancels when the target is far away");
+        Check(!AttackRules.WindupCancels(false, false, 1f, 1.4f, 0f), "A brief LOS blink in reach does not cancel");
+        Check(AttackRules.WindupCancels(false, false, 2f, 1.4f, 0f), "Out of sight and out of reach cancels");
+        Check(AttackRules.SharedHitGraceSec >= 2f && AttackRules.ArrivalGraceSec >= 2f, "Grace windows are long enough to react");
+    }
+
+    private static void ChargeChecks()
+    {
+        Check(ChargeRules.ShouldWind(true, 6f, .95f, 0f, true), "Bull winds a charge down a straight, clear lane");
+        Check(!ChargeRules.ShouldWind(true, 6f, .5f, 0f, true), "No charge around a corner");
+        Check(!ChargeRules.ShouldWind(true, 1.5f, 1f, 0f, true), "No charge at point-blank range");
+        Check(!ChargeRules.ShouldWind(true, 6f, 1f, 0f, false), "No charge when the lane is blocked");
+        Check(!ChargeRules.ShouldWind(false, 6f, 1f, 0f, true), "No charge without sight");
+        Check(!ChargeRules.ShouldWind(true, 6f, 1f, 3f, true), "No charge at another floor");
+        Check(ChargeRules.Connects(.5f, .3f, 0f), "A target in the lane is hit");
+        Check(!ChargeRules.Connects(.5f, 1.5f, 0f), "A sidestep out of the lane avoids the charge");
+        Check(!ChargeRules.Connects(-1f, 0f, 0f), "The bull cannot hit what is behind it");
+        Check(ChargeRules.WindupSec >= .6f && ChargeRules.Speed(3.05f) <= ChargeRules.MaxSpeed, "Charge is telegraphed and speed-capped");
+    }
+
+    private static void ExitChecks(StylePolicy policy)
+    {
+        MonsterTactics.InterceptPost(3f, 0f, 0f, 0f, out float x, out float z);
+        Check(Math.Sqrt(x * x + z * z) >= MonsterTactics.MinExitStandoffMeters - 1e-3, "Intercept post never sits on the exit");
+        MonsterTactics.InterceptPost(20f, 0f, 0f, 0f, out x, out z);
+        Check(Math.Abs(x - 8f) < 1e-3f && Math.Abs(z) < 1e-3f, "Far lead: post is 60% of the way to the exit");
+        var ctx = new TacticalContext
+        {
+            DistanceToLastKnown = 10f, MemoryAge = 6f, Suspicion = .6f, HasMemory = true, HasUnclaimedTarget = false,
+            TeammateChasing = true, DifficultyD = .7f, InterceptorEnabled = true, Policy = policy
+        };
+        Check(MonsterTactics.Evaluate(ctx).Chosen == UtilityAction.Intercept, "Interceptor picks Intercept when ready");
+        ctx.InterceptOnCooldown = true;
+        Check(MonsterTactics.Evaluate(ctx).Chosen != UtilityAction.Intercept, "Intercept cooldown stops exit camping");
+        Check(MonsterTactics.LayerOf("Charge") == HfsmLayer.Hostile, "Charge is a hostile state");
+    }
+
+    private static void SignatureChecks()
+    {
+        int charge = 0, glare = 0, exact = 0, body = 0;
+        float widestSniff = 0f, longestWindup = 0f; MonsterKind sniffer = MonsterKind.Training, lunger = MonsterKind.Training;
+        for (int k = 0; k < 6; k++)
+        {
+            MonsterTraits t = MonsterTraits.For((MonsterKind)k);
+            Check(t.Kind == (MonsterKind)k && !string.IsNullOrEmpty(t.Signature), "Traits table row " + k);
+            Check(t.WindupSec >= .35f && t.RecoverAfterMissSec > 0f && t.RecoverAfterHitSec >= 1.5f, "Every attack is telegraphed and recovers: " + k);
+            if (t.ChargeAttack) charge++;
+            if (t.GlareSlows) glare++;
+            if (t.ExactHearing) exact++;
+            if (t.FeelsBeamOnBody) body++;
+            if (t.SniffRadius > widestSniff) { widestSniff = t.SniffRadius; sniffer = t.Kind; }
+            if (t.WindupSec > longestWindup) { longestWindup = t.WindupSec; lunger = t.Kind; }
+        }
+        Check(charge == 1 && MonsterTraits.For(MonsterKind.Sentry).ChargeAttack, "Only the Sentry Bull charges");
+        Check(glare == 1 && body == 1 && MonsterTraits.For(MonsterKind.Hollow).GlareSlows, "Only the Hollow Man reacts to a beam on its body");
+        Check(exact == 1 && MonsterTraits.For(MonsterKind.Hare).ExactHearing, "Only the Hare hears exactly");
+        Check(sniffer == MonsterKind.Crawler && lunger == MonsterKind.Glutton, "Crawler sniffs widest; Glutton winds up longest");
+        MonsterTraits baseline = MonsterTraits.For(MonsterKind.Training);
+        Check(!baseline.ChargeAttack && !baseline.GlareSlows && !baseline.ExactHearing && baseline.SightMul == 1f, "RL baseline carries no signature");
+
+        Check(CueRules.CueFor("Attack", .9f, true, false) == MonsterCue.WindUp && CueRules.CueFor("Chase", 1f, false, false) == MonsterCue.Aggro,
+            "Audio cues: wind-up and aggro");
+        Check(CueRules.CueFor("Patrol", .4f, false, false) == MonsterCue.Suspicious && CueRules.CueFor("Patrol", 0f, false, false) == MonsterCue.Idle,
+            "Audio cues: suspicious vs idle");
+        Check(CueRules.CueFor("Search", .4f, false, false) == MonsterCue.Alerted && CueRules.CueFor("Retreat", 0f, false, false) == MonsterCue.Recover
+            && CueRules.CueFor("Return", 0f, false, false) == MonsterCue.Idle && CueRules.CueFor("Charge", 1f, false, true) == MonsterCue.Signature,
+            "Audio cues: alerted, recover, signature");
+
+        Check(MonsterFieldNotes.Count == 6 && MonsterFieldNotes.LampRule.Contains("No monster fears"), "Field notes cover six monsters and the lamp rule");
+        for (int i = 0; i < MonsterFieldNotes.Count; i++)
+        {
+            MonsterFieldNotes.Entry n = MonsterFieldNotes.Get(i);
+            string all = (n.Name + n.Short + n.Tell + n.Senses + n.Attack + n.Counterplay + n.Lamp).ToLowerInvariant();
+            Check(!string.IsNullOrEmpty(n.Short) && n.Short.Length <= 90 && !string.IsNullOrEmpty(n.Counterplay), "Field note " + i + " is complete and short");
+            Check(!all.Contains("flee") && !all.Contains("scare") && !all.Contains("shine your light on it"), "Field note " + i + " has no light-flee claim");
+            Check(MonsterFieldNotes.IndexOf((MonsterKind)i) == i, "Field note order matches MonsterKind " + i);
+        }
+        Check(MonsterFieldNotes.Get(5).Lamp.Contains("1.5 s") && MonsterFieldNotes.Get(4).Short.Contains("charges"), "Notes match Hollow glare and Bull charge numbers");
+
+        DifficultyProfile prev = DifficultyProfile.FromD(0f);
+        Check(Math.Abs(prev.LampNoticeMul - .85f) < 1e-4f && Math.Abs(DifficultyProfile.FromD(1f).LampNoticeMul - 1.15f) < 1e-4f
+            && DifficultyProfile.Neutral().LampNoticeMul == 1f, "Lamp notice scales gently with D, no threshold flip");
     }
 }

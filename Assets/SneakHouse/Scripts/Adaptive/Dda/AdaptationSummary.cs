@@ -52,8 +52,8 @@ namespace SneakHouse
             if (oldCans != newCans) parts.Add(string.Format(CultureInfo.InvariantCulture, "cans {0}->{1}", oldCans, newCans));
             if (oldBat != newBat) parts.Add(string.Format(CultureInfo.InvariantCulture, "batteries {0}->{1}", oldBat, newBat));
             if (oldPills != newPills) parts.Add(string.Format(CultureInfo.InvariantCulture, "pills {0}->{1}", oldPills, newPills));
-            if (before.FlashlightImmune != after.FlashlightImmune)
-                parts.Add(after.FlashlightImmune ? "light immune" : "flee flashlight");
+            if (Math.Abs(before.LampNoticeMul - after.LampNoticeMul) >= .05f)
+                parts.Add(string.Format(CultureInfo.InvariantCulture, "lamp notice x{0:0.00}->x{1:0.00}", before.LampNoticeMul, after.LampNoticeMul));
             if (before.ChecksNearbyHiding != after.ChecksNearbyHiding)
                 parts.Add(after.ChecksNearbyHiding ? "hiding checks ON" : "hiding checks OFF");
             if (before.InterceptorRole != after.InterceptorRole)

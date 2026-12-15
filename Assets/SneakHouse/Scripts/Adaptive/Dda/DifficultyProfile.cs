@@ -32,8 +32,11 @@ namespace SneakHouse
         public int ExtraSanityPills { get; }
         public float ResourceMinPatrolDistance { get; }
 
+        // Senter: pengali seberapa cepat monster yang melihat lampu menyadarinya (LightRules.NoticeRate).
+        // Kontinu dan kecil (0.85..1.15); tidak ada ambang D yang membalik reaksi terhadap cahaya.
+        public float LampNoticeMul { get; }
+
         // AI perilaku. Ambang D adalah usulan, perlu playtest.
-        public bool FlashlightImmune { get; }
         public bool ChecksNearbyHiding { get; }
         public bool InterceptorRole { get; }
         public bool AmbushUnclaimedLoot { get; }
@@ -48,7 +51,8 @@ namespace SneakHouse
                 SanityDamage = 34f;
                 MonsterDelta = ExtraCans = ExtraBatteries = ExtraSanityPills = 0;
                 ResourceMinPatrolDistance = 4f;
-                FlashlightImmune = ChecksNearbyHiding = InterceptorRole = AmbushUnclaimedLoot = false;
+                LampNoticeMul = 1f;
+                ChecksNearbyHiding = InterceptorRole = AmbushUnclaimedLoot = false;
                 Reason = reason ?? "DDA disabled (baseline)";
                 return;
             }
@@ -67,7 +71,7 @@ namespace SneakHouse
             ResourceMinPatrolDistance = Lerp(5f, 2f, d);
             ChecksNearbyHiding = d >= .5f;
             InterceptorRole = d >= .6f;
-            FlashlightImmune = d >= .75f;
+            LampNoticeMul = Lerp(.85f, 1.15f, d);
             AmbushUnclaimedLoot = d >= .8f;
             Reason = reason ?? "D=" + d.ToString("0.00");
         }

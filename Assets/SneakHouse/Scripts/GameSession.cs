@@ -72,7 +72,7 @@ namespace SneakHouse
         public ResourceSpawner ResourcesSpawner { get; private set; }
         public RunConfig ActiveRunConfig { get; private set; }
         public DifficultyProfile ActiveDifficulty => ActiveRunConfig != null ? ActiveRunConfig.Difficulty : AdaptiveDdaController.EffectiveProfile;
-        private GameObject menuShowcase;
+        private bool titleScene;
         public CampaignProgress Progress { get; private set; }
         public bool NewlyUnlocked { get; private set; }
         public int RequiredTargetCount => Level.TargetCount;
@@ -87,6 +87,7 @@ namespace SneakHouse
         private static bool reopenLevels;
         // Single notification channel: every Notify goes through this queue, the HUD draws only its current entry.
         private readonly NoticeQueue notices = new NoticeQueue();
+        private int seenTips;
         private string campaignHint, campaignReturnHint, campaignQuietHint;
         internal bool HasNotification => notices.Text != null;
         internal NoticeLevel MessageLevel => notices.Level;
@@ -134,7 +135,6 @@ namespace SneakHouse
             Scores = ScoreStore.Load();
             BestScore = Scores.BestScore(Level.Number);
             BestTime = Scores.BestTime(Level.Number);
-            PlayerPerformanceTracker.PrepareContext(LoadingExpedition ? "E:" + expeditionDay : "C:" + Level.Number, lastRunLost);
             PerformanceTracker = GetComponent<PlayerPerformanceTracker>() ?? gameObject.AddComponent<PlayerPerformanceTracker>();
             ResourcesSpawner = GetComponent<ResourceSpawner>() ?? gameObject.AddComponent<ResourceSpawner>();
             // Before any expedition reads D for its layout.
@@ -142,6 +142,7 @@ namespace SneakHouse
             if (LoadingExpedition)
             {
                 HouseProgress.BeginRun();
+                seenTips = HouseProgress.Tips;
                 LowPolyUI.PrewarmRelicIcons();
                 bool replay = expeditionSeed != 0;
                 int seed = replay ? expeditionSeed : Guid.NewGuid().GetHashCode();
@@ -163,7 +164,14 @@ namespace SneakHouse
                     ResourcesSpawner.SpawnForCampaign(this, AdaptiveDdaController.EffectiveProfile);
             }
             else
-                menuShowcase = ModularExpedition.CreateMenuShowcase(this, Guid.NewGuid().GetHashCode());
+            {
+                // The illustrated title covers the entire view. Build the first house on entry, not behind the menu.
+                titleScene = true;
+                ModularExpedition.HideAuthoredScene(this);
+                if (player != null) player.gameObject.SetActive(false);
+                Camera view = Camera.main;
+                if (view != null) view.cullingMask = 0;
+            }
             // The "last run was interrupted" banner belongs to the menu visit right after the restart.
             if (LoadingExpedition || LoadingCampaign) HouseProgress.ClearRecoveredAbandon();
             ActiveRunConfig = AdaptiveDdaController.BuildRunConfig(this, LoadingExpedition ? expeditionDay : 0);
@@ -294,8 +302,9 @@ namespace SneakHouse
             // Leaving a live expedition is recorded as abandoned (Day 1) before the scene reloads.
             if (Expedition != null && (Phase == ScreenState.Playing || Phase == ScreenState.Paused))
                 EndExpedition(RunOutcome.Abandoned, "You abandoned the expedition.");
-            if (Expedition != null || menuShowcase == null)
+            if (!titleScene)
             {
+                if (Expedition != null) AdaptiveDdaController.ResetOverride();
                 expeditionDay = 0; reopenBriefing = reopenLevels = false;
                 Time.timeScale = 1; SceneManager.LoadScene(SceneManager.GetActiveScene().name);
                 return;
@@ -311,6 +320,12 @@ namespace SneakHouse
         {
             if (Phase == ScreenState.Briefing && (Expedition != null || UnlockAll || Progress.IsUnlocked(Level.Number)) && MissionReady)
             {
+                // Briefing reloads and practice do not consume a retry.
+                if (!PracticeRun)
+                {
+                    PlayerPerformanceTracker.PrepareContext(Expedition != null ? "E:" + Expedition.Day : "C:" + Level.Number, lastRunLost);
+                    lastRunLost = false;
+                }
                 if (Expedition != null && RecordsExpedition) HouseProgress.EnterHouse(Expedition.Day);
                 Expedition?.EnterHouse();
                 SetScreen(ScreenState.Playing);
@@ -388,7 +403,7 @@ namespace SneakHouse
         // the next time its situation does.
         internal void Tip(LoopTip tip, string text)
         {
-            if (Expedition == null || HunterDecision.Looping || !ExpeditionLoop.ShouldShowTip(HouseProgress.Tips, tip)) return;
+            if (Expedition == null || HunterDecision.Looping || !ExpeditionLoop.ShouldShowTip(seenTips, tip)) return;
             notices.Push(text, NoticeLevel.Tip, Time.time, (int)tip);
             RefreshMessage();
         }
@@ -397,7 +412,8 @@ namespace SneakHouse
         {
             int tag = notices.VisibleTag;
             if (tag == 0 || notices.ShownFor(Time.time) < TipReadSeconds) return;
-            HouseProgress.SetTips(ExpeditionLoop.MarkTip(HouseProgress.Tips, (LoopTip)tag));
+            seenTips = ExpeditionLoop.MarkTip(seenTips, (LoopTip)tag);
+            if (RecordsExpedition) HouseProgress.SetTips(seenTips);
         }
         // Visual caption for a sound the player should know about. Sounds played through SoundPool/MonsterVoice are
         // captioned automatically (OnAudioCaption); call this only for a sound that bypasses them. Direction is
@@ -524,19 +540,20 @@ namespace SneakHouse
             Message = win ? "You made it out alive." : "Something caught you in the dark.";
         }
         // The only way an Endless day ends. Extracted pays marks and advances; Retreated repeats the day and house;
-        // Died and Abandoned reset to Day 1. Every outcome reaches DDA and telemetry, so quitting dodges nothing.
+        // Died and Abandoned reset to Day 1. Practice gets a difficulty summary but does not record progression or telemetry.
         // (A run cut off by closing the game is recovered at the next start: RecordRecoveredAbandon, DDA only.)
         internal void EndExpedition(RunOutcome outcome, string reason)
         {
             if (Expedition == null || (Phase != ScreenState.Playing && Phase != ScreenState.Paused)) return;
             bool won = ExpeditionLoop.IsWin(outcome);
+            bool practice = PracticeRun;
             Finished = true; Won = won;
             int day = Expedition.Day;
             Expedition.RecordResult(reason, outcome);
             nextExpeditionDay = ExpeditionLoop.NextDay(day, outcome);
             nextExpeditionSeed = ExpeditionLoop.KeepsSeed(outcome) ? Expedition.Seed : 0;
             nextExpeditionHouse = ExpeditionLoop.KeepsSeed(outcome) ? Expedition.HouseSlot : 0;
-            if (PracticeRun)
+            if (practice)
             {
                 // F3 practice is not recorded, so it cannot move the streak either: the next run is the saved day.
                 nextExpeditionDay = HouseProgress.Stats.ContinueDay;
@@ -546,8 +563,11 @@ namespace SneakHouse
             if (RecordsExpedition)
                 HouseProgress.Finish(day, outcome, Expedition.CarriedValue, Expedition.Quota, Expedition.RiteDone,
                     Expedition.Seed, Expedition.HouseSlot);
-            lastRunLost = !won;
-            if (won) PlayerPerformanceTracker.ClearRetryOnWin();
+            if (!practice)
+            {
+                lastRunLost = !won;
+                if (won) PlayerPerformanceTracker.ClearRetryOnWin();
+            }
             if (PersistRecords && !HunterDecision.Looping && PerformanceTracker != null)
             {
                 DdaOutcome ddaOutcome = outcome == RunOutcome.Extracted ? DdaOutcome.Extracted
@@ -555,8 +575,8 @@ namespace SneakHouse
                     : outcome == RunOutcome.Abandoned ? DdaOutcome.Abandoned : DdaOutcome.Caught; // tracker splits NerveLost
                 PlayerPerformance perf = PerformanceTracker.BuildSnapshot(won, !won, ddaOutcome);
                 float dBefore = ActiveDifficulty.D;
-                RecordEndlessDda(perf, day, PersistRecords, PerformanceTracker.RubberBand.LastEvent);
-                if (Telemetry != null)
+                RecordEndlessDda(perf, day, !practice, PerformanceTracker.RubberBand.LastEvent);
+                if (!practice && Telemetry != null)
                 {
                     Telemetry.LogEvent(outcome == RunOutcome.Extracted ? "Extracted" : outcome == RunOutcome.Retreated ? "Retreated"
                         : outcome == RunOutcome.Abandoned ? "Abandoned" : "Caught",
@@ -619,6 +639,7 @@ namespace SneakHouse
                 }
                 else if (Finished)
                 {
+                    if (PracticeRun) AdaptiveDdaController.ResetOverride();
                     expeditionDay = nextExpeditionDay;
                     expeditionSeed = nextExpeditionSeed;
                     expeditionHouse = nextExpeditionHouse;
@@ -654,10 +675,11 @@ namespace SneakHouse
             if (!focused) CheckpointRun();
         }
 
+        private void OnApplicationQuit() => CheckpointRun();
+
         private void OnDestroy()
         {
             Expedition?.Dispose();
-            if (menuShowcase != null) Destroy(menuShowcase);
             if (Instance == this) { Instance = null; Time.timeScale = 1; }
         }
 

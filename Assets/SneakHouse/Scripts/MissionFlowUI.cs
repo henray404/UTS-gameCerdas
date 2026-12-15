@@ -6,8 +6,11 @@ namespace SneakHouse
     public class MissionFlowUI : MonoBehaviour
     {
         private GameSession game;
-        private Texture2D cover;
-        private string campaignProgress, playLabel, endlessLabel, endlessLine;
+        private Texture2D cover, watcher;
+        private string playLabel, endlessLabel, endlessLine;
+        private GUIStyle masthead, link, utility, caption;
+        private const string StillKey = "HollowHouse.StillMenu";
+        private bool stillMenu;
         private bool showGuide, showCredits, showRecords, showPrivacy;
         // Records tabs: 0 Endless (default), 1 Campaign score, 2 Campaign speedrun.
         private int boardMode;
@@ -28,6 +31,8 @@ namespace SneakHouse
         {
             game = GetComponent<GameSession>();
             cover = Resources.Load<Texture2D>("Horror/Cover");
+            watcher = Resources.Load<Texture2D>("Horror/Watcher");
+            stillMenu = PlayerPrefs.GetInt(StillKey) != 0;
             boardLevel = game.Level.Number;
             levelMenu = new LevelSelectionUI(game);
             settings = new SettingsPanel(game.titleFont, game.bodyFont);
@@ -52,7 +57,15 @@ namespace SneakHouse
             action = LowPolyUI.ButtonStyle(game.titleFont, 30, true);
             secondary = LowPolyUI.ButtonStyle(game.titleFont, 27, false);
             left = new GUIStyle(small) { alignment = TextAnchor.MiddleLeft };
-            hero = LowPolyUI.ButtonStyle(game.titleFont, 36, true);
+            hero = LowPolyUI.ButtonStyle(game.titleFont, 32, true);
+            masthead = Label(106, LowPolyUI.Cream, game.titleFont);
+            masthead.wordWrap = false;
+            masthead.alignment = TextAnchor.MiddleLeft;
+            link = Label(32, LowPolyUI.Ink, game.bodyFont);
+            link.alignment = TextAnchor.MiddleLeft;
+            link.hover.textColor = link.active.textColor = LowPolyUI.Gold;
+            utility = new GUIStyle(link) { fontSize = 26, normal = { textColor = LowPolyUI.Muted } };
+            caption = new GUIStyle(utility) { normal = { textColor = LowPolyUI.Gold } };
             row = LowPolyUI.ButtonStyle(game.bodyFont, 21, false);
             selectedRow = LowPolyUI.ButtonStyle(game.bodyFont, 21, true);
             row.alignment = selectedRow.alignment = TextAnchor.MiddleLeft;
@@ -93,7 +106,7 @@ namespace SneakHouse
         private static string Split(float seconds) => seconds > 0 ? FormatSplit(seconds) : "-";
         private void OnGUI()
         {
-            if (game.Phase != GameSession.ScreenState.MainMenu || game.Expedition != null) campaignProgress = null;
+            if (game.Phase != GameSession.ScreenState.MainMenu || game.Expedition != null) endlessLabel = null;
             if (game.Expedition != null)
             {
                 if (expeditionUI == null) expeditionUI = new ExpeditionUI(game);
@@ -132,13 +145,9 @@ namespace SneakHouse
         }
         private bool Action(Rect rect, string label, GUIStyle style, int index)
         {
-            if (index == focus.Index)
-            {
-                Rect r = new Rect(rect.x - 5, rect.y - 5, rect.width + 10, rect.height + 10);
-                Fill(new Rect(r.x, r.y, r.width, 3), LowPolyUI.Gold); Fill(new Rect(r.x, r.yMax - 3, r.width, 3), LowPolyUI.Gold);
-                Fill(new Rect(r.x, r.y, 3, r.height), LowPolyUI.Gold); Fill(new Rect(r.xMax - 3, r.y, 3, r.height), LowPolyUI.Gold);
-            }
-            bool clicked = LowPolyUI.Button(rect, label, style);
+            if (focus.Index == index || rect.Contains(Event.current.mousePosition))
+                Fill(new Rect(rect.x - 15, rect.y + 9, 4, rect.height - 18), LowPolyUI.Gold);
+            bool clicked = GUI.Button(rect, label, style);
             if (clicked) focus.Reset(focus.Count, index);
             return clicked || activate == index;
         }
@@ -148,89 +157,69 @@ namespace SneakHouse
 
         private void MainMenu()
         {
-            if (HouseDesk.Draw(game)) { campaignProgress = null; return; }
+            TitleScene();
+            if (HouseDesk.Draw(game)) { endlessLabel = null; return; }
             if (settings.Draw((1440 - SettingsRules.PanelWidth) / 2, SettingsRules.DefaultTop)) return;
             if (showPrivacy) { Privacy(); return; }
             if (showCredits) { Credits(); return; }
             if (showGuide) { Guide(); return; }
             if (showRecords) { Records(); return; }
 #if UNITY_WEBGL && !UNITY_EDITOR
-            ReadKeys(8);
-#else
             ReadKeys(9);
+#else
+            ReadKeys(10);
 #endif
-            if (cover != null) GUI.DrawTexture(new Rect(60, 40, 756, 560), cover, ScaleMode.ScaleToFit);
-            else LowPolyUI.Title(new Rect(60, 40, 756, 560), "HOLLOW HOUSE", heading, true);
-
-            ExpeditionStats stats = HouseProgress.Stats;
-            int done = game.Progress.HighestCompleted, next = Mathf.Clamp(game.Progress.HighestUnlocked, 1, CampaignLevels.Count);
-            if (campaignProgress == null)
+            if (endlessLabel == null)
             {
-                campaignProgress = done + " of " + CampaignLevels.Count + " campaign levels complete";
-                playLabel = done == 0 ? "Campaign  \u00b7  Level 1" : done >= CampaignLevels.Count ? "Campaign  \u00b7  all levels"
-                    : "Campaign  \u00b7  Level " + next;
+                ExpeditionStats stats = HouseProgress.Stats;
+                int next = Mathf.Clamp(game.Progress.HighestUnlocked, 1, CampaignLevels.Count);
+                playLabel = game.Progress.HighestCompleted >= CampaignLevels.Count ? "Campaign  /  Replay" : "Campaign  /  Level " + next;
                 int day = stats.ContinueDay;
                 endlessLabel = stats.Runs == 0 ? "Begin Day 1" : stats.ContinueSeed != 0 ? "Retry Day " + day
-                    : day > 1 ? "Continue  \u00b7  Day " + day : "New expedition  \u00b7  Day 1";
-                endlessLine = stats.Runs == 0 ? "Day 1 teaches one monster. No upgrades needed."
-                    : "Best day " + stats.BestDay + "   \u00b7   " + HouseProgress.Credits + " marks to spend";
+                    : day > 1 ? "Continue Day " + day : "New expedition";
+                endlessLine = HouseProgress.RecoveredAbandon != null ? "Last run interrupted. Streak lost."
+                    : stats.Runs == 0 ? "Take the relics. Return to the lantern."
+                    : "Best day " + stats.BestDay + "    /    " + HouseProgress.Credits + " marks";
             }
-            RunCard(stats);
-            Card(new Rect(846, 40, 534, 820));
-            Text(880, 66, 466, 62, "Endless Expedition", heading);
-            Text(880, 128, 466, 36, endlessLine, small);
-            if (Action(new Rect(898, 178, 430, 104), endlessLabel, hero, 0)) game.StartExpedition();
-            if (Action(new Rect(898, 300, 209, 62), "Workshop", secondary, 1)) HouseDesk.Open();
-            if (Action(new Rect(1119, 300, 209, 62), "Records", secondary, 2)) OpenRecords();
 
-            Fill(new Rect(898, 392, 430, 2), new Color(.6f, .5f, .3f, .5f));
-            GUI.Label(new Rect(898, 404, 430, 30), "SIX HANDMADE LEVELS", header);
-            Text(898, 434, 430, 32, campaignProgress, left);
-            Pips(new Rect(898, 474, 430, 6));
-            if (Action(new Rect(898, 494, 430, 66), playLabel, secondary, 3)) OpenLevels();
+            Text(56, 54, 610, 139, "HOLLOW", masthead);
+            Text(56, 153, 610, 139, "HOUSE", masthead);
+            Fill(new Rect(62, 319, 42, 2), LowPolyUI.Gold);
+            Text(116, 297, 394, 42, "ENDLESS EXPEDITION", caption);
+            Text(60, 340, 580, 42, endlessLine, left);
+            if (Action(new Rect(62, 404, 399, 73), endlessLabel, hero, 0)) game.StartExpedition();
+            if (Action(new Rect(62, 501, 382, 53), playLabel, link, 1)) OpenLevels();
+            if (Action(new Rect(62, 555, 382, 53), "Workshop", link, 2)) HouseDesk.Open();
+            if (Action(new Rect(62, 609, 382, 53), "Records", link, 3)) OpenRecords();
+            if (Action(new Rect(62, 663, 382, 53), "How to play", link, 4)) showGuide = true;
+            if (Action(new Rect(62, 717, 382, 53), "Settings", link, 5)) settings.Open();
 
-            Fill(new Rect(898, 590, 430, 2), new Color(.6f, .5f, .3f, .5f));
-            if (Action(new Rect(898, 610, 209, 56), "How to Play", secondary, 4)) showGuide = true;
-            if (Action(new Rect(1119, 610, 209, 56), "Settings", secondary, 5)) settings.Open();
-            string ddaLabel = AdaptiveDdaController.DdaEnabled ? "Adaptive difficulty: ON" : "Adaptive difficulty: OFF";
-            if (Action(new Rect(898, 678, 430, 56), ddaLabel, secondary, 6))
+            Fill(new Rect(62, 800, 1316, 1), new Color(.96f, .81f, .55f, .38f));
+            string ddaLabel = AdaptiveDdaController.DdaEnabled ? "Adaptive difficulty: On" : "Adaptive difficulty: Off";
+            if (Action(new Rect(62, 813, 274, 52), ddaLabel, utility, 6))
                 AdaptiveDdaController.SetDdaEnabled(!AdaptiveDdaController.DdaEnabled);
-#if UNITY_WEBGL && !UNITY_EDITOR
-            if (Action(new Rect(898, 746, 430, 56), "Privacy", secondary, 7)) { privacyStatus = string.Empty; showPrivacy = true; }
-#else
-            if (Action(new Rect(898, 746, 209, 56), "Privacy", secondary, 7)) { privacyStatus = string.Empty; showPrivacy = true; }
-            if (Action(new Rect(1119, 746, 209, 56), "Quit", secondary, 8)) Quit();
+            if (Action(new Rect(366, 813, 218, 52), stillMenu ? "Menu motion: Off" : "Menu motion: On", utility, 7))
+            {
+                stillMenu = !stillMenu;
+                PlayerPrefs.SetInt(StillKey, stillMenu ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+            if (Action(new Rect(1130, 813, 121, 52), "Privacy", utility, 8)) { privacyStatus = string.Empty; showPrivacy = true; }
+#if !UNITY_WEBGL || UNITY_EDITOR
+            if (Action(new Rect(1300, 813, 78, 52), "Quit", utility, 9)) Quit();
 #endif
         }
-        // New players get the loop in three lines; returning players see their Endless statistics.
-        private void RunCard(ExpeditionStats stats)
+        private void TitleScene()
         {
-            Card(new Rect(60, 620, 756, 240));
-            if (stats.Runs == 0)
-            {
-                GUI.Label(new Rect(92, 640, 690, 32), "FIRST NIGHT", header);
-                Text(92, 676, 690, 170, "One monster on Day 1: the briefing shows its tell and how to avoid it.\n" +
-                    "Take relics with E until the quota bar fills, then walk back to the lantern.\n" +
-                    "Going home short is safe but repeats the day. Dying restarts at Day 1.", left);
-                return;
-            }
-            GUI.Label(new Rect(92, 640, 690, 32), "YOUR EXPEDITIONS", header);
-            if (HouseProgress.RecoveredAbandon != null && stats.Runs > 0)
-                GUI.Label(new Rect(92, 676, 690, 32), "Your last run was interrupted and counted as abandoned.", left);
-            Text(92, 712, 690, 34, "Best day " + stats.BestDay + "   \u00b7   Best haul " + stats.BestHaul +
-                "   \u00b7   Rites " + stats.Rites, left);
-            Text(92, 752, 690, 34, "Runs " + stats.Runs + "   \u00b7   Extracted " + stats.Extractions + "   \u00b7   Went home " +
-                stats.Retreats + "   \u00b7   Lost " + stats.Deaths, left);
-            Text(92, 792, 690, 34, "Marks earned " + stats.MarksEarned + "   \u00b7   Next: Day " + stats.ContinueDay, left);
-        }
-        private void Pips(Rect area)
-        {
-            float gap = 8, width = (area.width - gap * (CampaignLevels.Count - 1)) / CampaignLevels.Count;
-            for (int i = 1; i <= CampaignLevels.Count; i++)
-            {
-                Color colour = game.Progress.IsCompleted(i) ? LowPolyUI.Green : game.Progress.IsUnlocked(i) ? LowPolyUI.Gold : new Color(.22f, .29f, .29f);
-                Fill(new Rect(area.x + (i - 1) * (width + gap), area.y, width, area.height), colour);
-            }
+            if (Event.current.type != EventType.Repaint) return;
+            float width = Screen.width / GUI.matrix.m00, height = Screen.height / GUI.matrix.m11;
+            Rect full = new Rect(720 - width / 2, 450 - height / 2, width, height);
+            GUI.DrawTexture(full, cover, ScaleMode.ScaleAndCrop, false);
+            float sway = stillMenu ? 0 : Mathf.Sin(Time.unscaledTime * .65f);
+            float rise = stillMenu ? 0 : Mathf.Sin(Time.unscaledTime * 1.42f);
+            GUI.DrawTexture(new Rect(full.xMax - 406 + 7 * sway, full.yMax - 660 + 4 * rise, 425, 680), watcher);
+            if (settings.Showing || HouseDesk.IsOpen || showGuide || showRecords || showPrivacy || showCredits)
+                Fill(full, new Color(.015f, .04f, .055f, .72f));
         }
         private static string SpeedTotal(ScoreProfile scores)
         {
@@ -324,20 +313,30 @@ namespace SneakHouse
         }
         private void Guide()
         {
-            Card(new Rect(330, 50, 780, 800));
-            Text(372, 74, 696, 70, "How to Play", heading);
-            LowPolyUI.Inset(new Rect(372, 150, 696, 404));
-            Text(392, 158, 656, 388, "WASD / Arrows   -   Move          Mouse   -   Look\n" +
-                "Shift   -   Sprint          Ctrl / C   -   Sneak (silent)\n" +
-                "E   -   Take, use, extract at the porch\n" +
-                "1-4 / Wheel   -   Active slot          G   -   Drop it\n" +
-                "Q   -   Throw a can          F   -   Hide / leave\n" +
-                "T   -   Flashlight          Esc   -   Pause\n" +
-                "Endless: fill the quota, return to the lantern.\n" +
-                "Short of quota you may go home: the day repeats.", left);
-            if (Button(new Rect(490, 574, 460, 58), "Volume & Captions", false)) settings.Open();
-            if (Button(new Rect(490, 648, 460, 58), "Credits", false)) showCredits = true;
-            if (Button(new Rect(490, 722, 460, 64), "Back", false) || Back()) showGuide = false;
+            Card(new Rect(225, 80, 990, 740));
+            Text(270, 108, 900, 64, "How to play", heading);
+            Text(270, 180, 900, 42, "Meet your quota. Return to the porch lantern and press E.", body);
+            Text(270, 222, 900, 42, "Leave short to retry the day. Get caught and restart at Day 1.", small);
+            Binding(290, 296, "WASD", "Move");
+            Binding(290, 366, "Mouse", "Look");
+            Binding(290, 436, "Shift", "Sprint");
+            Binding(290, 506, "Ctrl / C", "Sneak");
+            Binding(290, 576, "F", "Hide / leave");
+            Binding(744, 296, "E", "Take / use / extract");
+            Binding(744, 366, "1–4 / Scroll", "Select item");
+            Binding(744, 436, "G", "Drop item");
+            Binding(744, 506, "Q", "Throw a can");
+            Binding(744, 576, "T", "Flashlight");
+            Text(270, 643, 900, 40, "Esc   /   Pause or go back", small);
+            if (Button(new Rect(286, 709, 286, 63), "Audio & captions", false)) settings.Open();
+            if (Button(new Rect(584, 709, 250, 63), "Credits", false)) showCredits = true;
+            if (Button(new Rect(846, 709, 304, 63), "Back") || Back()) showGuide = false;
+        }
+        private void Binding(float x, float y, string keys, string meaning)
+        {
+            LowPolyUI.Inset(new Rect(x, y, 154, 54));
+            Text(x, y, 154, 54, keys, small);
+            Text(x + 174, y, 248, 54, meaning, left);
         }
         private void Credits()
         {
@@ -392,7 +391,7 @@ namespace SneakHouse
             Text(390, 548, 660, 112, game.MissionReady ? level.TacticalHint : game.MissionIssue, small);
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && game.MissionReady;
-            if (Button(new Rect(380, 688, 330, 76), "Enter House") || Confirm()) game.BeginMission();
+            if (Button(new Rect(380, 688, 330, 76), "Enter House") || (GUI.enabled && Confirm())) game.BeginMission();
             GUI.enabled = enabled;
             if (Button(new Rect(730, 688, 330, 76), "Levels", false)) OpenLevels();
         }

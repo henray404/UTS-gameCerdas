@@ -79,8 +79,8 @@ namespace SneakHouse
             if (title != null) return;
             title = Label(42, game.titleFont, TextAnchor.MiddleCenter);
             name = Label(24, game.bodyFont, TextAnchor.MiddleCenter);
-            map = Label(21, game.bodyFont, TextAnchor.MiddleCenter);
-            count = Label(22, game.bodyFont, TextAnchor.MiddleLeft);
+            map = Label(25, game.bodyFont, TextAnchor.MiddleCenter);
+            count = Label(25, game.bodyFont, TextAnchor.MiddleLeft);
             detail = Label(27, game.bodyFont, TextAnchor.MiddleLeft);
             hint = Label(24, game.bodyFont, TextAnchor.MiddleLeft);
             introduction = Label(25, game.bodyFont, TextAnchor.MiddleCenter);
@@ -96,7 +96,7 @@ namespace SneakHouse
             Styles(); HandleNavigation();
             LowPolyUI.Board(new Rect(48, 70, 1344, 770));
             LowPolyUI.Title(new Rect(80, 88, 1280, 70), "The Estate", title, true);
-            GUI.Label(new Rect(84, 164, 1272, 36), "Choose your next escape. Complete each contract to open the next.",
+            GUI.Label(new Rect(84, 164, 1272, 36), "Escape to unlock the next level.",
                 introduction);
             for (int i = 1; i <= CampaignLevels.Count; i++) DrawCard(CampaignLevels.Get(i));
             DrawDetail(CampaignLevels.Get(selectedLevel));
@@ -131,12 +131,11 @@ namespace SneakHouse
             LowPolyUI.Inset(new Rect(x + 148, rect.y + 15, 38, 38));
             DrawSymbol(new Rect(x + 154, rect.y + 21, 26, 26), status,
                 status == 1 ? LowPolyUI.Red : LowPolyUI.Green);
-            DrawMap(new Rect(x + 12, rect.y + 66, 178, 134), level.Number, status == 1);
-            DrawText(new Rect(x + 12, rect.y + 210, 178, 58), level.Name, name, ink);
-            DrawSymbol(new Rect(x + 22, rect.y + 274, 25, 25), 3, ink);
-            DrawText(new Rect(x + 56, rect.y + 269, 134, 36),
-                level.Guards + (level.Guards == 1 ? " MONSTER" : " MONSTERS"), count, ink);
-            DrawText(new Rect(x + 12, rect.y + 308, 178, 30), level.MapName, map, ink);
+            DrawMap(new Rect(x + 12, rect.y + 66, 178, 142), level.Number, status == 1);
+            DrawText(new Rect(x + 8, rect.y + 216, 186, 66), level.Name, name, ink);
+            DrawSymbol(new Rect(x + 25, rect.y + 295, 25, 25), 3, ink);
+            DrawText(new Rect(x + 55, rect.y + 288, 144, 40),
+                level.Guards + (level.Guards == 1 ? " monster" : " monsters"), count, ink);
         }
 
         private void DrawMap(Rect rect, int number, bool locked)
@@ -160,12 +159,10 @@ namespace SneakHouse
             LowPolyUI.Inset(new Rect(84, 596, 1272, 128));
             int status = Status(level.Number);
             DrawSymbol(new Rect(106, 618, 32, 32), status, status == 1 ? LowPolyUI.Red : LowPolyUI.Green);
-            DrawText(new Rect(156, 606, 656, 38), "LEVEL " + level.Number + "  /  " + level.Name, detail, LowPolyUI.Ink);
+            DrawText(new Rect(156, 613, 570, 42), level.MapName, detail, LowPolyUI.Ink);
             string floors = level.ShellIndex == 3 ? "2 floors" : "1 floor";
-            DrawText(new Rect(156, 648, 656, 28), level.TargetCount + (level.TargetCount == 1 ? " item" : " items") +
-                "   /   " + level.Cans + (level.Cans == 1 ? " can" : " cans") + "   /   " + floors, hint, LowPolyUI.Ink);
-            DrawText(new Rect(156, 682, 656, 26), "Difficulty: " + level.DifficultyScore.ToString("0") +
-                " / 100   |   Pace: " + MissionFlowUI.FormatTime(level.ReferenceSeconds) + " (bonus only)", map, LowPolyUI.Muted);
+            DrawText(new Rect(156, 659, 570, 42), level.TargetCount + (level.TargetCount == 1 ? " item" : " items") +
+                "   /   " + level.Cans + (level.Cans == 1 ? " can" : " cans") + "   /   " + floors, hint, LowPolyUI.Muted);
             DrawText(new Rect(752, 600, 576, 120), level.TacticalHint, hint, LowPolyUI.Ink);
         }
 

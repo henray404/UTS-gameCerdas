@@ -68,6 +68,7 @@ trap 'rm -rf -- "$test_dir"' EXIT
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/ModularGrid.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/WeightedPicker.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/GridSpawnPlan.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/EstateLayoutRules.cs" \
     "$project_dir/Tests/ModularGridTests.cs"
 "$mono_dir/mono" "$test_dir/modular-grid-tests.exe"
 "$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \

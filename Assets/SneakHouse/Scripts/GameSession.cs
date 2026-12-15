@@ -145,6 +145,7 @@ namespace SneakHouse
                     replay ? dayPreviousTopology : lastExpeditionTopology);
                 if (!replay) dayPreviousTopology = lastExpeditionTopology;
                 if (Expedition.Layout != null) lastExpeditionTopology = Expedition.Layout.Topology;
+                if (!replay && Expedition.Layout != null && RecordsExpedition) HouseProgress.ReserveSeed(expeditionDay, seed);
             }
             else if (LoadingCampaign)
             {
@@ -300,7 +301,9 @@ namespace SneakHouse
                 SetScreen(ScreenState.Playing);
             }
         }
-        private bool RecordsExpedition => PersistRecords && !HunterDecision.Looping && !TelemetryCollectionMode;
+        // A forced F3 demo difficulty is practice: it does not advance the saved streak, marks or personal bests.
+        private bool RecordsExpedition => PersistRecords && !HunterDecision.Looping && !TelemetryCollectionMode &&
+                                          AdaptiveDdaController.OverrideMode == DdaOverrideMode.Auto;
         private bool AutoPauseAllowed => !Application.isBatchMode && !HunterDecision.Looping && !TelemetryCollectionMode &&
             (player == null || !player.externalControl);
 

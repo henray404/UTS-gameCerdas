@@ -72,6 +72,16 @@ namespace SneakHouse
             PlayerPrefs.Save();
         }
 
+        // A freshly rolled house is saved as soon as it exists, so backing out of the briefing (Main Menu, then
+        // Continue) brings back the same house and roster instead of a free reroll. Finish() replaces it per outcome.
+        internal static void ReserveSeed(int day, int seed)
+        {
+            if (seed == 0 || ExpeditionLoop.ClampDay(day) != Stats.ContinueDay || Stats.PendingSeed == seed) return;
+            Stats.PendingSeed = seed;
+            PlayerPrefs.SetInt(RunPrefix + "PendingSeed", seed);
+            PlayerPrefs.Save();
+        }
+
         internal static bool Buy(Gear gear)
         {
             int price = Cost(gear);

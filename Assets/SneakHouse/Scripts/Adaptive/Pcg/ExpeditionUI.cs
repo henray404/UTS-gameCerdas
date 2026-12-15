@@ -32,6 +32,14 @@ namespace SneakHouse
         {
             if (title == null) CreateStyles();
             bool live = game.Phase == GameSession.ScreenState.Playing;
+            // Leaving the pause card (resume, death, menu) discards a half-open abandon confirmation, the settings card
+            // and the pause focus, so the next pause always opens on "Resume".
+            if (game.Phase != GameSession.ScreenState.Paused)
+            {
+                confirmAbandon = false;
+                settings?.Close();
+                if (focusScreen == GameSession.ScreenState.Paused) focusScreen = (GameSession.ScreenState)(-1);
+            }
             Matrix4x4 previous = GUI.matrix;
             try
             {
@@ -48,7 +56,6 @@ namespace SneakHouse
                     (Screen.height - 900 * scale) / 2, 0), Quaternion.identity, Vector3.one * scale);
                 if (!live)
                 {
-                    if (game.Phase != GameSession.ScreenState.Paused) { confirmAbandon = false; settings?.Close(); }
                     if (game.Phase == GameSession.ScreenState.Results && HouseDesk.Draw(game)) { }
                     else Menu(run, run.DebugVisible ? 98 : 360);
                 }
@@ -190,7 +197,7 @@ namespace SneakHouse
             else GUI.Label(new Rect(x + 44, 220, 632, 300), "No playable layout was selected.\n" +
                 (string.IsNullOrEmpty(run.ResultReason) ? game.Message : run.ResultReason), body);
             if (run.DebugVisible)
-                GUI.Label(new Rect(x + 36, 620, 648, 34), AdaptiveDebugUI.DifficultyLabel(run.TargetDifficulty) + "   /   F3 Reroll difficulty", small);
+                GUI.Label(new Rect(x + 36, 620, 648, 34), AdaptiveDebugUI.DifficultyLabel(run.TargetDifficulty) + (AdaptiveDdaController.OverrideMode == DdaOverrideMode.Auto ? "   /   F3 Demo difficulty" : "   /   F3 Demo difficulty: practice, not recorded"), small);
             if (Action(new Rect(x + 44, 724, 360, 80), ready ? "Enter the house" : "Reroll", primary, 0))
             {
                 if (ready) game.BeginMission();

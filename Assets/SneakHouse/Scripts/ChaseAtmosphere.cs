@@ -82,7 +82,7 @@ namespace SneakHouse
 
             if (BeingChased && !previousChase && clock >= nextSting)
             {
-                if (sting != null && sting.clip != null) { sting.volume = soundVolume * .38f; sting.Play(); }
+                if (sting != null && sting.clip != null) { sting.volume = soundVolume * .38f * AudioSettingsStore.Gain(AudioBus.Sfx); sting.Play(); }
                 accentSince = clock; nextSting = clock + 10;
             }
             previousChase = BeingChased;
@@ -109,7 +109,7 @@ namespace SneakHouse
         private void Loop(AudioSource source, float volume, float pitch)
         {
             if (source == null || source.clip == null) return;
-            source.volume = volume * soundVolume; source.pitch = pitch;
+            source.volume = volume * soundVolume * AudioSettingsStore.Gain(AudioBus.Sfx); source.pitch = pitch;
             if (Intensity > .008f) { if (!source.isPlaying && !audioPaused) source.Play(); }
             else if (source.isPlaying) source.Stop();
         }
@@ -119,7 +119,8 @@ namespace SneakHouse
             Loop(breathing, Intensity * .3f, Mathf.Lerp(.97f, 1.1f, Intensity));
             Loop(drone, Intensity * .14f, 1);
         }
-        private AudioSource[] Sources => new[] { heartbeat, breathing, drone, sting };
+        private AudioSource[] sources;
+        private AudioSource[] Sources => sources ??= new[] { heartbeat, breathing, drone, sting };
         private void PauseAudio(bool paused)
         {
             if (audioPaused == paused) return;

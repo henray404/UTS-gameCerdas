@@ -26,10 +26,11 @@ namespace SneakHouse
         private GameSession game;
         private HorrorDirector director;
         private ChaseAtmosphere atmosphere;
-        private AudioClip[] scares;
-        private AudioClip jumpscare, clockwork, receiver, frames, folios, shrine, ironWind, satchel, latch;
-        private AudioSource distant, roomVoice, handVoice, scream, hauntVoice;
-        private AudioClip falseStep, doorCreak;
+        private AudioClip jumpscare, clockwork, receiver, frames, folios, shrine, ironWind;
+        private AudioSource roomVoice, scream;
+        private static readonly CueDef HauntDoor = new CueDef("haunt-door", new[] { "Scares/door-creak" }, CueRole.Scare,
+            AudioBus.Ambience, -4f, 2.2f, 14f, 0f, "A door swings by itself");
+        private readonly System.Random scareRandom = new System.Random();
         private Vector3 falseStepOrigin, falseStepStride;
         private int falseStepIndex = FalseStepCount;
         private float nextFalseStep;
@@ -37,9 +38,12 @@ namespace SneakHouse
         private System.Random landmarkRandom;
         private RenderTexture lastSight;
         private float nextScare, nextProbe, caughtAt = -100;
-        private float mixDuck = 1, distantGain, roomGain, wallGain = 1;
-        private int architecture, lastScare = -1, previousLoot;
-        private bool playing, caughtShown, exitConfirmed;
+        private float mixDuck = 1, roomGain, wallGain = 1, previousCharge = -1f, previousSanity = -1f;
+        private int architecture, lastScare = -1, previousLoot, previousEnemies;
+        private bool playing, caughtShown, exitConfirmed, riteDone, extractOpen;
+
+        public int ScaresPlayed { get; private set; }
+        public int ScaresSuppressed { get; private set; }
 
         private void Awake()
         {
@@ -71,7 +75,6 @@ namespace SneakHouse
 
         private void PrepareMissionAudio()
         {
-            scares = Resources.LoadAll<AudioClip>(AudioPath + "Scares");
             jumpscare = Resources.Load<AudioClip>(AudioPath + "jumpscare");
             clockwork = Resources.Load<AudioClip>(AudioPath + "estate-clockwork");
             receiver = Resources.Load<AudioClip>(AudioPath + "estate-receiver");
@@ -79,12 +82,8 @@ namespace SneakHouse
             folios = Resources.Load<AudioClip>(AudioPath + "estate-folios");
             shrine = Resources.Load<AudioClip>(AudioPath + "estate-votive");
             ironWind = Resources.Load<AudioClip>(AudioPath + "estate-iron-wind");
-            satchel = Resources.Load<AudioClip>(AudioPath + "estate-satchel");
-            latch = Resources.Load<AudioClip>(AudioPath + "estate-latch");
 
-            distant = Voice("Distant scare voice", 1, 3, 30);
             roomVoice = Voice("Estate landmark voice", 1, 1.6f, 7);
-            handVoice = Voice("Estate interaction voice", 0, 1, 5);
             scream = Voice("Caught voice", 0, 1, 5);
             scream.ignoreListenerPause = true;
 
@@ -171,18 +170,15 @@ namespace SneakHouse
                 if (!playing)
                 {
                     if (roomVoice == null) PrepareMissionAudio();
-                    previousLoot = game.Expedition != null ? game.Expedition.CarriedValue : game.Collected;
-                    exitConfirmed = game.Expedition != null && game.Expedition.ConfirmingExit;
+                    SnapshotInteraction();
                     playing = true;
                 }
                 float targetDuck = AmbienceDuck(game, atmosphere);
                 mixDuck = Mathf.MoveTowards(mixDuck, targetDuck, Time.deltaTime * (targetDuck < mixDuck ? 9 : 1.4f));
-                distant.volume = distantGain * mixDuck;
-                handVoice.volume = Mathf.Lerp(.6f, 1, mixDuck);
                 if (Time.time >= nextScare)
                 {
-                    // Chases already have their own soundtrack; keep unexplained scares for quieter moments.
-                    if (targetDuck == ChaseDuck) Schedule(.4f);
+                    // Chases, suspicious monsters and recent monster cues own the soundscape; scares wait for quiet.
+                    if (!ScareAllowed(targetDuck)) { ScaresSuppressed++; Schedule(.4f); }
                     else { PlayScare(); Schedule(1); }
                 }
                 UpdateLandmark();
@@ -196,7 +192,10 @@ namespace SneakHouse
             {
                 caughtShown = true; caughtAt = Time.unscaledTime;
                 CaptureAttacker();
-                if (jumpscare != null) scream.PlayOneShot(jumpscare, 1);
+                // Capped to +6 dB over the chase bed (it used to land ~+13 dB over it, ~+19 dB over exploration).
+                float gain = AudioRules.CappedGain(AudioRules.JumpscareClipLufs, 1f, AudioRules.ChaseBedLufs,
+                    AudioRules.JumpscareHeadroomDb) * AudioSettingsStore.Gain(AudioBus.Sfx);
+                if (jumpscare != null) scream.PlayOneShot(jumpscare, gain);
                 if (director != null) director.Flicker(jumpscareSeconds);
             }
         }
@@ -236,31 +235,77 @@ namespace SneakHouse
                         roomVoice.maxDistance = landmark.Range;
                         roomVoice.pitch = .96f + (float)landmarkRandom.NextDouble() * .08f;
                         roomVoice.clip = landmark.Clip;
-                        roomVoice.volume = roomGain * mixDuck;
+                        roomVoice.volume = roomGain * mixDuck * AudioSettingsStore.Gain(AudioBus.Ambience);
                         roomVoice.Play();
                     }
                 }
             }
             if (sounding)
-                roomVoice.volume = Mathf.MoveTowards(roomVoice.volume, roomGain * mixDuck * wallGain, Time.deltaTime * 6);
+                roomVoice.volume = Mathf.MoveTowards(roomVoice.volume,
+                    roomGain * mixDuck * wallGain * AudioSettingsStore.Gain(AudioBus.Ambience), Time.deltaTime * 6);
         }
 
-        private void UpdateInteraction()
+        private void SnapshotInteraction()
         {
             ModularExpedition expedition = game.Expedition;
+            previousLoot = expedition != null ? expedition.CarriedValue : game.Collected;
+            exitConfirmed = expedition != null && expedition.ConfirmingExit;
+            riteDone = expedition == null || expedition.ObjectiveComplete;
+            extractOpen = expedition != null && expedition.CanExtract;
+            previousEnemies = expedition != null ? expedition.ActiveEnemies : 0;
+            previousCharge = expedition != null ? expedition.Charge : -1f;
+            previousSanity = expedition != null ? expedition.Sanity : -1f;
+        }
+
+        // Event cues are read from state changes, so no other area has to call into audio.
+        private void UpdateInteraction()
+        {
+            SoundPool pool = SoundPool.Active;
+            ModularExpedition expedition = game.Expedition;
+            Transform player = game.player.transform;
             int loot = expedition != null ? expedition.CarriedValue : game.Collected;
             bool confirming = expedition != null && expedition.ConfirmingExit;
-            if (confirming && !exitConfirmed && latch != null) handVoice.PlayOneShot(latch, .66f);
-            else if (loot > previousLoot && satchel != null) handVoice.PlayOneShot(satchel, .58f);
+            if (pool != null)
+            {
+                if (confirming && !exitConfirmed) PlayEvent(pool, "exit-confirm", player.position);
+                else if (loot > previousLoot) PlayEvent(pool, "loot-pick", player.position);
+                else if (loot < previousLoot && expedition != null) PlayEvent(pool, "loot-drop", player.position + player.forward * .9f);
+            }
             previousLoot = loot;
             exitConfirmed = confirming;
+            if (expedition == null || pool == null) return;
+
+            if (!riteDone && expedition.ObjectiveComplete) PlayEvent(pool, "ritual-done", player.position);
+            riteDone = expedition.ObjectiveComplete;
+            if (!extractOpen && expedition.CanExtract && expedition.Layout != null)
+                PlayEvent(pool, "extract-ready", expedition.Layout.Exit + Vector3.up * 1.6f);
+            extractOpen = expedition.CanExtract;
+            int enemies = expedition.ActiveEnemies;
+            if (enemies > previousEnemies && enemies - 1 < game.guards.Length && game.guards[enemies - 1] != null)
+                PlayEvent(pool, "monster-arrives", game.guards[enemies - 1].transform.position + Vector3.up);
+            previousEnemies = enemies;
+            float charge = expedition.Charge, sanity = expedition.Sanity;
+            if (previousCharge >= 0f && charge > previousCharge + .2f) PlayEvent(pool, "battery", player.position);
+            else if (previousCharge >= .2f && charge < .2f) PlayEvent(pool, "low-battery", player.position);
+            if (previousSanity >= 0f && sanity > previousSanity + .2f) PlayEvent(pool, "pills", player.position);
+            previousCharge = charge;
+            previousSanity = sanity;
         }
+
+        private static void PlayEvent(SoundPool pool, string id, Vector3 position) => pool.Play(AudioRules.EventCue(id), position);
+
+        // The memorial bell is an AI noise (24 m). Play it from the same point with the same range.
+        private void OnNoise(Vector3 point, float radius, string kind)
+        {
+            if (kind == "Memorial bell" && SoundPool.Active != null && game.Phase == GameSession.ScreenState.Playing)
+                SoundPool.Active.Play(AudioRules.EventCue("memorial-bell"), point + Vector3.up);
+        }
+
+        private void OnEnable() { GameSession.Noise += OnNoise; }
 
         private void StopEstateAudio()
         {
-            distant.Stop();
             roomVoice.Stop();
-            handVoice.Stop();
             StopHauntAudio();
             playing = false;
             mixDuck = 1;
@@ -268,15 +313,14 @@ namespace SneakHouse
 
         internal void PlayHauntDoor(Vector3 position)
         {
-            if (doorCreak == null) doorCreak = Resources.Load<AudioClip>(AudioPath + "Scares/door-creak");
-            if (doorCreak != null) PlayHauntClip(doorCreak, position, .92f, .68f);
+            SoundPool.Active?.Play(HauntDoor, position, 0f, .92f);
         }
 
+        // Haunt footsteps use their own airy ghost-step pool: never the player's or a monster's steps,
+        // so a scare can never be mistaken for (or teach the player to ignore) a real approach.
         internal bool TryPlayFalseFootsteps(Vector3 origin, Vector3 stride)
         {
-            if (falseStep == null && game.player.TryGetComponent(out FootstepAudio walker) && walker.steps != null)
-                falseStep = walker.steps.clip;
-            if (falseStep == null) return false;
+            if (SoundPool.Active == null || SoundPool.Clip(AudioRules.GhostSteps.Clips[0]) == null) return false;
             falseStepOrigin = origin;
             falseStepStride = stride;
             falseStepIndex = 0;
@@ -287,45 +331,46 @@ namespace SneakHouse
         private void PlayFalseStep()
         {
             Vector3 position = falseStepOrigin + falseStepIndex * falseStepStride;
-            AudioClip clip = FootstepSurface.ClipAt(position, falseStepIndex, falseStep);
             nextFalseStep = Time.time + (falseStepIndex == 0 ? .48f : .37f);
-            PlayHauntClip(clip, position + Vector3.up * .18f, .89f + .06f * falseStepIndex, .79f);
+            SoundPool.Active?.Play(AudioRules.GhostSteps, position + Vector3.up * .18f, 0f, .96f + .03f * falseStepIndex,
+                caption: falseStepIndex == 0);
             falseStepIndex++;
-        }
-
-        private void PlayHauntClip(AudioClip clip, Vector3 position, float pitch, float volume)
-        {
-            if (hauntVoice == null) hauntVoice = Voice("Expedition haunt voice", 1, 2.2f, 14);
-            Vector3 eye = game.player.transform.position + Vector3.up * 1.3f;
-            bool occluded = Physics.Linecast(eye, position, architecture, QueryTriggerInteraction.Ignore);
-            hauntVoice.transform.position = position;
-            hauntVoice.pitch = pitch;
-            hauntVoice.volume = volume * mixDuck * (occluded ? .52f : 1f);
-            hauntVoice.clip = clip;
-            // Audio only: never publish these footsteps to guard hearing.
-            hauntVoice.Play();
         }
 
         internal void StopHauntAudio()
         {
             falseStepIndex = FalseStepCount;
-            if (hauntVoice != null) hauntVoice.Stop();
+        }
+
+        private bool ScareAllowed(float targetDuck)
+        {
+            if (targetDuck == ChaseDuck) return false;
+            SoundPool pool = SoundPool.Active;
+            if (pool == null || pool.Gate.IsQuiet(Time.time)) return false;
+            foreach (GuardBrain guard in game.guards)
+                if (guard != null && guard.isActiveAndEnabled && (guard.Suspicion > .3f || (guard.State != GuardBrain.Mode.Patrol && guard.State != GuardBrain.Mode.Return)))
+                    return false;
+            return true;
         }
 
         public void PlayScare()
         {
-            if (!playing || scares.Length == 0 || game.Phase != GameSession.ScreenState.Playing) return;
-            int pick = Random.Range(0, scares.Length);
-            if (scares.Length > 1 && pick == lastScare) pick = (pick + 1) % scares.Length;
+            SoundPool pool = SoundPool.Active;
+            if (!playing || pool == null || game.Phase != GameSession.ScreenState.Playing) return;
+            int pick = AudioRules.NextClip(AudioRules.Scares.Length, lastScare, scareRandom.NextDouble());
             lastScare = pick;
-            Vector2 around = Random.insideUnitCircle.normalized * Random.Range(scareDistance.x, scareDistance.y);
-            distant.transform.position = game.player.transform.position + new Vector3(around.x, 1.2f, around.y);
-            distant.pitch = Random.Range(.88f, 1.05f);
-            distant.clip = scares[pick];
-            distantGain = Random.Range(.55f, .9f);
-            distant.volume = distantGain * mixDuck;
-            distant.Play();
-            if (director != null && Random.value < .35f) director.Flicker(Random.Range(.4f, 1));
+            // Prefer a point behind a wall: "somewhere else in the house", never a voice inside the player's room.
+            Vector3 eye = game.player.transform.position + Vector3.up * 1.2f, position = eye;
+            for (int attempt = 0; attempt < 4; attempt++)
+            {
+                float angle = (float)scareRandom.NextDouble() * Mathf.PI * 2f;
+                float distance = Mathf.Lerp(scareDistance.x, scareDistance.y, (float)scareRandom.NextDouble());
+                position = eye + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
+                if (Physics.Linecast(eye, position, architecture, QueryTriggerInteraction.Ignore)) break;
+            }
+            if (!pool.Play(AudioRules.Scares[pick], position, 0f, .9f + .14f * (float)scareRandom.NextDouble())) return;
+            ScaresPlayed++;
+            if (director != null && scareRandom.NextDouble() < .35) director.Flicker(Random.Range(.4f, 1));
         }
 
         // Photograph the real attacker once. The rush uses a cropped still, not another camera per frame.
@@ -420,6 +465,7 @@ namespace SneakHouse
 
         private void OnDisable()
         {
+            GameSession.Noise -= OnNoise;
             if (playing) StopEstateAudio();
             else StopHauntAudio();
             if (scream != null) scream.Stop();

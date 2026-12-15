@@ -87,7 +87,7 @@ namespace SneakHouse
             mixDuck = Mathf.MoveTowards(mixDuck, targetDuck, Time.deltaTime * (targetDuck < mixDuck ? 9 : 1.4f));
             bool indoors = shell != null && shell.Current != null && shell.Contains(game.player.transform.position);
             windExposure = Mathf.MoveTowards(windExposure, indoors ? .22f : 1f, Time.deltaTime * 2);
-            float gain = ambienceVolume * mixDuck;
+            float gain = ambienceVolume * mixDuck * AudioSettingsStore.Gain(AudioBus.Ambience);
             if (wind != null) wind.volume = .13f * gain * windExposure;
             if (water != null) water.volume = .34f * gain * windExposure;
             if (birds != null)

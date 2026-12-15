@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using SneakHouse;
+
+// Pure audio rules (Scripts/Audio/AudioRules.cs). Optional argument: project directory, to check that every
+// referenced Resources clip exists with exact (Linux) case and a valid .meta.
+public static class AudioRulesTests
+{
+    private static int checks;
+    private static void Check(bool condition, string message)
+    {
+        checks++;
+        if (!condition) throw new Exception(message);
+    }
+    private static bool Near(float a, float b, float eps = 1e-3f) => Math.Abs(a - b) <= eps;
+
+    private static IEnumerable<CueDef> MonsterCues()
+    {
+        foreach (MonsterVoiceKind kind in Enum.GetValues(typeof(MonsterVoiceKind)))
+            foreach (MonsterSoundState state in Enum.GetValues(typeof(MonsterSoundState)))
+            {
+                CueDef cue = AudioRules.MonsterCue(kind, state);
+                if (cue != null) yield return cue;
+            }
+    }
+
+    private static IEnumerable<string> StepClips()
+    {
+        foreach (StepSurface surface in Enum.GetValues(typeof(StepSurface)))
+            for (int i = 0; i < AudioRules.StepPoolSize(surface); i++) yield return AudioRules.StepPool(surface) + "-" + i;
+        foreach (MonsterVoiceKind kind in Enum.GetValues(typeof(MonsterVoiceKind)))
+            for (int i = 0; i < 3; i++) yield return AudioRules.MonsterStepPool(kind) + "-" + i;
+    }
+
+    private static IEnumerable<CueDef> AllCues() =>
+        MonsterCues().Concat(AudioRules.Scares).Concat(AudioRules.Events)
+            .Concat(new[] { AudioRules.GhostSteps, AudioRules.InteriorBed, AudioRules.ExteriorBed });
+
+    public static int Main(string[] args)
+    {
+        // ---- volume mapping
+        Check(AudioRules.SliderToGain(0f) == 0f, "Slider 0 is silence");
+        Check(Near(AudioRules.SliderToGain(1f), 1f), "Slider 1 is unity gain");
+        Check(Near(AudioRules.SliderToGain(.5f), .1f), "Slider .5 is -20 dB");
+        Check(AudioRules.SliderToGain(-3f) == 0f && Near(AudioRules.SliderToGain(4f), 1f), "Slider clamps");
+        Check(AudioRules.SliderToGain(float.NaN) == 0f, "NaN slider is silence, not NaN volume");
+        float last = -1f;
+        for (int i = 0; i <= 20; i++)
+        {
+            float g = AudioRules.SliderToGain(i / 20f);
+            Check(g >= last, "Slider mapping is monotonic at " + i);
+            last = g;
+        }
+        Check(Near(AudioRules.GainToDb(AudioRules.DbToGain(-12f)), -12f), "dB round trip");
+
+        // ---- player step loudness follows the AI noise radius
+        float run = AudioRules.PlayerStepGain(false, true, 3.2f, 6f);
+        float walk = AudioRules.PlayerStepGain(false, false, 3.2f, 6f);
+        float sneak = AudioRules.PlayerStepGain(true, false, 3.2f, 6f);
+        Check(sneak > 0f && sneak < walk && walk < run, "sneak < walk < run");
+        Check(Near(walk / run, 3.2f / 6f), "walk/run gain equals walk/run noise radius");
+        Check(Near(run, AudioRules.DbToGain(AudioRules.PlayerStepLevelDb)), "running uses the measured step level");
+        Check(Near(AudioRules.GainToDb(sneak / run), AudioRules.SneakStepDb), "sneak sits 14 dB under running");
+        Check(AudioRules.PlayerStepGain(false, false, 4.5f, 6f) > walk, "a louder walking radius (tuning) is audible too");
+        Check(AudioRules.PlayerStepGain(false, false, 0f, 6f) >= sneak, "walking is never quieter than sneaking");
+
+        // ---- distance + occlusion share the AI wall factor
+        Check(Near(AudioRules.WallHearingFactor, .65f), "same factor as GuardBrain.Hear (.65)");
+        Check(AudioRules.DistanceGain(10f, 1f, 14f, false) > 0f, "open line: audible at 10 m of 14");
+        Check(AudioRules.DistanceGain(10f, 1f, 14f, true) == 0f, "behind a wall: 14 * .65 = 9.1 m range");
+        Check(AudioRules.DistanceGain(9f, 1f, 14f, true) > 0f, "behind a wall: just inside the shortened range");
+        Check(AudioRules.DistanceGain(.5f, 1f, 14f, false) == 1f && AudioRules.DistanceGain(.5f, 1f, 14f, true) < 1f,
+            "a wall still muffles at point blank");
+        Check(AudioRules.DistanceGain(100f, 1f, 0f, false) == 1f, "2D cues ignore distance");
+        Check(AudioRules.OcclusionCutoff(true) < AudioRules.OcclusionCutoff(false), "occluded is low-passed");
+        Check(AudioRules.Approach(0f, 10f, 3f) == 3f && AudioRules.Approach(9f, 10f, 3f) == 10f, "approach without overshoot");
+        // A bell rung at 20 m behind walls: monsters hear it (24 * .65 = 15.6 < 20 is false -> not heard) and so does the player.
+        float bellRange = AudioRules.EventCue("memorial-bell").MaxDistance;
+        Check(Near(bellRange, 24f), "memorial bell audible range equals its 24 m AI noise radius");
+        Check(AudioRules.DistanceGain(20f, 3f, bellRange, true) == 0f && AudioRules.DistanceGain(15f, 3f, bellRange, true) > 0f,
+            "bell through walls: same .65 cut-off as the guards");
+
+        // ---- voice cap
+        var busy = new bool[4]; var prio = new int[4]; var started = new float[4];
+        Check(AudioRules.PickVoice(busy, prio, started, 30) == 0, "free voice first");
+        for (int i = 0; i < 4; i++) { busy[i] = true; prio[i] = 30; started[i] = i; }
+        prio[1] = 100; prio[2] = 20; started[2] = 5f;
+        Check(AudioRules.PickVoice(busy, prio, started, 30) == 2, "steal the lowest priority voice");
+        prio[2] = 30;
+        Check(AudioRules.PickVoice(busy, prio, started, 30) == 0, "equal priority: oldest");
+        Check(AudioRules.PickVoice(busy, prio, started, 10) == -1, "a scare never steals a footstep");
+        for (int i = 0; i < 4; i++) prio[i] = 100;
+        Check(AudioRules.PickVoice(busy, prio, started, AudioRules.PriorityOf(CueRole.Step)) == -1, "warnings are never stolen by steps");
+        Check(AudioRules.PickVoice(busy, prio, started, AudioRules.PriorityOf(CueRole.Warning)) >= 0, "a new warning may replace an old one");
+        Check(AudioRules.PriorityOf(CueRole.Warning) > AudioRules.PriorityOf(CueRole.Threat) &&
+              AudioRules.PriorityOf(CueRole.Threat) > AudioRules.PriorityOf(CueRole.Info) &&
+              AudioRules.PriorityOf(CueRole.Step) > AudioRules.PriorityOf(CueRole.Scare), "priority order");
+
+        // ---- variation without immediate repeats
+        var rng = new Random(7);
+        int prev = -1; var seen = new HashSet<int>();
+        for (int i = 0; i < 400; i++)
+        {
+            int pick = AudioRules.NextClip(4, prev, rng.NextDouble());
+            Check(pick >= 0 && pick < 4 && pick != prev, "no immediate repeat (" + i + ")");
+            seen.Add(pick); prev = pick;
+        }
+        Check(seen.Count == 4, "every clip of a pool is used");
+        Check(AudioRules.NextClip(1, 0, .9) == 0 && AudioRules.NextClip(0, -1, .5) == -1, "single and empty pools");
+        Check(AudioRules.NextClip(3, 2, .9999999) == 1 && AudioRules.NextClip(3, 0, 0) == 1, "pool edges");
+
+        // ---- surfaces from collider names (Expedition and Campaign)
+        Check(AudioRules.SurfaceFor("Floor") == StepSurface.Wood, "room floor");
+        Check(AudioRules.SurfaceFor("Stair walking surface") == StepSurface.Stair, "annex stairs");
+        Check(AudioRules.SurfaceFor("Entrance porch") == StepSurface.Porch, "porch");
+        Check(AudioRules.SurfaceFor("Annex decking") == StepSurface.Porch, "annex decking boards");
+        Check(AudioRules.SurfaceFor("Courtyard ground") == StepSurface.Grass, "campaign courtyard");
+        Check(AudioRules.SurfaceFor("Living floor") == StepSurface.Wood && AudioRules.SurfaceFor(null) == StepSurface.Wood, "fallback wood");
+        Check(AudioRules.SurfaceFor("STAIR") == StepSurface.Stair, "case-insensitive");
+
+        // ---- monster states and transition cues
+        Check(AudioRules.Classify(true, true, false, false, 1f) == MonsterSoundState.WindUp, "attack = wind-up");
+        Check(AudioRules.Classify(false, true, false, false, 1f) == MonsterSoundState.Aggro, "chase = aggro");
+        Check(AudioRules.Classify(false, false, true, false, 0f) == MonsterSoundState.Suspicious, "investigate = suspicious");
+        Check(AudioRules.Classify(false, false, false, false, .6f) == MonsterSoundState.Suspicious, "high suspicion = suspicious");
+        Check(AudioRules.Classify(false, false, false, true, 1f) == MonsterSoundState.Silent, "retreat after a hit is silent");
+        Check(AudioRules.Classify(false, false, false, false, .1f) == MonsterSoundState.Idle, "patrol = idle");
+        Check(AudioRules.TransitionCue(MonsterSoundState.Idle, MonsterSoundState.Aggro) == MonsterSoundState.Aggro, "spotted: roar");
+        Check(AudioRules.TransitionCue(MonsterSoundState.Aggro, MonsterSoundState.WindUp) == MonsterSoundState.WindUp, "wind-up always cued");
+        Check(AudioRules.TransitionCue(MonsterSoundState.WindUp, MonsterSoundState.Aggro) == MonsterSoundState.Silent, "no re-roar after each swing");
+        Check(AudioRules.TransitionCue(MonsterSoundState.Aggro, MonsterSoundState.Suspicious) == MonsterSoundState.Lost, "chase ends: lost you");
+        Check(AudioRules.TransitionCue(MonsterSoundState.Aggro, MonsterSoundState.Idle) == MonsterSoundState.Lost, "chase ends to patrol: lost you");
+        Check(AudioRules.TransitionCue(MonsterSoundState.Idle, MonsterSoundState.Suspicious) == MonsterSoundState.Suspicious, "curious");
+        Check(AudioRules.TransitionCue(MonsterSoundState.Suspicious, MonsterSoundState.Idle) == MonsterSoundState.Silent, "calming down is silent");
+        Check(AudioRules.TransitionCue(MonsterSoundState.Silent, MonsterSoundState.Idle) == MonsterSoundState.Silent, "recovering is silent");
+        Check(AudioRules.RepeatInterval(MonsterSoundState.WindUp, .5) == 0f && AudioRules.RepeatInterval(MonsterSoundState.Lost, .5) == 0f,
+            "one-shot states never repeat");
+        float idleMin = AudioRules.RepeatInterval(MonsterSoundState.Idle, 0), idleMax = AudioRules.RepeatInterval(MonsterSoundState.Idle, 1);
+        Check(idleMin >= 8f && idleMax <= 14f, "idle tells leave 8-14 s of silence");
+        Check(AudioRules.MonsterStepStateDb(MonsterSoundState.Idle) < AudioRules.MonsterStepStateDb(MonsterSoundState.Aggro), "patrol steps quieter than chase");
+        Check(AudioRules.MonsterStepStateDb(MonsterSoundState.WindUp) <= -99f, "no steps over a wind-up");
+
+        // ---- adapter for the AI area's GuardBrain.Cue (MonsterCue enum order)
+        Check(AudioRules.FromAiCue(AudioRules.AiCueIdle, MonsterSoundState.Aggro) == MonsterSoundState.Idle, "ai idle");
+        Check(AudioRules.FromAiCue(AudioRules.AiCueSuspicious, MonsterSoundState.Idle) == MonsterSoundState.Suspicious &&
+              AudioRules.FromAiCue(AudioRules.AiCueAlerted, MonsterSoundState.Idle) == MonsterSoundState.Suspicious, "ai stare/alerted");
+        Check(AudioRules.FromAiCue(AudioRules.AiCueAggro, MonsterSoundState.Idle) == MonsterSoundState.Aggro, "ai aggro");
+        Check(AudioRules.FromAiCue(AudioRules.AiCueWindUp, MonsterSoundState.Aggro) == MonsterSoundState.WindUp, "ai wind-up / bull plant");
+        Check(AudioRules.FromAiCue(AudioRules.AiCueStrike, MonsterSoundState.WindUp) == MonsterSoundState.WindUp, "strike keeps state");
+        Check(AudioRules.FromAiCue(AudioRules.AiCueRecover, MonsterSoundState.Aggro) == MonsterSoundState.Silent, "recover is quiet");
+        Check(AudioRules.FromAiCue(AudioRules.AiCueSignature, MonsterSoundState.WindUp) == MonsterSoundState.Aggro, "bull charge run stays aggro");
+        Check(AudioRules.TransitionCue(MonsterSoundState.WindUp,
+              AudioRules.FromAiCue(AudioRules.AiCueSignature, MonsterSoundState.WindUp)) == MonsterSoundState.Silent, "no roar on charge release");
+        Check(AudioRules.FromAiCue(AudioRules.AiCueSignature, MonsterSoundState.Idle) == MonsterSoundState.Suspicious, "listening/inspecting reads as searching");
+        Check(AudioRules.FromAiCue(99, MonsterSoundState.Aggro) == MonsterSoundState.Idle, "unknown cue -> idle");
+        Check(AudioRules.IsSoftCue(MonsterSoundState.Suspicious) && AudioRules.IsSoftCue(MonsterSoundState.Lost) &&
+              !AudioRules.IsSoftCue(MonsterSoundState.WindUp) && !AudioRules.IsSoftCue(MonsterSoundState.Aggro), "only soft cues are held back");
+
+        // ---- no fake cue identical to a mandatory warning
+        var warnings = new HashSet<string>(MonsterCues().Where(c => c.Role == CueRole.Warning).SelectMany(c => c.Clips));
+        var others = new HashSet<string>(AllCues().Where(c => c.Role != CueRole.Warning).SelectMany(c => c.Clips).Concat(StepClips()));
+        Check(warnings.Count == 6, "one distinct wind-up clip per monster (" + warnings.Count + ")");
+        Check(!warnings.Overlaps(others), "no warning clip is reused by any other cue, scare or step");
+        foreach (MonsterVoiceKind kind in Enum.GetValues(typeof(MonsterVoiceKind)))
+        {
+            CueDef windup = AudioRules.MonsterCue(kind, MonsterSoundState.WindUp);
+            Check(windup.Role == CueRole.Warning && windup.Spatial && !string.IsNullOrEmpty(windup.Caption), "wind-up warning + caption: " + kind);
+            Check(AudioRules.MonsterCue(kind, MonsterSoundState.Silent) == null, "silent has no cue: " + kind);
+            Check(AudioRules.MonsterCue(kind, MonsterSoundState.Idle).Clips.Length == 2, "two idle variations: " + kind);
+        }
+        var ghost = new HashSet<string>(AudioRules.GhostSteps.Clips);
+        Check(!ghost.Overlaps(StepClips()), "haunt steps never reuse player or monster footsteps");
+        foreach (CueDef scare in AudioRules.Scares)
+            foreach (string clip in scare.Clips)
+                Check(!Regex.IsMatch(clip, "groan|howl|breath|floor-creak|Monsters/|Steps/"), "scare pool has no creature/step sound: " + clip);
+        Check(AudioRules.Scares.All(c => c.Role == CueRole.Scare && c.Spatial), "scares are spatial scares");
+        Check(AudioRules.Scares.Select(c => c.Id).Distinct().Count() == AudioRules.Scares.Length, "unique scare ids");
+        Check(AudioRules.Events.Select(c => c.Id).Distinct().Count() == AudioRules.Events.Length, "unique event ids");
+        Check(AudioRules.EventCue("nope") == null && AudioRules.EventCue("extract-ready").Spatial, "event lookup");
+        var allClips = AllCues().SelectMany(c => c.Clips).Concat(StepClips()).ToList();
+        Check(allClips.All(c => Path.GetFileName(c) == Path.GetFileName(c).ToLowerInvariant()), "file names are lower-case");
+
+        // ---- jumpscare cap
+        float jump = AudioRules.CappedGain(AudioRules.JumpscareClipLufs, 1f, AudioRules.ChaseBedLufs, AudioRules.JumpscareHeadroomDb);
+        float landed = AudioRules.JumpscareClipLufs + AudioRules.GainToDb(jump);
+        Check(landed <= AudioRules.ChaseBedLufs + AudioRules.JumpscareHeadroomDb + .01f, "jumpscare <= chase bed + 6 dB (" + landed + ")");
+        Check(jump < 1f && jump > .3f, "jumpscare still clearly audible (" + jump + ")");
+        Check(Near(AudioRules.CappedGain(-30f, .5f, -25f, 6f), .5f), "a quiet clip keeps its wanted gain");
+        Check(landed - AudioRules.ExplorationBedLufs < 13f, "jumpscare no longer +19 dB over exploration");
+
+        // ---- captions direction (Unity: +x right, +z forward)
+        Check(AudioRules.Direction(0, 1, 0, 5) == "ahead", "ahead");
+        Check(AudioRules.Direction(0, 1, 0, -5) == "behind", "behind");
+        Check(AudioRules.Direction(0, 1, -5, 0) == "left", "left");
+        Check(AudioRules.Direction(0, 1, 5, .5f) == "right", "right");
+        Check(AudioRules.Direction(0, 0, 1, 1) == "close", "degenerate");
+
+        // ---- cooldowns and quiet window
+        var gate = new CueGate();
+        Check(gate.TryPass("a", 0f, 2f) && !gate.TryPass("a", 1f, 2f) && gate.TryPass("a", 2f, 2f), "per-key cooldown");
+        Check(gate.TryPass("b", 1f, 2f), "keys are independent");
+        gate.Quiet(10f, 8f);
+        Check(gate.IsQuiet(17.9f) && !gate.IsQuiet(18f), "quiet window after a monster cue");
+        gate.Quiet(11f, 2f);
+        Check(gate.IsQuiet(17f), "a shorter quiet never shortens the window");
+        gate.Clear();
+        Check(!gate.IsQuiet(0f) && gate.Ready("a", 0f), "clear resets");
+
+        // ---- beds
+        Check(AudioRules.BedGain(true, 0f) == 0f && AudioRules.BedGain(true, 1f) == 1f, "room tone only indoors");
+        Check(AudioRules.BedGain(false, 0f) == 1f && Near(AudioRules.BedGain(false, 1f), .2f), "wind ducks ~14 dB indoors");
+
+        // ---- assets exist with exact case + meta (Linux build hosts are case-sensitive)
+        int files = 0;
+        if (args.Length > 0)
+        {
+            string root = Path.Combine(args[0], "Assets/SneakHouse/Resources/Horror/Audio");
+            foreach (string clip in allClips.Distinct())
+            {
+                string dir = Path.GetDirectoryName(Path.Combine(root, clip));
+                string name = Path.GetFileName(clip);
+                string[] matches = Directory.Exists(dir) ? Directory.GetFiles(dir)
+                    .Where(f => Path.GetFileNameWithoutExtension(f) == name && (f.EndsWith(".ogg") || f.EndsWith(".wav"))).ToArray() : new string[0];
+                Check(matches.Length == 1, "exactly one clip file for " + clip);
+                string meta = File.ReadAllText(matches[0] + ".meta");
+                Check(Regex.IsMatch(meta, @"^fileFormatVersion: 2\nguid: [0-9a-f]{32}"), "valid meta for " + clip);
+                files++;
+            }
+            Check(files >= 80, "checked every referenced clip (" + files + ")");
+        }
+        Console.WriteLine("PASS: " + checks + " audio rule assertions" + (files > 0 ? ", " + files + " clip files" : ""));
+        return 0;
+    }
+}

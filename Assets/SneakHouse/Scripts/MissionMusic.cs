@@ -52,8 +52,9 @@ namespace SneakHouse
                 delta / Mathf.Max(.1f, crossfadeSeconds));
             // Keep both transports running silently so a short chase cannot restart the song.
             float duck = atmosphere != null ? Mathf.Lerp(1, .65f, atmosphere.Intensity) : 1;
-            Layer(exploration, (1 - ChaseBlend) * .22f * musicVolume);
-            Layer(pursuit, ChaseBlend * .25f * musicVolume * duck);
+            float bus = musicVolume * AudioSettingsStore.Gain(AudioBus.Music);
+            Layer(exploration, (1 - ChaseBlend) * .22f * bus);
+            Layer(pursuit, ChaseBlend * .25f * bus * duck);
         }
         private void Layer(AudioSource source, float volume)
         {

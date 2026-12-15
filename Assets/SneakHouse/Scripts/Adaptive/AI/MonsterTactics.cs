@@ -49,9 +49,15 @@ namespace SneakHouse
         public const int ActionCount = 6;
         public const float HunterMinD = .60f;
         public const float AttackRangeMeters = 1.40f;
+        // Touch: inside this radius a guard notices an unhidden player whatever its facing, so bumping into
+        // its back is never free. Kept below AttackRangeMeters so sneaking past behind a guard still works.
+        public const float ContactRangeMeters = .90f;
         public const float AttackTelegraphSec = .45f;
         public const float DecoyRadiusMeters = 4.0f;
         public const float DecoyMemoryHorizonSec = 90f;
+
+        public static bool SensesContact(float distanceMeters, bool playerHidden, bool wallBetween) =>
+            !playerHidden && !wallBetween && distanceMeters <= ContactRangeMeters;
 
         public static HfsmLayer LayerOf(string modeName)
         {

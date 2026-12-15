@@ -116,7 +116,11 @@ namespace SneakHouse
             float rubberSuspicion = tracker != null ? tracker.RubberBand.SuspicionMultiplier : 1f;
             float rubberLightBonus = tracker != null ? tracker.RubberBand.FlashlightFleeBonus : 0f;
 
-            CanSeePlayer = !player.IsHidden && Sees(player.transform.position);
+            float contactDist = Vector3.Distance(transform.position, player.transform.position);
+            bool touching = MonsterTactics.SensesContact(contactDist, player.IsHidden,
+                contactDist <= MonsterTactics.ContactRangeMeters &&
+                Physics.Linecast(transform.position + Vector3.up, player.transform.position + Vector3.up, 1 << 8, QueryTriggerInteraction.Ignore));
+            CanSeePlayer = !player.IsHidden && (touching || Sees(player.transform.position));
             if (CanSeePlayer)
             {
                 Remember(player.transform.position, now, "Vision");

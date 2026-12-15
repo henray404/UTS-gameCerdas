@@ -196,8 +196,11 @@ namespace SneakHouse
             }
             else GUI.Label(new Rect(x + 44, 220, 632, 300), "No playable layout was selected.\n" +
                 (string.IsNullOrEmpty(run.ResultReason) ? game.Message : run.ResultReason), body);
-            if (run.DebugVisible)
-                GUI.Label(new Rect(x + 36, 620, 648, 34), AdaptiveDebugUI.DifficultyLabel(run.TargetDifficulty) + (AdaptiveDdaController.OverrideMode == DdaOverrideMode.Auto ? "   /   F3 Demo difficulty" : "   /   F3 Demo difficulty: practice, not recorded"), small);
+            if (AdaptiveDdaController.OverrideMode != DdaOverrideMode.Auto)
+                GUI.Label(new Rect(x + 36, 620, 648, 34), AdaptiveDebugUI.DifficultyLabel(run.TargetDifficulty) +
+                    "   /   F3 practice: not recorded", warning);
+            else if (run.DebugVisible)
+                GUI.Label(new Rect(x + 36, 620, 648, 34), AdaptiveDebugUI.DifficultyLabel(run.TargetDifficulty) + "   /   F3 Demo difficulty", small);
             if (Action(new Rect(x + 44, 724, 360, 80), ready ? "Enter the house" : "Reroll", primary, 0))
             {
                 if (ready) game.BeginMission();
@@ -243,14 +246,16 @@ namespace SneakHouse
             ExpeditionStats.Entry entry = HouseProgress.LastEntry;
             ExpeditionStats stats = HouseProgress.Stats;
             RunOutcome outcome = run.Outcome;
-            int next = ExpeditionLoop.NextDay(run.Day, outcome);
+            bool practice = game.PracticeRun;
+            int next = practice ? stats.ContinueDay : ExpeditionLoop.NextDay(run.Day, outcome);
             LowPolyUI.Board(new Rect(x, 40, 720, 820));
             string heading = outcome == RunOutcome.Extracted ? "Day " + run.Day + " cleared"
                 : outcome == RunOutcome.Retreated ? "You went home early"
                 : outcome == RunOutcome.Abandoned ? "Expedition abandoned"
                 : run.WasCaught ? "Caught on Day " + run.Day : "Lost on Day " + run.Day;
             GUI.Label(new Rect(x + 28, 62, 664, 62), heading, title);
-            string consequence = outcome == RunOutcome.Extracted ? "Day " + next + " is next."
+            string consequence = practice ? "Practice (F3): nothing recorded. Day " + next + " is next."
+                : outcome == RunOutcome.Extracted ? "Day " + next + " is next."
                 : outcome == RunOutcome.Retreated ? "Day " + next + " again, in the same house. No marks."
                 : "The expedition starts over at Day 1.";
             GUI.Label(new Rect(x + 36, 126, 648, 36), consequence, accent);
@@ -277,7 +282,8 @@ namespace SneakHouse
                 ? "Baseline expedition parameters active." : AdaptiveDdaController.LastAdaptationSummary;
             GUI.Label(new Rect(x + 60, 538, 600, 142), adaptSummary, report);
 
-            string again = outcome == RunOutcome.Extracted ? "Next: Day " + next
+            string again = practice ? "Back to Day " + next
+                : outcome == RunOutcome.Extracted ? "Next: Day " + next
                 : outcome == RunOutcome.Retreated ? "Retry Day " + next : "New expedition";
             if (Action(new Rect(x + 44, 708, 632, 76), again, primary, 0)) game.Restart();
             if (Action(new Rect(x + 44, 796, 304, 54), "Workshop", secondary, 1)) HouseDesk.Open();

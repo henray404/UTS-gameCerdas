@@ -280,6 +280,8 @@ namespace SneakHouse
         public bool StartExpedition()
         {
             if (Phase != ScreenState.MainMenu || LoadingExpedition) return false;
+            // A forced F3 difficulty never carries into a new Endless session from the menu.
+            AdaptiveDdaController.ResetOverride();
             expeditionDay = HouseProgress.Stats.ContinueDay;
             expeditionSeed = HouseProgress.Stats.ContinueSeed;
             expeditionHouse = HouseProgress.Stats.ContinueHouse;
@@ -315,6 +317,8 @@ namespace SneakHouse
             }
         }
         // A forced F3 demo difficulty is practice: it does not advance the saved streak, marks or personal bests.
+        internal bool PracticeRun => Expedition != null && PersistRecords && !HunterDecision.Looping && !TelemetryCollectionMode &&
+                                     AdaptiveDdaController.OverrideMode != DdaOverrideMode.Auto;
         private bool RecordsExpedition => PersistRecords && !HunterDecision.Looping && !TelemetryCollectionMode &&
                                           AdaptiveDdaController.OverrideMode == DdaOverrideMode.Auto;
         private bool AutoPauseAllowed => !Application.isBatchMode && !HunterDecision.Looping && !TelemetryCollectionMode &&
@@ -532,6 +536,13 @@ namespace SneakHouse
             nextExpeditionDay = ExpeditionLoop.NextDay(day, outcome);
             nextExpeditionSeed = ExpeditionLoop.KeepsSeed(outcome) ? Expedition.Seed : 0;
             nextExpeditionHouse = ExpeditionLoop.KeepsSeed(outcome) ? Expedition.HouseSlot : 0;
+            if (PracticeRun)
+            {
+                // F3 practice is not recorded, so it cannot move the streak either: the next run is the saved day.
+                nextExpeditionDay = HouseProgress.Stats.ContinueDay;
+                nextExpeditionSeed = HouseProgress.Stats.ContinueSeed;
+                nextExpeditionHouse = HouseProgress.Stats.ContinueHouse;
+            }
             if (RecordsExpedition)
                 HouseProgress.Finish(day, outcome, Expedition.CarriedValue, Expedition.Quota, Expedition.RiteDone,
                     Expedition.Seed, Expedition.HouseSlot);

@@ -205,6 +205,10 @@ namespace SneakHouse
             return entry;
         }
 
+        // Only the saved day can be recorded: a run on any other day (e.g. one reached through F3 practice runs,
+        // which are not saved) must not pay marks, move Best Day or replace the pending house.
+        internal bool AcceptsDay(int day) => ExpeditionLoop.ClampDay(day) == ContinueDay;
+
         // Seed to replay when continuing: only a retreat keeps its house.
         internal int ContinueSeed => PendingSeed;
         // Slot of that house in its pool (0 = pick again: no seed, or an old save without the slot).

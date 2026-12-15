@@ -86,9 +86,29 @@ namespace SneakHouse.Pcg
             int tried = 0;
             try
             {
+                // Houses without a single loop have no second way back to the porch. Try them only when no
+                // looped candidate in the pool survives validation (about 9% of 12-room seeds are loop-free).
+                var deferred = new List<int>();
                 for (; tried < MaxAttempts && accepted.Count < CandidateCount; tried++)
                 {
                     int candidateSeed = unchecked(seed + tried);
+                    if (ModularGrid.LoopCount(ModularGrid.Generate(candidateSeed, roomCount)) == 0)
+                    {
+                        deferred.Add(candidateSeed);
+                        attempts.AppendLine($"Seed {candidateSeed}: no return loop, kept as fallback.");
+                        continue;
+                    }
+                    Evaluate(candidateSeed);
+                }
+                if (accepted.Count == 0)
+                    foreach (int candidateSeed in deferred)
+                    {
+                        Evaluate(candidateSeed);
+                        if (accepted.Count >= CandidateCount) break;
+                    }
+
+                void Evaluate(int candidateSeed)
+                {
                     var candidate = new ModularLayout(parent, candidateSeed);
                     bool keep = false;
                     try
@@ -99,12 +119,12 @@ namespace SneakHouse.Pcg
                         if (!topologies.Add(candidate.Topology))
                         {
                             attempts.AppendLine($"Seed {candidateSeed}: repeat topology.");
-                            continue;
+                            return;
                         }
                         if (!candidate.TryPrepare(art, cells, mask, quota, out string reason))
                         {
                             attempts.AppendLine($"Seed {candidateSeed}: {reason}");
-                            continue;
+                            return;
                         }
                         accepted.Add(candidate);
                         measurements.Add(new LayoutCandidate(candidate.View.GeneratedSignature, candidate.Metrics, true));

@@ -261,6 +261,15 @@ namespace SneakHouse.Pcg
             }
         }
 
+        // Independent cycles in the room graph (edges - rooms + 1): zero means a pure tree with one way back.
+        public static int LoopCount(GridCell[] cells)
+        {
+            if (cells == null) throw new ArgumentNullException(nameof(cells));
+            int doors = 0;
+            foreach (GridCell cell in cells) doors += CountOpenings(cell.Openings);
+            return cells.Length == 0 ? 0 : doors / 2 - cells.Length + 1;
+        }
+
         private static int CountOpenings(int openings)
         {
             int count = 0;

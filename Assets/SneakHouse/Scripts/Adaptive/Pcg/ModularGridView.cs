@@ -65,7 +65,12 @@ namespace SneakHouse.Pcg
             if (weights == null) throw new ArgumentNullException(nameof(weights));
             int layer = LayerMask.NameToLayer("Architecture");
             if (layer < 0) throw new InvalidOperationException("Architecture layer is missing.");
-            GridCell[] cells = ModularGrid.Generate(layoutSeed, count, weights, roomRoleWeights);
+            Materialize(layoutSeed, ModularGrid.Generate(layoutSeed, count, weights, roomRoleWeights), layer);
+        }
+
+        internal void Materialize(int layoutSeed, GridCell[] cells, int layer)
+        {
+            int count = cells.Length;
             GridSpawnPoint[] plannedSpawnPoints = GridSpawnPlan.Build(cells, enemySafeZoneDepth);
 
             Clear();

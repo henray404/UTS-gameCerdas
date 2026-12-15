@@ -14,6 +14,7 @@ namespace SneakHouse
         public const string DdaEnabledPrefKey = "SneakHouse.DdaEnabled.v1";
         public const string MissionCountPrefKey = "SneakHouse.MissionCount.v1";
         public const string HistoryPrefKey = "SneakHouse.DdaHistory.v1";
+        public const string LossStreakPrefKey = "SneakHouse.DdaLossStreak.v1";
         public const string SkillModelResource = "Adaptive/skill_model";
         private const int MaxHistoryCount = 15;
 
@@ -22,6 +23,7 @@ namespace SneakHouse
         private static float currentSkill = SkillModel.InitialSkill;
         private static float currentD = DifficultyDirector.InitialD;
         private static int missionCount;
+        private static int lossStreak;
         private static DdaOverrideMode overrideMode = DdaOverrideMode.Auto;
         private static SkillPredictor predictor;
         private static bool predictorTried;
@@ -32,6 +34,9 @@ namespace SneakHouse
         public static float LastFailProbability { get; private set; } = -1f;
         public static float LastBlendedSkill { get; private set; } = SkillModel.InitialSkill;
         public static string LastDirectorReason { get; private set; } = "Initial D=0.50";
+        // Input -> score -> D before/after -> next-run parameters + reason (null until a run ends this session).
+        public static DdaExplanation LastExplanation { get; private set; }
+        public static DdaStep LastStep { get; private set; }
         public static bool HasMlModel => Predictor != null;
         public static DdaOverrideMode OverrideMode => overrideMode;
         public static IReadOnlyList<DdaHistoryPoint> History { get { EnsureLoaded(); return history; } }
@@ -55,6 +60,26 @@ namespace SneakHouse
         {
             get { EnsureLoaded(); return missionCount; }
         }
+
+        public static int LossStreak
+        {
+            get { EnsureLoaded(); return lossStreak; }
+        }
+
+        // True when D (auto or F3 preset) drives the run; false when the player switched DDA off.
+        public static bool Adaptive
+        {
+            get { EnsureLoaded(); return ddaEnabled || overrideMode != DdaOverrideMode.Auto; }
+        }
+
+        // Endless layout target for the next run: the designed day curve, offset by D (D 0.50 = the curve).
+        // ModularExpedition should use this instead of profile.D (see evidence/dda/REPORT.md, requests).
+        public static float EndlessLayoutTarget(int day) =>
+            EndlessDifficulty.LayoutTarget(day, EffectiveProfile.D, Adaptive);
+
+        // Minimum monster arrival distance from the player for the next Endless run.
+        public static float EndlessSpawnDistance =>
+            Adaptive ? EndlessDifficulty.SpawnDistance(EffectiveProfile.D) : EndlessDifficulty.BaseSpawnDistance;
 
         public static SkillPredictor Predictor
         {
@@ -82,7 +107,7 @@ namespace SneakHouse
                     return DifficultyProfile.FromD(.85f, "F3 Debug: Forced High D=0.85");
                 if (!ddaEnabled)
                     return DifficultyProfile.Neutral("Adaptive AI disabled by player");
-                return DifficultyProfile.FromD(currentD, LastDirectorReason);
+                return DifficultyProfile.FromD(currentD, LastDirectorReason, DdaExplain.Kit(lossStreak));
             }
         }
 
@@ -99,6 +124,8 @@ namespace SneakHouse
             LastFailProbability = -1f;
             LastBlendedSkill = SkillModel.InitialSkill;
             LastDirectorReason = "Initial D=0.50";
+            LastExplanation = null;
+            LastStep = null;
         }
 
         public static void EnsureLoaded()
@@ -106,10 +133,14 @@ namespace SneakHouse
             if (initialized) return;
             initialized = true;
             ddaEnabled = PlayerPrefs.GetInt(DdaEnabledPrefKey, 1) != 0;
-            currentSkill = DifficultyProfile.Clamp01(PlayerPrefs.GetFloat(SkillPrefKey, SkillModel.InitialSkill));
-            currentD = Mathf.Clamp(PlayerPrefs.GetFloat(DifficultyPrefKey, DifficultyDirector.InitialD),
-                DifficultyDirector.MinD, DifficultyDirector.MaxD);
-            missionCount = Math.Max(0, PlayerPrefs.GetInt(MissionCountPrefKey, 0));
+            // Old saves have no loss-streak key: they start at 0. NaN or out-of-range values are repaired.
+            DdaState state = DdaState.Sanitize(PlayerPrefs.GetFloat(SkillPrefKey, SkillModel.InitialSkill),
+                PlayerPrefs.GetFloat(DifficultyPrefKey, DifficultyDirector.InitialD),
+                PlayerPrefs.GetInt(LossStreakPrefKey, 0), PlayerPrefs.GetInt(MissionCountPrefKey, 0));
+            currentSkill = state.Skill;
+            currentD = state.D;
+            lossStreak = state.LossStreak;
+            missionCount = state.Missions;
             LoadHistory(PlayerPrefs.GetString(HistoryPrefKey, string.Empty));
         }
 
@@ -144,7 +175,8 @@ namespace SneakHouse
             {
                 int rooms = Pcg.ExpeditionRules.RoomCount(day);
                 int quota = Pcg.ExpeditionRules.Quota(day);
-                int baseMonsters = Mathf.Clamp(2 + (day - 1) / 2, 1, DifficultyProfile.MaxMonsters);
+                // MERGE: ExpeditionRules.BaseMonsters(day) (1, 2, 2, 3, 3, 4); same formula mirrored in EndlessDifficulty.
+                int baseMonsters = Mathf.Clamp(EndlessDifficulty.BaseMonsters(day), 1, DifficultyProfile.MaxMonsters);
                 return new RunConfig(RunMode.Endless, day, quota, rooms, rooms, 24, 60, baseMonsters, profile);
             }
             CampaignLevel level = game != null ? game.Level : CampaignLevels.Get(1);
@@ -152,52 +184,47 @@ namespace SneakHouse
             return new RunConfig(RunMode.Campaign, level.Number, level.TargetCount, 3, 3, 1, 1, baseGuards, profile);
         }
 
+        // Called once per finished run (GameSession.End / EndExpedition). The base* arguments describe the Campaign
+        // level; Endless runs take their numbers from EndlessDifficulty and the next day instead.
         public static void RecordMissionEnd(PlayerPerformance performance, int baseMonsters, int baseCans,
             float baseVision, int baseBatteries, int basePills, bool persist, string rubberBandNote = null)
         {
             if (performance == null) return;
             EnsureLoaded();
             DifficultyProfile before = EffectiveProfile;
-            float p = SkillModel.Score(performance);
-            float emaSkill = SkillModel.Update(currentSkill, p);
-            float failProb = -1f;
-            float blended = emaSkill;
-            SkillPredictor model = Predictor;
-            if (model != null)
-            {
-                failProb = model.PredictFailProbability(performance, before.D);
-                blended = model.Blend(emaSkill, failProb);
-            }
+            DdaNextRun next = NextRunFor(performance, baseMonsters, baseCans, baseVision);
+            var state = new DdaState { Skill = currentSkill, D = currentD, LossStreak = lossStreak, Missions = missionCount };
+            DdaStep step = DdaPolicy.Step(state, performance, Predictor);
 
-            LastPerformanceScore = p;
-            LastFailProbability = failProb;
-            LastBlendedSkill = blended;
+            LastStep = step;
+            LastPerformanceScore = step.Score;
+            LastFailProbability = step.FailProbability;
+            LastBlendedSkill = step.SkillAfter;
             if (overrideMode != DdaOverrideMode.Auto)
             {
-                LastAdaptationSummary = "Debug preset stays fixed. Automatic difficulty was not updated.";
-                if (!string.IsNullOrEmpty(rubberBandNote)) LastAdaptationSummary += " | " + rubberBandNote;
+                LastExplanation = DdaExplain.BuildFixed(DdaRule.DebugFixed, performance, before, next);
+                LastAdaptationSummary = Append(LastExplanation.ToResultsText(), rubberBandNote);
                 return;
             }
 
             if (!ddaEnabled)
             {
-                LastAdaptationSummary = "DDA disabled by player (static baseline active).";
+                LastExplanation = DdaExplain.BuildFixed(DdaRule.Disabled, performance, before, next);
+                LastAdaptationSummary = Append(LastExplanation.ToResultsText(), rubberBandNote);
                 LastDirectorReason = "DDA disabled";
                 return;
             }
 
-            DifficultyProfile after = DifficultyDirector.Next(before.D, blended);
-            LastDirectorReason = after.Reason;
-            string diff = AdaptationSummary.BuildDiff(before, after, baseMonsters, baseCans, baseVision,
-                baseBatteries, basePills);
-            if (!string.IsNullOrEmpty(rubberBandNote))
-                diff += " | " + rubberBandNote;
-            LastAdaptationSummary = diff;
+            LastExplanation = DdaExplain.Build(step, performance, next);
+            LastDirectorReason = step.Reason;
+            LastAdaptationSummary = Append(LastExplanation.ToResultsText(), rubberBandNote);
 
-            currentSkill = blended;
+            DdaState after = step.After(missionCount);
+            currentSkill = after.Skill;
             currentD = after.D;
-            missionCount++;
-            history.Add(new DdaHistoryPoint(missionCount, p, currentSkill, currentD, failProb));
+            lossStreak = after.LossStreak;
+            missionCount = after.Missions;
+            history.Add(new DdaHistoryPoint(missionCount, step.Score, currentSkill, currentD, step.FailProbability));
             if (history.Count > MaxHistoryCount) history.RemoveAt(0);
 
             if (persist)
@@ -205,13 +232,41 @@ namespace SneakHouse
                 PlayerPrefs.SetFloat(SkillPrefKey, currentSkill);
                 PlayerPrefs.SetFloat(DifficultyPrefKey, currentD);
                 PlayerPrefs.SetInt(MissionCountPrefKey, missionCount);
+                PlayerPrefs.SetInt(LossStreakPrefKey, lossStreak);
                 PlayerPrefs.SetString(HistoryPrefKey, SerializeHistory());
                 PlayerPrefs.Save();
             }
             Debug.Log(string.Format(CultureInfo.InvariantCulture,
-                "DDA_UPDATE mission={0} won={1} P={2:F3} S={3:F3} Pfail={4:F3} D={5:F2}->{6:F2} | {7}",
-                missionCount, performance.Won, p, currentSkill, failProb, before.D, after.D, diff));
+                "DDA_UPDATE mission={0} outcome={1} P={2:F3} S={3:F3} Pfail={4:F3} D={5:F2}->{6:F2} streak={7} rule={8}\n{9}",
+                missionCount, step.Outcome, step.Score, currentSkill, step.FailProbability, step.DBefore, step.DAfter,
+                lossStreak, step.Rule, LastExplanation.ToDebugText()));
         }
+
+        // What the update would do if the run ended with this snapshot (F2 live preview; nothing is stored).
+        public static DdaStep Preview(PlayerPerformance performance)
+        {
+            EnsureLoaded();
+            if (performance == null) return null;
+            var state = new DdaState { Skill = currentSkill, D = currentD, LossStreak = lossStreak, Missions = missionCount };
+            return DdaPolicy.Step(state, performance, Predictor);
+        }
+
+        private static DdaNextRun NextRunFor(PlayerPerformance performance, int baseMonsters, int baseCans, float baseVision)
+        {
+            if (performance.EndlessDay > 0)
+            {
+                GameSession game = GameSession.Instance;
+                int roster = game != null && game.guards != null ? game.guards.Length : DifficultyProfile.MaxMonsters;
+                int nextDay = EndlessDifficulty.NextDay(performance.EndlessDay, performance.Outcome);
+                return DdaNextRun.EndlessDay(nextDay, roster, HouseProgress.Rank(HouseProgress.Gear.Pack));
+            }
+            GameSession session = GameSession.Instance;
+            int level = session != null ? session.Level.Number : 1;
+            return DdaNextRun.Campaign(level, baseMonsters, baseCans, baseVision);
+        }
+
+        private static string Append(string text, string note) =>
+            string.IsNullOrEmpty(note) ? text : text + "\n" + note;
 
         public static void ResetAllData()
         {
@@ -219,6 +274,7 @@ namespace SneakHouse
             PlayerPrefs.DeleteKey(DifficultyPrefKey);
             PlayerPrefs.DeleteKey(MissionCountPrefKey);
             PlayerPrefs.DeleteKey(HistoryPrefKey);
+            PlayerPrefs.DeleteKey(LossStreakPrefKey);
             PlayerPrefs.Save();
             initialized = false;
             ResetStatics();

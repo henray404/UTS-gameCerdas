@@ -1,12 +1,16 @@
 using System;
+using SneakHouse.Pcg;
 using UnityEngine;
 
 namespace SneakHouse
 {
     // Live mission metrics, sanity/flashlight charge tracking, and mid-mission rubber banding (P11.2 & P11.6).
+    // Mid-run pressure (promoting a guard to an exit Hunter after long stealth) is off: DDA changes the next run,
+    // never the enemies in front of the player (evidence/dda/AUDIT.md P1-7).
     [DisallowMultipleComponent]
     public sealed class PlayerPerformanceTracker : MonoBehaviour
     {
+        public const bool MidRunPressureEnabled = false;
         private static string retryContextKey;
         private static int retryCounter;
 
@@ -123,7 +127,8 @@ namespace SneakHouse
                 ? (game.Expedition.Quota > 0 ? Mathf.Clamp01(game.Expedition.CarriedValue / (float)game.Expedition.Quota) : 1f)
                 : (game.RequiredTargetCount > 0 ? Mathf.Clamp01(game.Collected / (float)game.RequiredTargetCount) : 1f);
 
-            bool pressureJustTriggered = RubberBand.Tick(game.Elapsed, UndetectedSeconds, progress);
+            bool pressureJustTriggered = RubberBand.Tick(game.Elapsed, UndetectedSeconds,
+                MidRunPressureEnabled ? progress : 0f);
             if (pressureJustTriggered)
             {
                 HunterDecision.EnsureDdaHunter(game);
@@ -157,7 +162,13 @@ namespace SneakHouse
         public void RestoreSanity(float amount = .45f) =>
             Sanity = Mathf.Min(1f, Sanity + Mathf.Max(0f, amount));
 
-        public PlayerPerformance BuildSnapshot(bool extracted, bool died)
+        // extracted/died come from the caller; a finished Endless run is reclassified from the expedition itself,
+        // because GameSession passes died = !won, which turned every short exit into a death (AUDIT.md P1-3).
+        public PlayerPerformance BuildSnapshot(bool extracted, bool died) => BuildSnapshot(extracted, died, null);
+
+        // Endless: pass how the loop ended the day (GameSession.EndExpedition maps its RunOutcome; see REPORT.md).
+        // Without it a finished Endless run is classified from the run state (caught / sanity / otherwise retreated).
+        public PlayerPerformance BuildSnapshot(bool extracted, bool died, DdaOutcome? endlessOutcome)
         {
             int cansRemaining = game != null && game.player != null && game.player.Distractions != null
                 ? game.player.Distractions.Remaining : StartingCans;
@@ -166,11 +177,31 @@ namespace SneakHouse
             float elapsed = game != null ? game.Elapsed : 0f;
             int alerts = game != null ? game.AlertReports : 0;
 
-            int lootValue, quota;
+            int lootValue, quota, endlessDay = 0;
+            bool lostNerve = false, objectiveMet = true, abandoned = false;
             if (game != null && game.Expedition != null)
             {
-                lootValue = game.Expedition.CarriedValue;
-                quota = game.Expedition.Quota;
+                ModularExpedition run = game.Expedition;
+                lootValue = run.CarriedValue;
+                quota = run.Quota;
+                endlessDay = Math.Max(1, run.Day);
+                refSec = run.Layout != null && run.Layout.View != null && run.Layout.View.Cells.Count > 0
+                    ? EndlessDifficulty.ReferenceSeconds(run.Layout.View.Cells.Count)
+                    : EndlessDifficulty.ReferenceSecondsForDay(endlessDay);
+                objectiveMet = run.ObjectiveComplete;
+                if (game.Finished || endlessOutcome.HasValue)
+                {
+                    bool caught = run.WasCaught;
+                    lostNerve = !caught && Sanity <= .001f;
+                    died = caught || lostNerve;
+                    if (endlessOutcome.HasValue)
+                    {
+                        DdaOutcome o = endlessOutcome.Value;
+                        abandoned = o == DdaOutcome.Abandoned && !died;
+                        if (o == DdaOutcome.Caught || o == DdaOutcome.NerveLost) { died = true; lostNerve = !caught && (o == DdaOutcome.NerveLost || Sanity <= .001f); }
+                    }
+                    extracted = !died && !abandoned; // alive and not quit: the player walked out of the porch
+                }
             }
             else
             {
@@ -179,7 +210,8 @@ namespace SneakHouse
             }
 
             return new PlayerPerformance(extracted, died, elapsed, refSec, alerts, TimesDetected,
-                ChaseSeconds, HitsTaken, MaxHits, lootValue, quota, cansUsed, BatteryUsed, retryCounter);
+                ChaseSeconds, HitsTaken, MaxHits, lootValue, quota, cansUsed, BatteryUsed, retryCounter,
+                endlessDay, lostNerve, objectiveMet, abandoned);
         }
     }
 }

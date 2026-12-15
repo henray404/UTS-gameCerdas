@@ -63,26 +63,18 @@ namespace SneakHouse
             return string.Format(CultureInfo.InvariantCulture, "D {0:0.00} -> {1:0.00}: {2}", before.D, after.D, detail);
         }
 
+        // Runs the same per-run update as the game (DdaPolicy.Step) over a list of runs.
         public static DdaHistoryPoint[] SimulateMissions(float startSkill, float startD,
             IReadOnlyList<PlayerPerformance> missions, SkillPredictor predictor = null)
         {
             if (missions == null) throw new ArgumentNullException(nameof(missions));
             var history = new DdaHistoryPoint[missions.Count];
-            float s = DifficultyProfile.Clamp01(startSkill);
-            float d = Math.Max(DifficultyDirector.MinD, Math.Min(DifficultyDirector.MaxD, startD));
+            DdaState state = DdaState.Sanitize(startSkill, startD, 0, 0);
             for (int i = 0; i < missions.Count; i++)
             {
-                PlayerPerformance perf = missions[i];
-                float p = SkillModel.Score(perf);
-                s = SkillModel.Update(s, p);
-                float failProb = -1f;
-                if (predictor != null)
-                {
-                    failProb = predictor.PredictFailProbability(perf, d);
-                    s = predictor.Blend(s, failProb);
-                }
-                d = DifficultyDirector.Next(d, s).D;
-                history[i] = new DdaHistoryPoint(i + 1, p, s, d, failProb);
+                DdaStep step = DdaPolicy.Step(state, missions[i], predictor);
+                state = step.After(state.Missions);
+                history[i] = new DdaHistoryPoint(i + 1, step.Score, step.SkillAfter, step.DAfter, step.FailProbability);
             }
             return history;
         }

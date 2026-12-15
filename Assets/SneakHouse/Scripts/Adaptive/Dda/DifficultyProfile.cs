@@ -12,6 +12,8 @@ namespace SneakHouse
 
         public float D { get; }
         public string Reason { get; }
+        // After 2+ losses in a row (DifficultyDirector.StreakLosses): +1 battery, +1 pills, +1 can until the next win.
+        public bool ComebackKit { get; }
 
         // AI angka (pengali baseline).
         public float VisionMul { get; }
@@ -41,7 +43,7 @@ namespace SneakHouse
         public bool InterceptorRole { get; }
         public bool AmbushUnclaimedLoot { get; }
 
-        private DifficultyProfile(float d, string reason, bool neutral)
+        private DifficultyProfile(float d, string reason, bool neutral, bool comebackKit = false)
         {
             D = d;
             if (neutral)
@@ -74,11 +76,22 @@ namespace SneakHouse
             LampNoticeMul = Lerp(.85f, 1.15f, d);
             AmbushUnclaimedLoot = d >= .8f;
             Reason = reason ?? "D=" + d.ToString("0.00");
+            if (comebackKit)
+            {
+                ComebackKit = true;
+                ExtraBatteries += 1;
+                ExtraSanityPills += 1;
+                ExtraCans += 1;
+            }
         }
 
         // Fungsi murni: D dijepit ke 0..1.
         public static DifficultyProfile FromD(float d, string reason = null) =>
             new DifficultyProfile(Clamp01(d), reason, false);
+
+        // Same as FromD, plus the comeback kit when the player is on a losing streak (spare resources, not enemies).
+        public static DifficultyProfile FromD(float d, string reason, bool comebackKit) =>
+            new DifficultyProfile(Clamp01(d), reason, false, comebackKit);
 
         public static DifficultyProfile Neutral(string reason = null) =>
             new DifficultyProfile(.5f, reason, true);

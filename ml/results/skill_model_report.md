@@ -21,3 +21,10 @@
 | `battery_used` | 0.1731 | 0.0977 | -0.0011 |
 | `won` | 0.1635 | 0.3698 | +0.4008 |
 | `difficulty_d` | 0.5297 | 0.1087 | -0.3461 |
+
+## How the game uses this model
+
+`SkillPredictor.Blend` gives the model its 0.4 share of `S'` only when its CV AUC beats the rule baseline.
+This model does not (**0.5706** <= 0.5896), so its weight in the difficulty calculation is **0**: D follows the EMA skill alone, and P(fail) is shown in the F2 panel for display only.
+
+Note on `won` (weight +0.40): winning a mission raises the predicted chance of failing the next one. That is not a skill effect but a confounder in how the bot data was collected (the next level is drawn at random and a win does not change the bot's skill), so the weight should not be read causally.

@@ -220,6 +220,25 @@ def main():
     ]
     for name, m, s, wt in zip(FEATURES, means_full, scales_full, w_full):
         lines.append(f"| `{name}` | {m:.4f} | {s:.4f} | {wt:+.4f} |")
+    beats = cv_auc > baseline_auc
+    lines += [
+        "",
+        "## How the game uses this model",
+        "",
+        "`SkillPredictor.Blend` gives the model its 0.4 share of `S'` only when its CV AUC beats the rule baseline.",
+        (f"This model does (**{cv_auc:.4f}** > {baseline_auc:.4f}), so DDA uses `S' = 0.6*EMA + 0.4*(1 - P(fail))`."
+         if beats else
+         f"This model does not (**{cv_auc:.4f}** <= {baseline_auc:.4f}), so its weight in the difficulty calculation is **0**: "
+         "D follows the EMA skill alone, and P(fail) is shown in the F2 panel for display only."),
+    ]
+    won_i = FEATURES.index("won")
+    if w_full[won_i] > 0:
+        lines += [
+            "",
+            f"Note on `won` (weight {w_full[won_i]:+.2f}): winning a mission raises the predicted chance of failing the next one. "
+            "That is not a skill effect but a confounder in how the bot data was collected (the next level is drawn at random "
+            "and a win does not change the bot's skill), so the weight should not be read causally.",
+        ]
     report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     print(

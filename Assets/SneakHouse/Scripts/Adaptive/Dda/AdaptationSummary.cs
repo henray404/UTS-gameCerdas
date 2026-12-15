@@ -79,7 +79,7 @@ namespace SneakHouse
                 if (predictor != null)
                 {
                     failProb = predictor.PredictFailProbability(perf, d);
-                    s = SkillPredictor.BlendSkill(s, failProb);
+                    s = predictor.Blend(s, failProb);
                 }
                 d = DifficultyDirector.Next(d, s).D;
                 history[i] = new DdaHistoryPoint(i + 1, p, s, d, failProb);

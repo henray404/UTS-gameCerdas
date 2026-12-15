@@ -100,7 +100,8 @@ namespace SneakHouse
                 AdaptiveDdaController.LastPerformanceScore >= 0f ? AdaptiveDdaController.LastPerformanceScore.ToString("0.00") : "-");
             sb.AppendFormat(CultureInfo.InvariantCulture,
                 "ML P(gagal)={0} (model:{1}) | Dir: {2}\n",
-                pFailText, AdaptiveDdaController.HasMlModel ? "JSON" : "none", dirText);
+                pFailText, !AdaptiveDdaController.HasMlModel ? "none"
+                    : AdaptiveDdaController.Predictor.BeatsBaseline ? "JSON, bobot 0.4" : "JSON, tampilan saja: AUC < aturan", dirText);
             sb.AppendFormat(CultureInfo.InvariantCulture,
                 "Params: Vis x{0:0.00} Fov x{1:0.00} Susp x{2:0.00} Hear x{3:0.00} Guards:{4} Cans{5:+#;-#;0} Bat{6:+#;-#;0} Pills{7:+#;-#;0}\n",
                 prof.VisionMul, prof.FovMul, prof.SuspicionMul, prof.HearingMul,

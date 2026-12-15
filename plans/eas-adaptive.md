@@ -121,7 +121,7 @@ Baris perilaku inilah yang menjawab poin "adaptasi tidak hanya mengubah angka st
 | Data performa dan DDA | Biarkan F3 di `Auto`. Main Campaign sampai kewalahan, lihat F2 (alert, hit, detik chase) dan catat perbedaan D serta parameter di Results dan briefing berikutnya. |
 | Deteksi, memori, dan keputusan | Di Campaign 5/6, tunjukkan tiga atau lebih penjaga aktif. Perlihatkan dinding memutus FOV, bunyi kaleng memicu Investigate, lalu Chase → Search di F1 bersama memori, peran, dan skor Utility. |
 | Navigasi dan extraction | Di Expedition, isi empat slot, keluar dengan kuota tercapai, lalu lanjut Day 2. Perlihatkan pengambilan item, rute kembali ke teras berlonceng, dan apa yang terjadi jika kuota tidak terpenuhi. |
-| ML dan batas bukti | F2 menampilkan P(gagal). Laporkan AUC vs baseline dan bahwa data berasal dari bot. F3 hanya pembanding; perubahan `Auto` adalah bukti adaptasi. |
+| ML dan batas bukti | F2 menampilkan P(gagal) beserta status bobotnya (saat ini 0, tampilan saja). Laporkan AUC vs baseline dan bahwa data berasal dari bot. F3 hanya pembanding; perubahan `Auto` adalah bukti adaptasi. |
 
 ## 7. ML (pengembangan)
 
@@ -130,7 +130,9 @@ Baris perilaku inilah yang menjawab poin "adaptasi tidak hanya mengubah angka st
 - Input: fitur telemetri CSV.
 - Label: "gagal di attempt berikutnya".
 - Training offline dengan Python (`ml/train_skill_model.py`, NumPy + SciPy L-BFGS-B), bobot diekspor ke `Resources/Adaptive/skill_model.json`, lalu inference di C# (`SkillPredictor`) berupa dot product + sigmoid.
-- Rumus akhir (`SkillPredictor.BlendSkill`): `S' = 0.6·EMA + 0.4·(1 − P(gagal))` (bobot gabungan agar kestabilan DDA tetap terjaga saat dataset masih terbatas).
+- Rumus akhir (`SkillPredictor.Blend`): `S' = 0.6·EMA + 0.4·(1 − P(gagal))`, **hanya jika** CV AUC model mengalahkan baseline aturan. Jika tidak, bobot ML = 0 dan `S' = EMA`; P(gagal) tetap tampil di F2 sebagai informasi saja.
+- Model yang dikirim saat ini kalah dari aturan (`0.5706 < 0.5896`), jadi **bobotnya 0** dalam perhitungan D. Ini disengaja dan dinyatakan terbuka: model yang lebih lemah dari aturan sederhana tidak boleh ikut menentukan kesulitan. Melatih ulang dengan data yang lebih baik (urutan level tetap, skill bot seimbang, 500+ misi) akan mengaktifkannya kembali tanpa mengubah kode.
+- Catatan bobot `won` (+0.40): menang justru menaikkan prediksi gagal di misi berikutnya. Ini confounder dari cara data bot dikumpulkan (level berikutnya acak, skill bot tidak berubah), bukan efek skill.
 - Hasil evaluasi pada 160 misi `ThiefBot` (`159` pasangan berurutan, `fail_rate=0.836`, level & skill diacak tiap misi): **5-Fold Stratified CV ROC-AUC = `0.5706`** dibanding baseline aturan (`1 - SkillModel.Score`) **`0.5896`** (`ml/results/skill_model_report.md`). Catatan jujur: dataset masih kecil dan level misi berikutnya acak sehingga prediktabilitas antar-misi terbatas.
 
 **Opsi B, hanya kalau waktu sisa: RL dengan ML-Agents** untuk satu monster "Hunter".

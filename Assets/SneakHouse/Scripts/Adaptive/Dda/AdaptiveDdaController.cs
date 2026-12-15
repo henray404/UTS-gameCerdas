@@ -166,7 +166,7 @@ namespace SneakHouse
             if (model != null)
             {
                 failProb = model.PredictFailProbability(performance, before.D);
-                blended = SkillPredictor.BlendSkill(emaSkill, failProb);
+                blended = model.Blend(emaSkill, failProb);
             }
 
             LastPerformanceScore = p;

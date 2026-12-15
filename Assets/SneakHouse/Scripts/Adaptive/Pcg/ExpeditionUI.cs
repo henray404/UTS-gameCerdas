@@ -23,6 +23,7 @@ namespace SneakHouse
         private GameSession.ScreenState focusScreen = (GameSession.ScreenState)(-1);
         private int activate = -1;
         private bool confirmAbandon;
+        private SettingsPanel settings;
         private string riteHeading, riteDoneLine;
 
         internal ExpeditionUI(GameSession game) { this.game = game; }
@@ -47,7 +48,7 @@ namespace SneakHouse
                     (Screen.height - 900 * scale) / 2, 0), Quaternion.identity, Vector3.one * scale);
                 if (!live)
                 {
-                    if (game.Phase != GameSession.ScreenState.Paused) confirmAbandon = false;
+                    if (game.Phase != GameSession.ScreenState.Paused) { confirmAbandon = false; settings?.Close(); }
                     if (game.Phase == GameSession.ScreenState.Results && HouseDesk.Draw(game)) { }
                     else Menu(run, run.DebugVisible ? 98 : 360);
                 }
@@ -200,7 +201,8 @@ namespace SneakHouse
 
         private void Pause(ModularExpedition run, float x)
         {
-            ReadKeys(2);
+            if (settings != null && settings.Draw(x, SettingsRules.DefaultTop)) return;
+            ReadKeys(confirmAbandon ? 2 : 3);
             LowPolyUI.Board(new Rect(x, 170, 720, 520));
             GUI.Label(new Rect(x + 28, 196, 664, 64), "Paused", title);
             GUI.Label(new Rect(x + 36, 262, 648, 40), "Day " + run.Day + "   ·   Carried " + run.CarriedValue + " of " + run.Quota, accent);
@@ -208,9 +210,14 @@ namespace SneakHouse
                 GUI.Label(new Rect(x + 44, 310, 632, 70), (run.RiteDone ? "Rite complete" : run.ObjectiveTitle + ": " + run.ObjectiveHint), quiet);
             if (!confirmAbandon)
             {
-                GUI.Label(new Rect(x + 44, 400, 632, 40), "Esc resumes.", quiet);
-                if (Action(new Rect(x + 44, 470, 632, 80), "Resume", primary, 0)) game.TogglePause();
-                if (Action(new Rect(x + 44, 570, 632, 62), "Abandon expedition", secondary, 1))
+                GUI.Label(new Rect(x + 44, 390, 632, 40), "Esc resumes.", quiet);
+                if (Action(new Rect(x + 44, 440, 632, 76), "Resume", primary, 0)) game.TogglePause();
+                if (Action(new Rect(x + 44, 530, 632, 58), "Settings", secondary, 1))
+                {
+                    if (settings == null) settings = new SettingsPanel(game.titleFont, game.bodyFont);
+                    settings.Open();
+                }
+                if (Action(new Rect(x + 44, 604, 632, 58), "Abandon expedition", secondary, 2))
                 {
                     confirmAbandon = true;
                     focus.Reset(2);
@@ -323,8 +330,9 @@ namespace SneakHouse
             if (notice != null) Measure(notice, noticeStyle, HudLayout.NoticeMaxWidth, out noticeW, out noticeH);
 
             string caption = game.CaptionText;
+            GUIStyle captionStyle = game.CaptionIsWarning ? warning : quiet;
             float captionW = 0, captionH = 0;
-            if (caption != null) Measure(caption, quiet, 420, out captionW, out captionH);
+            if (caption != null) Measure(caption, captionStyle, 420, out captionW, out captionH);
 
             bool anyItem = run.CarriedValue > 0;
             for (int i = 0; i < run.Slots.Count && !anyItem; i++) anyItem = run.Slots[i] != null;
@@ -341,7 +349,7 @@ namespace SneakHouse
             }
             if (hint != null) Banner(hud.Prompt, hint, promptStyle);
             if (notice != null) Banner(hud.Notice, notice, noticeStyle);
-            if (caption != null) Banner(hud.Caption, caption, quiet);
+            if (caption != null) Banner(hud.Caption, caption, captionStyle);
             Slots(run);
         }
 

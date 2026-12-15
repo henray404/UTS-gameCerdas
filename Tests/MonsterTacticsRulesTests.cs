@@ -163,6 +163,8 @@ public static class MonsterTacticsRulesTests
         float floor = SenseRules.HearingReach(6f, 1f, 1f, false, true, true);
         Check(SenseRules.Hears(5f, open) && !SenseRules.Hears(5f, wall), "A wall muffles footsteps out of earshot");
         Check(floor < wall, "A floor muffles more than a wall");
+        Check(SenseRules.WallMuffle == SoundPropagation.WallFactor && Math.Abs(wall - 6f * SoundPropagation.WallFactor) < 1e-4f,
+            "Footsteps through a wall use the shared wall factor (same as audio playback)");
         Check(SenseRules.HearingReach(6f, 1f, 1.4f, false, false, false) > open, "Hare ears reach further");
         Check(SenseRules.HearingReach(20f, .5f, .5f, true, true, false) > SenseRules.HearingReach(20f, 1f, 1f, false, true, false),
             "A thrown can ignores level/ear scaling and is only lightly muffled");

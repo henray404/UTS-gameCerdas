@@ -3,8 +3,8 @@ using UnityEngine;
 namespace SneakHouse
 {
     // Equipment only affects expeditions. Campaign scores and training share the original tuning.
-    // Keys: the Workshop.v1 keys are unchanged from earlier builds; the Expedition.v1 and Settings.v1 keys are new
-    // and default to "fresh profile" values, so old saves load without migration.
+    // Keys: the Workshop.v1 keys are unchanged from earlier builds; the Expedition.v1 keys are new and default to
+    // "fresh profile" values, so old saves load without migration. The caption toggle lives in AudioSettingsStore.
     internal static class HouseProgress
     {
         internal enum Gear { Pack, Lamp, Boots }
@@ -12,7 +12,6 @@ namespace SneakHouse
         private const string Prefix = "HollowHouse.Workshop.v1.";
         private const string RunPrefix = "HollowHouse.Expedition.v1.";
         private const string TipsKey = RunPrefix + "Tips";
-        private const string CaptionsKey = "HollowHouse.Settings.v1.Captions";
         private static readonly int[] ranks = new int[3];
         internal static int Credits { get; private set; }
         internal static int BestDay => Stats.BestDay;
@@ -27,7 +26,8 @@ namespace SneakHouse
         // Set at start-up when an in-run flag shows the previous session quit mid-expedition.
         internal static ExpeditionStats.Entry RecoveredAbandon { get; private set; }
         internal static int Tips { get; private set; }
-        internal static bool Captions { get; private set; } = true;
+        // One caption toggle for the whole game: AudioSettingsStore.Captions (key SneakHouse.Audio.Captions.v1).
+        internal static bool Captions => AudioSettingsStore.Captions;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         internal static void Load()
@@ -47,7 +47,6 @@ namespace SneakHouse
                 MarksEarned = Count("MarksEarned"), LongestStreak = Count("LongestStreak")
             };
             Tips = ExpeditionLoop.InitialTips(PlayerPrefs.HasKey(TipsKey), PlayerPrefs.GetInt(TipsKey, 0), Stats.BestDay);
-            Captions = PlayerPrefs.GetInt(CaptionsKey, 1) != 0;
             LastReward = 0;
             LastEntry = null;
             // A previous session closed during a run: it counts as abandoned, so quitting never dodges a loss.
@@ -103,9 +102,8 @@ namespace SneakHouse
 
         internal static void SetCaptions(bool on)
         {
-            Captions = on;
-            PlayerPrefs.SetInt(CaptionsKey, on ? 1 : 0);
-            PlayerPrefs.Save();
+            AudioSettingsStore.Captions = on;
+            AudioSettingsStore.Save();
         }
 
         private static void Save()

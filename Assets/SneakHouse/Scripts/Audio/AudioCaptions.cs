@@ -4,11 +4,13 @@ using UnityEngine;
 namespace SneakHouse
 {
     // Non-audio hints for key cues. The audio code raises captions; the UI area decides how to draw them.
-    // Subscribe to Raised, or poll Latest/Recent from OnGUI. Captions are raised even when the audio buses are muted,
-    // and respect AudioSettingsStore.Captions only through the Enabled flag so the UI can still show warnings.
+    // Subscribe to Raised, or poll Latest/Recent from OnGUI. Captions are raised even when the audio buses are muted
+    // and whatever the caption toggle says; consumers filter with Shows(caption), which applies the toggle
+    // (AudioSettingsStore.Captions, exposed as Enabled) to non-warnings only: a Warning (monster wind-up) always shows.
+    // GameSession forwards Raised to its HUD caption lane.
     public struct AudioCaption
     {
-        public string Text;          // "Bull scrapes its hooves: CHARGE"
+        public string Text;          // "BULL CHARGING!" (at most AudioRules.MaxCaptionWords words)
         public string Direction;     // "ahead" | "behind" | "left" | "right" | "close" | null (2D)
         public CueRole Role;         // Warning > Threat > Info > Interaction > ... (see AudioRules.PriorityOf)
         public int Priority;
@@ -26,6 +28,7 @@ namespace SneakHouse
 
         public static event Action<AudioCaption> Raised;
         public static bool Enabled => AudioSettingsStore.Captions;
+        public static bool Shows(AudioCaption caption) => caption.Role == CueRole.Warning || Enabled;
         public static int Count => count;
 
         // Newest first: Recent(0) is the latest caption.

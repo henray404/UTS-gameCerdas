@@ -39,10 +39,10 @@ namespace SneakHouse
     public static class AudioRules
     {
         public const string Root = "Horror/Audio/";
-        // GuardBrain.Hear shrinks a noise radius to .65 when architecture blocks the line. Monster sounds reaching the
-        // player through a wall use the same factor, so "it can hear me through this wall" and "I can hear it through
-        // this wall" share one range.
-        public const float WallHearingFactor = .65f;
+        // GuardBrain.Hear (SenseRules.WallMuffle) shrinks a footstep's noise radius by this factor when architecture
+        // blocks the line. Monster sounds reaching the player through a wall use the same constant, so "it can hear me
+        // through this wall" and "I can hear it through this wall" share one range.
+        public const float WallHearingFactor = SoundPropagation.WallFactor;
         public const float OccludedCutoffHz = 1100f, OpenCutoffHz = 22000f;
         public const float SliderRangeDb = 40f;
         public const float JumpscareHeadroomDb = 6f;
@@ -170,7 +170,7 @@ namespace SneakHouse
 
         // ---------------------------------------------------------------- monsters
         // State from what the AI is doing. Attack = wind-up (the attack telegraph); chase = aggro; investigating,
-        // searching or checking a hiding spot = suspicious; anything else = idle. Retreat/flee after a hit is silent.
+        // searching or checking a hiding spot = suspicious; anything else = idle. Backing off after a hit (Retreat) is silent.
         public static MonsterSoundState Classify(bool attacking, bool chasing, bool tracking, bool retreating, float suspicion)
         {
             if (attacking) return MonsterSoundState.WindUp;
@@ -285,15 +285,66 @@ namespace SneakHouse
             { -19.8f, -19.3f, -10.2f, -4.9f, -21.4f }, // Hollow Man
         };
 
+        // Caption labels: at most MaxCaptionWords words so they read at a glance. Wind-ups (Warning) are upper case.
         private static readonly string[,] MonsterCaptions =
         {
-            { "Warden grunts nearby", "Warden grunts, suspicious", "Warden roars", "WARDEN SNARLS: ATTACK", "Warden lost your trail" },
-            { "Hare sniffs nearby", "Hare chitters, listening", "Hare shrieks", "HARE DRUMS ITS FEET: ATTACK", "Hare lost your trail" },
-            { "Glutton gurgles nearby", "Glutton gulps, suspicious", "Glutton bellows", "GLUTTON INHALES: ATTACK", "Glutton lost your trail" },
-            { "Crawler clicks nearby", "Crawler clicks faster", "Crawler rattles", "CRAWLER HISSES: ATTACK", "Crawler lost your trail" },
-            { "Bull snorts nearby", "Bull snorts twice, locking on", "Bull bellows", "BULL SCRAPES ITS HOOVES: CHARGE", "Bull lost your trail" },
-            { "A hollow whistle nearby", "The whistle bends, searching", "Hollow Man's chord swells", "HOLLOW MAN DRAWS BREATH: ATTACK", "The whistle fades, lost you" },
+            //  idle               alert                 aggro              windup                 lost
+            { "Warden grunts", "Warden suspicious", "Warden chasing", "WARDEN ATTACKING!", "Warden lost you" },
+            { "Hare sniffs", "Hare suspicious", "Hare chasing", "HARE ATTACKING!", "Hare lost you" },
+            { "Glutton gurgles", "Glutton suspicious", "Glutton chasing", "GLUTTON ATTACKING!", "Glutton lost you" },
+            { "Crawler clicks", "Crawler suspicious", "Crawler chasing", "CRAWLER ATTACKING!", "Crawler lost you" },
+            { "Bull snorts", "Bull locking on", "Bull chasing", "BULL CHARGING!", "Bull lost you" },
+            { "Hollow whistle", "Whistle searching", "Hollow Man chasing", "HOLLOW MAN ATTACKING!", "Whistle fades" },
         };
+
+        public const int MaxCaptionWords = 3;
+
+        public static int WordCount(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            int words = 0;
+            bool inWord = false;
+            foreach (char c in text)
+            {
+                bool space = char.IsWhiteSpace(c);
+                if (!space && !inWord) words++;
+                inWord = !space;
+            }
+            return words;
+        }
+
+        public static string ShortName(MonsterVoiceKind kind)
+        {
+            switch (kind)
+            {
+                case MonsterVoiceKind.Hare: return "Hare";
+                case MonsterVoiceKind.Glutton: return "Glutton";
+                case MonsterVoiceKind.Crawler: return "Crawler";
+                case MonsterVoiceKind.Bull: return "Bull";
+                case MonsterVoiceKind.Hollow: return "Hollow Man";
+                default: return "Warden";
+            }
+        }
+
+        private static readonly string[] ListeningCaptions = BuildSignature(" listening");
+        private static readonly string[] InspectingCaptions = BuildSignature(" inspecting");
+        private static string[] BuildSignature(string suffix)
+        {
+            var text = new string[6];
+            for (int i = 0; i < text.Length; i++) text[i] = ShortName((MonsterVoiceKind)i) + suffix;
+            return text;
+        }
+
+        // Caption for the AI's Signature cue (GuardBrain.Cue == Signature): the Hare freezing to listen at a noise,
+        // any monster (the Crawler above all) inspecting a hiding spot. Null for signatures with no caption of their
+        // own (the Bull's charge run and the Hollow Man's stagger are covered by the aggro/wind-up captions).
+        // Cached strings: no allocation per call.
+        public static string SignatureCaption(MonsterVoiceKind kind, bool listening, bool inspecting)
+        {
+            int k = (int)kind;
+            if (k < 0 || k >= ListeningCaptions.Length) return null;
+            return inspecting ? InspectingCaptions[k] : listening ? ListeningCaptions[k] : null;
+        }
 
         public static CueDef MonsterCue(MonsterVoiceKind kind, MonsterSoundState state)
         {
@@ -379,19 +430,21 @@ namespace SneakHouse
         // Ambient scares: house sounds only. No creature vocals, no footsteps, nothing a monster also makes.
         public static readonly CueDef[] Scares =
         {
-            Def("scare-knocking", "Scares/knocking", CueRole.Scare, AudioBus.Ambience, -6f, 3f, 26f, 0f, "Knocking somewhere in the house"),
-            Def("scare-thuds", "Scares/thuds", CueRole.Scare, AudioBus.Ambience, -7f, 3f, 26f, 0f, "Something heavy falls far away"),
-            Def("scare-door", "Scares/door-creak", CueRole.Scare, AudioBus.Ambience, -7f, 3f, 24f, 0f, "A door creaks far away"),
-            Def("scare-scrape", "Scares/scrape", CueRole.Scare, AudioBus.Ambience, -11f, 3f, 24f, 0f, "Furniture scrapes upstairs"),
-            Def("scare-music-box", "Scares/music-box", CueRole.Scare, AudioBus.Ambience, -16f, 3f, 24f, 0f, "A music box plays"),
-            Def("scare-child-laugh", "Scares/child-laugh", CueRole.Scare, AudioBus.Ambience, -21f, 3f, 24f, 0f, "A child laughs"),
-            Def("scare-scream", "Scares/distant-scream", CueRole.Scare, AudioBus.Ambience, -22f, 3f, 30f, 0f, "A distant scream"),
-            Def("scare-whispers", "Scares/whispers", CueRole.Scare, AudioBus.Ambience, -12f, 3f, 20f, 0f, "Whispers in the walls"),
+            Def("scare-knocking", "Scares/knocking", CueRole.Scare, AudioBus.Ambience, -6f, 3f, 26f, 0f, "Distant knocking"),
+            Def("scare-thuds", "Scares/thuds", CueRole.Scare, AudioBus.Ambience, -7f, 3f, 26f, 0f, "Distant heavy thud"),
+            Def("scare-door", "Scares/door-creak", CueRole.Scare, AudioBus.Ambience, -7f, 3f, 24f, 0f, "Distant door creaks"),
+            Def("scare-scrape", "Scares/scrape", CueRole.Scare, AudioBus.Ambience, -11f, 3f, 24f, 0f, "Furniture scraping"),
+            Def("scare-music-box", "Scares/music-box", CueRole.Scare, AudioBus.Ambience, -16f, 3f, 24f, 0f, "Music box plays"),
+            Def("scare-child-laugh", "Scares/child-laugh", CueRole.Scare, AudioBus.Ambience, -21f, 3f, 24f, 0f, "Child laughing"),
+            Def("scare-scream", "Scares/distant-scream", CueRole.Scare, AudioBus.Ambience, -22f, 3f, 30f, 0f, "Distant scream"),
+            Def("scare-whispers", "Scares/whispers", CueRole.Scare, AudioBus.Ambience, -12f, 3f, 20f, 0f, "Whispers"),
         };
 
+        // False (haunt) footsteps and the haunt door: labelled as phantom so a caption reader is never misled.
         public static readonly CueDef GhostSteps = new CueDef("haunt-steps",
             new[] { "Steps/ghost-0", "Steps/ghost-1", "Steps/ghost-2" }, CueRole.Scare, AudioBus.Ambience, -8.4f, 2.2f, 14f, 0f,
-            "Faint, airy footsteps... nothing there?");
+            "Phantom footsteps");
+        public const string HauntDoorCaption = "Door swings alone";
 
         public static readonly CueDef[] Events =
         {

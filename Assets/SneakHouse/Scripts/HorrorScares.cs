@@ -29,7 +29,7 @@ namespace SneakHouse
         private AudioClip jumpscare, clockwork, receiver, frames, folios, shrine, ironWind;
         private AudioSource roomVoice, scream;
         private static readonly CueDef HauntDoor = new CueDef("haunt-door", new[] { "Scares/door-creak" }, CueRole.Scare,
-            AudioBus.Ambience, -4f, 2.2f, 14f, 0f, "A door swings by itself");
+            AudioBus.Ambience, -4f, 2.2f, 14f, 0f, AudioRules.HauntDoorCaption);
         private readonly System.Random scareRandom = new System.Random();
         private Vector3 falseStepOrigin, falseStepStride;
         private int falseStepIndex = FalseStepCount;

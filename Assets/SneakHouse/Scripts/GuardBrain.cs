@@ -66,6 +66,9 @@ namespace SneakHouse
         internal MonsterTraits Traits => MonsterTraits.For(Behaviour);
         internal float Windup => State == Mode.Charge ? ChargeRules.WindupSec : Traits.WindupSec;
         internal bool WindingUp => State == Mode.Attack || (State == Mode.Charge && !chargeRunning);
+        // Signature details for audio captions (MonsterVoice): frozen at a noise to listen, or inspecting a hiding spot.
+        internal bool Listening => listening;
+        internal bool Inspecting => checkingSpot != null;
         internal float StrikeProgress => WindingUp
             ? Mathf.Clamp01(1f - (attackWindupUntil - Time.time) / Windup) : 0f;
         // A resting guard sees a shorter, narrower cone and builds suspicion slowly.
@@ -424,7 +427,7 @@ namespace SneakHouse
             if (died) { game.Catch(this); return true; }
             SharedHitGraceUntil = now + AttackRules.SharedHitGraceSec;
             Cue = MonsterCue.Strike; CueChanged?.Invoke(this, MonsterCue.Strike);
-            game.Notify("Struck by " + characterName + "! Sanity " + tracker.Sanity.ToString("P0"));
+            game.Notify("Struck by " + characterName + "! Sanity " + tracker.Sanity.ToString("P0"), NoticeLevel.Danger);
             Recover(now, true, "Hit landed -> back off and recover");
             return false;
         }
@@ -635,7 +638,7 @@ namespace SneakHouse
             if (checkingSpot != spot)
             {
                 checkingSpot = spot; checkSince = now;
-                if (spot.Occupant != null) GameSession.Instance.Notify(characterName + " is checking the " + spot.displayName + ".");
+                if (spot.Occupant != null) GameSession.Instance.Notify(characterName + " is checking the " + spot.displayName + ".", NoticeLevel.Warning);
                 DecisionReason = "Inspecting the " + spot.displayName + " (" + Traits.InspectSec.ToString("0.0") + "s)";
             }
             Agent.isStopped = true; acting?.Set("LookAround");

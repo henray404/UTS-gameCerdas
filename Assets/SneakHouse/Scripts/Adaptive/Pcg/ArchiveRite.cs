@@ -46,6 +46,18 @@ namespace SneakHouse.Pcg
             voice.playOnAwake = false;
             voice.clip = Resources.Load<AudioClip>("Horror/Audio/" + (rite == Rite.Toll ? "estate-votive" : "estate-clockwork"));
             voice.pitch = rite == Rite.Toll ? .7f : .86f;
+            // 3D at the memorial, on the SFX bus: the chime comes from the rite, not from inside the player's head.
+            voice.spatialBlend = 1f;
+            voice.rolloffMode = AudioRolloffMode.Linear;
+            voice.minDistance = 1.5f;
+            voice.maxDistance = 14f;
+            voice.dopplerLevel = 0f;
+        }
+
+        private void Chime()
+        {
+            voice.volume = AudioSettingsStore.Gain(AudioBus.Sfx);
+            voice.Play();
         }
 
         internal void Tick(float seconds, bool lit)
@@ -63,15 +75,12 @@ namespace SneakHouse.Pcg
             {
                 armed = true;
                 mark.transform.position = annex.TransformPoint(Memorial + Vector3.up * .035f);
-                voice.Play();
+                Chime();
                 game.Notify(Hint);
                 return true;
             }
-            if (rite == Rite.Toll)
-            {
-                game.EmitNoise(mark.transform.position, 24f, "Memorial bell");
-                game.Caption("Memorial bell tolls", mark.transform.position);
-            }
+            // The bell is captioned by the audio cue HorrorScares plays for this noise (memorial-bell, same 24 m).
+            if (rite == Rite.Toll) game.EmitNoise(mark.transform.position, 24f, "Memorial bell");
             Resolve();
             return true;
         }
@@ -80,7 +89,7 @@ namespace SneakHouse.Pcg
         {
             Complete = true;
             mark.enabled = false;
-            voice.Play();
+            Chime();
             game.Notify(Title + " complete. +" + ExpeditionLoop.RiteBonus + " marks if you extract.", NoticeLevel.Warning);
             game.Telemetry?.LogEvent("ArchiveRite", mark.transform.position, Title);
         }

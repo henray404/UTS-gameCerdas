@@ -75,6 +75,27 @@ public static class DdaPolicyTests
             "Abandon weight grows with time inside, full after 120 s");
         Check(DdaPolicy.Evidence(Run(DdaOutcome.Caught, 1, 20f)) == 1f, "Quick death still counts fully");
 
+        // A run the game was closed during reaches DDA at the next start as a time-weighted abandon (review P2-3),
+        // with the same anti-farming rules as a pause-menu abandon.
+        {
+            PlayerPerformance quick = PlayerPerformance.RecoveredAbandon(3, 10f, 340f, 120);
+            PlayerPerformance longQuit = PlayerPerformance.RecoveredAbandon(3, 150f, 340f, 120);
+            Check(quick.Outcome == DdaOutcome.Abandoned && !quick.Won && quick.EndlessDay == 3 && quick.LootValue == 0,
+                "Recovered run is an Abandoned Endless run with no loot");
+            Check(Near(DdaPolicy.Evidence(quick), DdaPolicy.MinEvidence) && DdaPolicy.Evidence(longQuit) == 1f,
+                "Recovered abandon is weighted by its checkpointed time like any abandon");
+            Check(Near(DdaPolicy.Evidence(PlayerPerformance.RecoveredAbandon(1, 60f, 300f, 96)),
+                DdaPolicy.Evidence(Run(DdaOutcome.Abandoned, 1, 60f))), "Same weight as a pause-menu abandon of the same length");
+            DdaState start = DdaState.Sanitize(.6f, .6f, 1, 10);
+            DdaStep q = DdaPolicy.Step(start, quick);
+            Check(!q.CountedLoss && q.LossStreakAfter == 1 && q.SkillAfter <= start.Skill && q.DAfter <= start.D + 1e-6f,
+                "A 10 s quit by closing the game cannot buy the streak ease and never raises skill or D");
+            DdaStep l = DdaPolicy.Step(start, longQuit);
+            Check(l.CountedLoss && l.LossStreakAfter == 2 && l.SkillAfter <= start.Skill, "A long interrupted run counts as a loss");
+            Check(Near(DdaPolicy.Evidence(PlayerPerformance.RecoveredAbandon(0, -5f, 300f, -1)), DdaPolicy.MinEvidence),
+                "Bad saved values are clamped (day >= 1, time >= 0, quota >= 0)");
+        }
+
         // Direction lock (AUDIT P1-4): a lost run with great metrics never raises D, a scraped win never lowers it.
         var nearMiss = new PlayerPerformance(false, true, 200, 300, 0, 0, 0, 3, 3, 90, 96, 0, 0, 0, 1, true, true);
         DdaStep miss = DdaPolicy.Step(DdaState.Initial, nearMiss);

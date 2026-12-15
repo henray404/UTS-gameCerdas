@@ -73,7 +73,7 @@ namespace SneakHouse
         }
 
         // Endless layout target for the next run: the designed day curve, offset by D (D 0.50 = the curve).
-        // ModularExpedition should use this instead of profile.D (see evidence/dda/REPORT.md, requests).
+        // ModularExpedition uses this instead of profile.D.
         public static float EndlessLayoutTarget(int day) =>
             EndlessDifficulty.LayoutTarget(day, EffectiveProfile.D, Adaptive);
 
@@ -175,7 +175,7 @@ namespace SneakHouse
             {
                 int rooms = Pcg.ExpeditionRules.RoomCount(day);
                 int quota = Pcg.ExpeditionRules.Quota(day);
-                // MERGE: ExpeditionRules.BaseMonsters(day) (1, 2, 2, 3, 3, 4); same formula mirrored in EndlessDifficulty.
+                // EndlessDifficulty.BaseMonsters calls ExpeditionRules.BaseMonsters(day) (1, 2, 2, 3, 3, 4).
                 int baseMonsters = Mathf.Clamp(EndlessDifficulty.BaseMonsters(day), 1, DifficultyProfile.MaxMonsters);
                 return new RunConfig(RunMode.Endless, day, quota, rooms, rooms, 24, 60, baseMonsters, profile);
             }

@@ -134,6 +134,31 @@ public static class UiLayoutTests
         upgrade.Push("y", NoticeLevel.Tip, 0f);
         upgrade.Push("y", NoticeLevel.Warning, .1f);
         Check(upgrade.Waiting == 1, "A repeated waiting notice is not duplicated");
+
+        // Tips (review P2-7): a tip is not cut short by the next tip, and the caller can see how long it was shown.
+        var tips = new NoticeQueue();
+        tips.Push("Find relics worth 96.", NoticeLevel.Tip, 0f, 1);
+        tips.Push("Mouse to look.", NoticeLevel.Tip, .65f, 128);
+        Check(tips.VisibleTag == 1 && tips.ShownFor(.65f) > .64f, "Visible tip reports its tag and time on screen");
+        tips.Advance(NoticeQueue.MinSeconds + .01f);
+        Check(tips.Text == "Find relics worth 96.", "A tip is not cut to MinSeconds by another tip");
+        tips.Advance(NoticeQueue.TipMinSeconds + .01f);
+        Check(tips.Text == "Mouse to look." && tips.VisibleTag == 128 && tips.ShownFor(NoticeQueue.TipMinSeconds + .01f) < .01f,
+            "The next tip follows after TipMinSeconds");
+        tips.Push("Footsteps deeper in the house.", NoticeLevel.Warning, 3f);
+        Check(tips.Text == "Footsteps deeper in the house." && tips.VisibleTag == 0, "A warning still takes over a tip at once");
+        var cut = new NoticeQueue();
+        cut.Push("tip", NoticeLevel.Tip, 0f, 2);
+        cut.Push("info", NoticeLevel.Info, .1f);
+        Check(cut.Text == "info", "A more urgent notice replaces a tip");
+        cut.Advance(.2f);
+        Check(cut.Waiting == 1 && cut.VisibleTag == 0, "The interrupted tip waits, it was not shown long enough to count");
+        var info = new NoticeQueue();
+        info.Push("a", NoticeLevel.Info, 0f);
+        info.Push("b", NoticeLevel.Tip, .1f);
+        info.Advance(NoticeQueue.MinSeconds + .01f);
+        Check(info.Text == "b", "Non-tip notices are still cut to MinSeconds");
+        Check(new NoticeQueue().VisibleTag == 0 && new NoticeQueue().ShownFor(5f) == 0f, "Empty channel has no tag");
     }
 
     private static void Focus()

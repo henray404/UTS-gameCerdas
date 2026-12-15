@@ -6,7 +6,7 @@ namespace SneakHouse
 {
     // Live mission metrics, sanity/flashlight charge tracking, and mid-mission rubber banding (P11.2 & P11.6).
     // Mid-run pressure (promoting a guard to an exit Hunter after long stealth) is off: DDA changes the next run,
-    // never the enemies in front of the player (evidence/dda/AUDIT.md P1-7).
+    // never the enemies in front of the player (plans/eas-adaptive.md; HunterDecision.ProductionHunter).
     [DisallowMultipleComponent]
     public sealed class PlayerPerformanceTracker : MonoBehaviour
     {
@@ -153,8 +153,13 @@ namespace SneakHouse
                 game.Telemetry?.LogEvent("RubberBand", pos, RubberBand.LastEvent);
                 game.Notify("The monsters recoil briefly — suspicion slowed for 45s.", NoticeLevel.Warning);
             }
-            return Sanity <= 0.001f;
+            return SanityDepleted(Sanity);
         }
+
+        // One threshold for "sanity ran out", shared by hits (ApplySanityDamage), the drain death in
+        // ModularExpedition.Tick and the DDA snapshot, so a run can never be alive in one and dead in another.
+        public const float DepletedSanity = .001f;
+        public static bool SanityDepleted(float sanity) => sanity <= DepletedSanity;
 
         public void RestoreBattery(float amount = .60f) =>
             FlashlightCharge = Mathf.Min(1f, FlashlightCharge + Mathf.Max(0f, amount));
@@ -193,13 +198,16 @@ namespace SneakHouse
                 if (game.Finished || endlessOutcome.HasValue)
                 {
                     bool caught = run.WasCaught;
-                    lostNerve = !caught && Sanity <= .001f;
+                    lostNerve = !caught && SanityDepleted(Sanity);
                     died = caught || lostNerve;
                     if (endlessOutcome.HasValue)
                     {
+                        // The loop already decided how the run ended: sanity only splits a death into caught / lost
+                        // nerve, it never turns an extraction, retreat or abandon into a death.
                         DdaOutcome o = endlessOutcome.Value;
-                        abandoned = o == DdaOutcome.Abandoned && !died;
-                        if (o == DdaOutcome.Caught || o == DdaOutcome.NerveLost) { died = true; lostNerve = !caught && (o == DdaOutcome.NerveLost || Sanity <= .001f); }
+                        died = o == DdaOutcome.Caught || o == DdaOutcome.NerveLost;
+                        lostNerve = died && !caught && (o == DdaOutcome.NerveLost || SanityDepleted(Sanity));
+                        abandoned = o == DdaOutcome.Abandoned;
                     }
                     extracted = !died && !abandoned; // alive and not quit: the player walked out of the porch
                 }

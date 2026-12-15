@@ -24,7 +24,7 @@ namespace SneakHouse.Pcg
 
     internal sealed class ModularLayout : IDisposable
     {
-        private const int MaxAttempts = 12;
+        private const int MaxAttempts = ExpeditionLoop.HousePoolSize;
         private const int CandidateCount = 4;
         private const int SafeZoneDepth = 1;
         private const float AgentRadius = .42f;
@@ -63,8 +63,12 @@ namespace SneakHouse.Pcg
             View = root.AddComponent<ModularGridView>();
         }
 
+        // houseSlot pins a replay to the candidate that won before (ExpeditionLoop.HouseSlot): the pick depends on
+        // difficulty and previousTopology, which may differ on a replay (DDA moved, app restarted), so only that
+        // candidate is built. 0 = pick from the pool. If the pinned candidate fails, the pool is used as before.
         internal static bool TryGenerate(Transform parent, ModularHouseArt art, int seed, int roomCount,
-            float difficulty, int quota, string previousTopology, out ModularLayout layout, out string report)
+            float difficulty, int quota, string previousTopology, out ModularLayout layout, out string report,
+            int houseSlot = 0)
         {
             layout = null;
             report = null;
@@ -86,10 +90,26 @@ namespace SneakHouse.Pcg
             int tried = 0;
             try
             {
+                bool pinned = false;
+                if (ExpeditionLoop.TryHouseSeed(seed, houseSlot, out int pinnedSeed))
+                {
+                    // The replayed house was accepted once with this topology; it is not a repeat of itself.
+                    topologies.Clear();
+                    Evaluate(pinnedSeed);
+                    pinned = accepted.Count == 1;
+                    if (pinned) tried = 1;
+                    else
+                    {
+                        attempts.AppendLine($"Replay of seed {pinnedSeed} failed; picking from the pool again.");
+                        topologies.Clear();
+                        if (!string.IsNullOrEmpty(previousTopology)) topologies.Add(previousTopology);
+                    }
+                }
+
                 // Houses without a single loop have no second way back to the porch. Try them only when no
                 // looped candidate in the pool survives validation (about 9% of 12-room seeds are loop-free).
                 var deferred = new List<int>();
-                for (; tried < MaxAttempts && accepted.Count < CandidateCount; tried++)
+                for (; !pinned && tried < MaxAttempts && accepted.Count < CandidateCount; tried++)
                 {
                     int candidateSeed = unchecked(seed + tried);
                     if (ModularGrid.LoopCount(ModularGrid.Generate(candidateSeed, roomCount)) == 0)
@@ -160,7 +180,7 @@ namespace SneakHouse.Pcg
                         }
                     }
                 }
-                int winnerIndex = AdaptiveLayoutPicker.Select(pool, difficulty, minRoute, maxRoute,
+                int winnerIndex = pinned ? 0 : AdaptiveLayoutPicker.Select(pool, difficulty, minRoute, maxRoute,
                     roomCount, maxPatrolDistance);
                 ModularLayout winner = accepted[winnerIndex];
                 winner.Score = winner.Metrics.ComplexityScore(minRoute, maxRoute, roomCount, maxPatrolDistance);
@@ -172,7 +192,7 @@ namespace SneakHouse.Pcg
 
                 LevelMetrics m = winner.Metrics;
                 report = string.Format(CultureInfo.InvariantCulture,
-                    "Pool seed {13} | Selected {0} | {1}/{2} usable\n" +
+                    "Pool seed {13} | {15} {0} | {1}/{2} usable\n" +
                     "Score {3:F2} / Target {4:F2} | Soft {14:F2} | Route {5:F1} m\n" +
                     "Patrol LOS {6:P0} | Hiding {7} | Patrol gap {8:F1} m\n" +
                     "Loot near hiding {9}/{10} | Route LOS gap {11}\n{12}",
@@ -180,7 +200,7 @@ namespace SneakHouse.Pcg
                     m.RouteLength, m.PatrolCoverage, m.NearbyHidingSpots, m.ClosestPatrolDistance,
                     m.LootCandidatesWithNearbyHidingSpotCount, m.LootCandidateCount,
                     m.HasRouteSampleOutsidePatrolLineOfSight ? "yes" : "no", winner.placementReport, seed,
-                    m.SoftConstraintScore);
+                    m.SoftConstraintScore, pinned ? "Replayed" : "Selected");
                 for (int i = 0; i < accepted.Count; i++)
                 {
                     ModularLayout candidate = accepted[i];

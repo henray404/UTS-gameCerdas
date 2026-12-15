@@ -69,6 +69,9 @@ namespace SneakHouse.Pcg
         internal ModularLayout Layout { get; }
         internal int Day { get; }
         internal int Seed { get; }
+        // Slot of the built house in Seed's candidate pool (ExpeditionLoop.HouseSlot); a replay passes it back so
+        // the same house is built whatever D or the previous day's house is now. 0 when no layout was built.
+        internal int HouseSlot => Layout != null ? ExpeditionLoop.HouseSlot(Seed, Layout.View.GeneratedSeed) : 0;
         internal int Quota { get; }
         // Display names of tonight's monsters in arrival order, for the briefing and field notes.
         internal IReadOnlyList<string> Threats => threats;
@@ -107,7 +110,7 @@ namespace SneakHouse.Pcg
             ? nearest : null;
         internal string PromptFor(ModularPickup item) => item.Value > 0 && SatchelFull ? item.SwapPrompt : item.Prompt;
 
-        internal ModularExpedition(GameSession game, int day, int seed, string previousTopology)
+        internal ModularExpedition(GameSession game, int day, int seed, int houseSlot, string previousTopology)
         {
             this.game = game;
             Day = day;
@@ -126,7 +129,7 @@ namespace SneakHouse.Pcg
                 return;
             }
             if (!ModularLayout.TryGenerate(game.transform, art, seed, ExpeditionRules.RoomCount(day), TargetDifficulty,
-                Quota, previousTopology, out ModularLayout layout, out string report))
+                Quota, previousTopology, out ModularLayout layout, out string report, houseSlot))
             {
                 Report = report;
                 return;
@@ -313,7 +316,7 @@ namespace SneakHouse.Pcg
                 for (int i = 0; i < spawned; i++) chased |= game.guards[i].IsThreat;
                 fallbackSanity = Mathf.Max(0f, fallbackSanity - seconds * (chased ? .013f : .0028f));
             }
-            if (!AtExit && Sanity <= 0f)
+            if (!AtExit && PlayerPerformanceTracker.SanityDepleted(Sanity))
             {
                 game.EndExpedition(RunOutcome.Died, "You lost your nerve inside the house.");
                 return;
@@ -492,6 +495,8 @@ namespace SneakHouse.Pcg
             }
             slots[slot] = pickup;
             CarriedValue += pickup.Value;
+            // A swap can trade the haul back below quota; meeting it again is announced again (as after a drop).
+            if (CarriedValue < Quota) quotaAnnounced = false;
             pickup.Root.SetActive(false);
             nearest = null;
             game.Telemetry?.LogEvent("LootTaken", spot, pickup.Label + ":" + pickup.Value);

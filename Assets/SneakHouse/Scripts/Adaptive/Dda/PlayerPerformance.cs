@@ -57,6 +57,13 @@ namespace SneakHouse
             Abandoned = abandoned && !died;
         }
 
+        // A run the game was closed during, found at the next start (HouseProgress.RecoverInterrupted). Only the day and
+        // the last checkpointed time inside are known: no contact, no loot. DdaPolicy weighs it like any abandon.
+        public static PlayerPerformance RecoveredAbandon(int endlessDay, float secondsInside, float referenceSec, int quota,
+            int maxHits = 3) =>
+            new PlayerPerformance(false, false, secondsInside, referenceSec, 0, 0, 0f, 0, maxHits, 0, Math.Max(0, quota),
+                endlessDay: Math.Max(1, endlessDay), abandoned: true);
+
         // Sukses = keluar hidup dengan nilai >= quota (aturan gagal di extraction-pcg bagian 3) dan ritual selesai.
         public bool Won => Extracted && !Died && !Abandoned && LootValue >= Quota && ObjectiveMet;
 

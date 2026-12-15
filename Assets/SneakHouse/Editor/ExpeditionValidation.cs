@@ -258,11 +258,10 @@ namespace SneakHouse.EditorTools
                 case 0:
                     Check(game.Phase == GameSession.ScreenState.MainMenu, "Starts on MainMenu");
                     Check(game.Expedition == null, "MainMenu has no active expedition");
-                    Check(GameObject.Find("Menu PCG Showcase") != null, "MainMenu shows new PCG showcase");
+                    Check(Object.FindAnyObjectByType<ModularGridView>() == null, "The title does not construct an unused house");
                     RuntimeNavigation nav = game.GetComponent<RuntimeNavigation>();
                     Check(nav != null && nav.geometry != null && !nav.geometry.gameObject.activeInHierarchy,
                         "MainMenu hides old authored house geometry");
-                    Capture("menu-pcg-showcase.png");
                     SetStep(10);
                     Check(game.StartExpedition(), "Endless Expedition launches from MainMenu");
                     break;
@@ -364,7 +363,35 @@ namespace SneakHouse.EditorTools
                     Check(game.Expedition.Seed == SessionState.GetInt(Prefix + "seed1", 0),
                         "Retreat replays the same house seed (no free reroll)");
                     CheckSameHouse(game, "Retreat rebuilds the very same house, whatever D did after the retreat");
+                    SetStep(16);
+                    game.CycleBriefingDifficulty();
+                    break;
+                case 16:
+                    if (game.Phase != GameSession.ScreenState.Briefing) return;
+                    Check(game.PracticeRun, "F3 starts a forced-difficulty practice run");
+                    int runs = HouseProgress.Stats.Runs, marks = HouseProgress.Credits;
+                    int profileRuns = TelemetryLog.CurrentProfile.MissionCount;
+                    int ddaRuns = AdaptiveDdaController.MissionCount;
+                    long csvBytes = File.Exists(TelemetryLog.MissionsCsvPath) ? new FileInfo(TelemetryLog.MissionsCsvPath).Length : 0;
                     game.BeginMission();
+                    Check(HouseProgress.Stats.InRun == 0, "Closing during practice cannot leave an abandon marker");
+                    CollectQuotaAndExtract(game);
+                    Check(HouseProgress.Stats.Runs == runs && HouseProgress.Credits == marks && HouseProgress.Stats.ContinueDay == 1,
+                        "Practice extraction does not move the streak or pay marks");
+                    Check(TelemetryLog.CurrentProfile.MissionCount == profileRuns && AdaptiveDdaController.MissionCount == ddaRuns,
+                        "Practice does not train the player profile or difficulty");
+                    long afterBytes = File.Exists(TelemetryLog.MissionsCsvPath) ? new FileInfo(TelemetryLog.MissionsCsvPath).Length : 0;
+                    Check(afterBytes == csvBytes, "Practice writes no mission telemetry");
+                    SetStep(17);
+                    game.Restart();
+                    break;
+                case 17:
+                    if (game.Phase != GameSession.ScreenState.Briefing) return;
+                    Check(AdaptiveDdaController.OverrideMode == DdaOverrideMode.Auto && !game.PracticeRun && game.Expedition.Day == 1,
+                        "Back from practice returns to the saved day in Auto");
+                    CheckSameHouse(game, "Back from practice restores the saved house");
+                    game.BeginMission();
+                    Check(game.PerformanceTracker.Retries == 1, "One real retry after a retreat, even across F3 and practice");
                     CollectQuotaAndExtract(game);
                     Check(game.Finished && game.Won && game.Phase == GameSession.ScreenState.Results,
                         "Exiting >= quota wins Day 1");
@@ -399,6 +426,9 @@ namespace SneakHouse.EditorTools
                     if (game.Phase != GameSession.ScreenState.Briefing) return;
                     Check(game.Expedition.Day == 1, "Death after Day 1 really resets to Day 1");
                     game.BeginMission();
+                    typeof(GameSession).GetProperty(nameof(GameSession.Elapsed), Members).SetValue(game, 9f);
+                    typeof(GameSession).GetMethod("OnApplicationQuit", Members).Invoke(game, null);
+                    Check(HouseProgress.Stats.InRunSeconds == 9, "A native quit checkpoints the current run time before recovery");
                     game.TogglePause();
                     SetStep(5);
                     game.ShowMainMenu();
@@ -407,7 +437,7 @@ namespace SneakHouse.EditorTools
                     break;
                 case 5:
                     if (game.Phase != GameSession.ScreenState.MainMenu) return;
-                    Check(GameObject.Find("Menu PCG Showcase") != null, "Returning to MainMenu restores PCG showcase");
+                    Check(Object.FindAnyObjectByType<ModularGridView>() == null, "Returning to title releases the previous house");
                     SetStep(6);
                     Check(game.StartLevel(1), "Campaign Level 1 still launches");
                     break;
@@ -701,21 +731,29 @@ namespace SneakHouse.EditorTools
                 }
             }
             Check(taken == 4 && game.Expedition.CarriedValue > 0, "Filled all 4 inventory slots");
+            Vector3 roomCenter = grid.RoomCenter(0);
             if (fifthLoot != null)
             {
-                // Full satchel: E swaps the active slot with the relic on the floor, and swapping back restores it.
+                // The satchel swap still works when an unusable resource is closer than the relic.
                 int before = game.Expedition.CarriedValue;
+                ModularPickup pills = pickups.Find(item => item.Kind == EstatePickup.Pills);
+                Vector3 pillsHome = pills.Root.transform.position, lootHome = fifthLoot.Root.transform.position;
+                pills.Root.transform.position = roomCenter;
+                fifthLoot.Root.transform.position = roomCenter + Vector3.forward * .93f;
+                game.PerformanceTracker.RestoreSanity();
                 game.Expedition.SelectSlot(0);
-                game.player.Teleport(fifthLoot.Root.transform.position);
+                game.player.Teleport(roomCenter);
                 Check(game.Expedition.TryInteract() && game.Expedition.Slots[0] == fifthLoot && firstLoot.Root.activeSelf &&
-                    game.Expedition.CarriedValue == before - firstLoot.Value + fifthLoot.Value, "5th relic swaps with the active slot");
+                    pills.Root.activeSelf && game.Expedition.CarriedValue == before - firstLoot.Value + fifthLoot.Value,
+                    "Closer unusable pills do not block a full-satchel swap");
+                pills.Root.transform.position = pillsHome;
                 game.player.Teleport(firstLoot.Root.transform.position);
                 Check(game.Expedition.TryInteract() && game.Expedition.Slots[0] == firstLoot &&
                     game.Expedition.CarriedValue == before, "Swapping back restores the satchel");
+                fifthLoot.Root.transform.position = lootHome;
             }
             int valueBeforeDrop = game.Expedition.CarriedValue;
             game.Expedition.SelectSlot(0);
-            Vector3 roomCenter = game.Expedition.Layout.View.RoomCenter(0);
             game.player.transform.SetPositionAndRotation(roomCenter, Quaternion.identity);
             Check(game.Expedition.DropSelected(), "Manual drop of slot 1 succeeds in clear space");
             Check(game.Expedition.CarriedValue == valueBeforeDrop - firstLoot.Value,

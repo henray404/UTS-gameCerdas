@@ -43,17 +43,11 @@ namespace SneakHouse
             Cut(p, s, 2, engraved ? 11 : 4, face);
             if (engraved)
             {
-                Cut(p, s, 6, 9, Patina);
-                Cut(p, s, 7, 9, face);
-                // Mirror a split spear and a lozenge into the four corners of the frame.
-                for (int y = 3; y <= 26; y++) for (int x = 3; x <= 26; x++)
+                // Leave the middle stretchable; only the corners catch the light.
+                for (int i = 12; i <= 26; i++)
                 {
-                    int d = Mathf.Abs(x - 14) + Mathf.Abs(y - 14);
-                    if (d != 5 && !(x == y && (x < 11 || x > 17)) &&
-                        !(x + y == 28 && d <= 10) && !(x == 10 && y >= 19) && !(y == 10 && x >= 19)) continue;
-                    Color c = d == 5 ? Gold : Brass;
-                    p[y * s + x] = p[y * s + s - 1 - x] =
-                        p[(s - 1 - y) * s + x] = p[(s - 1 - y) * s + s - 1 - x] = c;
+                    int j = s - 1 - i;
+                    p[i] = p[j] = p[(s - 1) * s + i] = p[(s - 1) * s + j] = Gold;
                 }
             }
             Texture2D texture = new Texture2D(s, s, TextureFormat.RGBA32, false);
@@ -68,7 +62,7 @@ namespace SneakHouse
         private static void Initialize()
         {
             if (board != null) return;
-            board = Surface(Texture(Hex("101E20"), Brass, true), 28);
+            board = Surface(Texture(Hex("101C22"), Brass, true), 28);
             Color shade = new Color(0, 0, 0, .48f);
             shadow = Surface(Texture(shade, shade), 8);
             plank = Surface(Texture(Hex("081215"), Brass, true), 28);
@@ -91,14 +85,14 @@ namespace SneakHouse
             int index = primary ? 1 : 0;
             if (buttons[index] == null)
             {
-                Color face = primary ? Blood : Hex("192D30");
+                Color face = primary ? Blood : Hex("1B2C33");
                 GUIStyle skin = new GUIStyle(GUI.skin.button)
                 {
                     alignment = TextAnchor.MiddleCenter,
                     border = new RectOffset(8, 8, 8, 8), padding = new RectOffset(12, 12, 3, 3)
                 };
                 skin.normal.background = Texture(face, primary ? Brass : Patina);
-                skin.hover.background = Texture(primary ? Hex("963737") : Hex("294346"), Gold);
+                skin.hover.background = Texture(primary ? Hex("99372E") : Hex("304651"), Gold);
                 skin.active.background = Texture(Hex("50191B"), Gold);
                 skin.focused.background = Texture(face, Gold);
                 skin.normal.textColor = skin.hover.textColor = skin.active.textColor = skin.focused.textColor = Cream;

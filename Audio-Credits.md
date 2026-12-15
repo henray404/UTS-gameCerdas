@@ -18,7 +18,7 @@ creator is implied.
 
 | New asset(s) | Original | Licence | Edits |
 |---|---|---|---|
-| `Steps/wood-0..2`, `Steps/grass-0..2` | Kenney "Impact Sounds" (`Audio/Footsteps/*.wav`) | CC0 (Kenney; see `Assets/SneakHouse/Licenses/Kenney/`). kenney.nl refuses automated fetches, so the page was not re-fetched. | Trimmed, 22.05 kHz mono, -1 dBTP, OGG |
+| `Steps/wood-0..2`, `Steps/grass-0..2` | Kenney "Impact Sounds" (`Audio/Footsteps/*.wav`) | CC0 (Kenney; see `Assets/SneakHouse/Licenses/Kenney/kenney-impact-sounds-CC0.txt`). kenney.nl refuses automated fetches, so the page was not re-fetched. | Trimmed, 22.05 kHz mono, -1 dBTP, OGG |
 | `Steps/monster-heavy-0..2` | "Mech stomp step" by hc (collab. qubodup), https://opengameart.org/content/mech-stomp-step-sound (`Audio/chase-footstep.wav`) | CC0, page re-checked 2026-12-15 | Pitch 0.80x / 0.90x / 0.72x, low-passed at 2.6 kHz, -1 dBTP, OGG |
 | `Ambience/exterior-wind` | "wind1" by Luke.RUSTLTD, https://opengameart.org/content/wind1 (`Audio/garden-wind.wav`) | CC0, page re-checked 2026-12-15 | 16 s excerpt, high-passed at 70 Hz, 1.5 s crossfade loop, -3 dBFS peak, OGG |
 | `Audio/chase-drone.wav` (replaced in place) | "Dark Cavern Ambient" by Paul Wortmann, https://opengameart.org/content/dark-cavern-ambient | CC0 (as already listed) | 120 s cut down to a 24 s seamless loop (2 s crossfade), 22.05 kHz mono, -1.5 dBFS peak |
@@ -27,7 +27,7 @@ creator is implied.
 
 Generated deterministically by `Art/Audio/build_hollow_audio.py` with numpy/scipy (fixed seed). The script uses
 glottal pulse trains through formant filters, filtered noise, additive bell partials, and decaying sine thumps.
-A copy of the script is in `evidence/audio/tools/`.
+The script is kept in the repository at that path, so every clip can be rebuilt from it.
 
 - `Monsters/{warden,hare,glutton,crawler,bull,hollow}-{idle-0,idle-1,alert-0,aggro-0,windup-0,lost-0}`: 36 monster voices.
 - `Steps/ghost-0..2` (haunt steps), `Steps/monster-light-*`, `Steps/monster-skitter-*` and `Steps/monster-drag-*`.

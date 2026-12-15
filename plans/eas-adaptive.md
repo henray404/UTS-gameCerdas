@@ -86,7 +86,7 @@ Baris perilaku inilah yang menjawab poin "adaptasi tidak hanya mengubah angka st
 
 ## 3b. DDA v2 untuk Endless Expedition (overhaul 2026-12)
 
-Masalah yang ditemukan di audit (`evidence/dda/AUDIT.md`): D awal .50 langsung menaikkan rute Day 1 dari .22 ke .50, waktu acuan Endless tetap 240 dtk, keluar hidup di bawah kuota dicatat sebagai mati, kekalahan bisa *menaikkan* D (P .73 → D .58), kalah pertama tidak terlihat, dan walk-out cepat tidak pernah meringankan. Semua aturan di bawah dikunci tes `Tests/DdaPolicyTests.cs`.
+Masalah yang ditemukan saat audit DDA: D awal .50 langsung menaikkan rute Day 1 dari .22 ke .50, waktu acuan Endless tetap 240 dtk, keluar hidup di bawah kuota dicatat sebagai mati, kekalahan bisa *menaikkan* D (P .73 → D .58), kalah pertama tidak terlihat, dan walk-out cepat tidak pernah meringankan. Semua aturan di bawah dikunci tes `Tests/DdaPolicyTests.cs`.
 
 **Pipeline per run** (`DdaPolicy.Step` di `SkillModel.cs`, fungsi murni; `AdaptiveDdaController.RecordMissionEnd` hanya memanggilnya dan menyimpan hasil):
 
@@ -173,7 +173,7 @@ Rubrik meminta perubahan kesulitan yang **terlihat**. Rekam segmen ini tanpa pot
 
 ### Skrip rekaman DDA Endless (overhaul)
 
-Angka dikunci tes `Tests/DdaPolicyTests.cs` ("ENDLESS DEMO", dicetak oleh `Tests/run-campaign-rules.sh`). UI Results/F2 bergantung pada permintaan ke area UI (lihat `evidence/dda/REPORT.md`); sampai itu digabung, baris `DDA_UPDATE` di Console/Player.log memuat teks yang sama.
+Angka dikunci tes `Tests/DdaPolicyTests.cs` ("ENDLESS DEMO", dicetak oleh `Tests/run-campaign-rules.sh`). Teks yang sama tampil di kartu Results dan panel F2, dan juga dicetak sebagai baris `DDA_UPDATE` di Console/Player.log.
 
 1. Menu utama → Privacy → **Delete Local Telemetry & Adaptive Data** (D .50, streak 0). F3 di `Auto`.
 2. Mulai Endless Day 1, tekan **F2**: D 0.50, "route target 0.22 (day curve 0.22, offset +0.00)", jarak spawn ≥ 8.0 m.

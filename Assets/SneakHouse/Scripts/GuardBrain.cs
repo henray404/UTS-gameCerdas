@@ -482,7 +482,8 @@ namespace SneakHouse
                 Vector3 rel = target - transform.position; rel.y = 0;
                 float along = Vector3.Dot(rel, chargeDir);
                 float lateral = Vector3.Dot(rel, Vector3.Cross(Vector3.up, chargeDir));
-                if (!player.IsHidden && now >= SharedHitGraceUntil && ChargeRules.Connects(along, lateral, gap))
+                if (!player.IsHidden && now >= SharedHitGraceUntil && ChargeRules.Connects(along, lateral, gap,
+                        Physics.Linecast(transform.position + Vector3.up * 1.1f, target + Vector3.up * 1.1f, 1 << 8, QueryTriggerInteraction.Ignore)))
                 {
                     EndCharge();
                     if (Land(game, tracker, SanityDamage * Traits.DamageMul, now)) return;

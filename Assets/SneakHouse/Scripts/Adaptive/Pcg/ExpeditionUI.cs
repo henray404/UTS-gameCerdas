@@ -3,17 +3,27 @@ using UnityEngine;
 
 namespace SneakHouse
 {
+    // Endless Expedition screens. Live: an edge-anchored HUD laid out by HudLayout (scaled to the real screen,
+    // never letter-boxed). Briefing, pause and results: one centred card on the 1440x900 menu canvas, keyboard first
+    // (Up/Down/Tab move, Enter/Space activate, primary action focused by default).
     internal sealed class ExpeditionUI
     {
         private readonly GameSession game;
         private GUIStyle title, body, small, line, slot, marker, report, primary, secondary;
-        private GUIStyle status, prompt, warning, accent, quiet;
-        private static readonly Color Shade = new Color(.025f, .045f, .07f, .93f);
+        private GUIStyle status, statusRight, prompt, warning, accent, quiet, header, value, number, tip, big;
+        private static readonly Color Shade = new Color(.025f, .045f, .07f, .86f);
         private static readonly Color Track = new Color(.29f, .32f, .35f, .75f);
-        private readonly GUIContent interaction = new GUIContent();
+        private readonly GUIContent measure = new GUIContent();
+        private readonly HudLayout hud = new HudLayout();
+        private readonly MenuFocus focus = new MenuFocus();
         private Vector2 reportScroll;
-        private readonly HudText quotaLine = new HudText(), vitalsLine = new HudText(), keysLine = new HudText();
+        private readonly HudText quotaLine = new HudText(), dayLine = new HudText(), lightLine = new HudText(),
+            sanityLine = new HudText(), cansLine = new HudText(), shortLine = new HudText();
         private static readonly string[] SlotNumbers = { "1", "2", "3", "4", "5", "6", "7", "8" };
+        private GameSession.ScreenState focusScreen = (GameSession.ScreenState)(-1);
+        private int activate = -1;
+        private bool confirmAbandon;
+        private string riteHeading, riteDoneLine;
 
         internal ExpeditionUI(GameSession game) { this.game = game; }
 
@@ -25,13 +35,22 @@ namespace SneakHouse
             try
             {
                 GUI.matrix = Matrix4x4.identity;
-                if (!live)
-                    LowPolyUI.Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, .45f));
+                if (live)
+                {
+                    float hudScale = UiLayout.Scale(Screen.width, Screen.height);
+                    GUI.matrix = Matrix4x4.Scale(new Vector3(hudScale, hudScale, 1f));
+                    Hud(run, Screen.width / hudScale, Screen.height / hudScale);
+                }
+                else LowPolyUI.Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, .55f));
                 float scale = Mathf.Min(Screen.width / 1440f, Screen.height / 900f);
                 GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - 1440 * scale) / 2,
                     (Screen.height - 900 * scale) / 2, 0), Quaternion.identity, Vector3.one * scale);
-                if (live) Hud(run);
-                else Menu(run, run.DebugVisible ? 98 : 360);
+                if (!live)
+                {
+                    if (game.Phase != GameSession.ScreenState.Paused) confirmAbandon = false;
+                    if (game.Phase == GameSession.ScreenState.Results && HouseDesk.Draw(game)) { }
+                    else Menu(run, run.DebugVisible ? 98 : 360);
+                }
                 if (game.DebugMode && live) AdaptiveDebugUI.DrawGuardCards(game, line);
                 if (run.DebugVisible) Diagnostics(run);
                 else reportScroll = Vector2.zero;
@@ -41,24 +60,30 @@ namespace SneakHouse
 
         private void CreateStyles()
         {
-            title = Label(game.titleFont, 40);
+            title = Label(game.titleFont, 44);
             title.normal.textColor = LowPolyUI.Gold;
+            big = Label(game.titleFont, 56);
             body = Label(game.bodyFont, 28);
-            small = Label(game.bodyFont, 23);
-            line = new GUIStyle(small) { alignment = TextAnchor.MiddleLeft, fontSize = 21 };
-            slot = Label(game.bodyFont, 25);
-            accent = Label(game.bodyFont, 27);
-            accent.normal.textColor = LowPolyUI.Gold;
-            quiet = Label(game.bodyFont, 24);
-            quiet.normal.textColor = LowPolyUI.Muted;
+            small = Label(game.bodyFont, 26);
+            line = new GUIStyle(small) { alignment = TextAnchor.MiddleLeft, fontSize = 22 };
+            slot = Label(game.bodyFont, 27);
             slot.normal.textColor = LowPolyUI.Cream;
-            status = new GUIStyle(slot) { alignment = TextAnchor.MiddleLeft, fontSize = 27 };
+            accent = Label(game.bodyFont, 28);
+            accent.normal.textColor = LowPolyUI.Gold;
+            quiet = Label(game.bodyFont, 26);
+            quiet.normal.textColor = LowPolyUI.Muted;
+            tip = new GUIStyle(quiet) { fontStyle = FontStyle.Italic };
+            header = new GUIStyle(accent) { alignment = TextAnchor.MiddleLeft, fontSize = 26 };
+            status = new GUIStyle(slot) { alignment = TextAnchor.MiddleLeft, fontSize = UiLayout.MinFont + 1, wordWrap = false };
+            statusRight = new GUIStyle(status) { alignment = TextAnchor.MiddleRight };
+            value = new GUIStyle(status) { alignment = TextAnchor.LowerRight, fontSize = UiLayout.MinFont, fontStyle = FontStyle.Bold };
+            number = new GUIStyle(status) { alignment = TextAnchor.UpperLeft, fontSize = UiLayout.MinFont };
             prompt = new GUIStyle(slot) { fontSize = 29 };
             warning = new GUIStyle(prompt) { normal = { textColor = LowPolyUI.Red } };
             marker = Label(null, 12);
             marker.fontStyle = FontStyle.Bold;
             report = new GUIStyle(line) { alignment = TextAnchor.UpperLeft };
-            primary = LowPolyUI.ButtonStyle(game.titleFont, 27, true);
+            primary = LowPolyUI.ButtonStyle(game.titleFont, 28, true);
             secondary = LowPolyUI.ButtonStyle(game.titleFont, 26, false);
         }
 
@@ -68,162 +93,372 @@ namespace SneakHouse
             normal = { textColor = LowPolyUI.Ink }
         };
 
-        private void Menu(ModularExpedition run, float x)
+        // ---------- keyboard focus for the card screens ----------
+
+        private void ReadKeys(int count)
         {
-            LowPolyUI.Board(new Rect(x, 130, 720, 568));
-            bool contract = !string.IsNullOrEmpty(run.ObjectiveTitle);
-            string tally = $"Day {run.Day}   /   Carried {run.CarriedValue} of {run.Quota}";
-            if (game.Phase == GameSession.ScreenState.Briefing)
+            if (focusScreen != game.Phase)
             {
-                bool ready = run.Layout != null;
-                GUI.Label(new Rect(x + 28, 154, 664, 56), "Endless Expedition", title);
-                GUI.Label(new Rect(x + 36, 212, 648, 36), $"Day {run.Day}   /   Quota {run.Quota}   /   4 slots", accent);
-                if (ready)
-                {
-                    LowPolyUI.Inset(new Rect(x + 44, 260, 632, 130));
-                    GUI.Label(new Rect(x + 56, 268, 608, 40), contract ? run.ObjectiveTitle : "Relic hunt", body);
-                    GUI.Label(new Rect(x + 56, 308, 608, 66), contract ? run.ObjectiveHint :
-                        "Taking a relic wakes the house.", slot);
-                    GUI.Label(new Rect(x + 36, 394, 648, 38), contract
-                        ? "Finish the contract, meet quota and return to the porch."
-                        : "Meet quota and return to the porch.", slot);
-                    GUI.Label(new Rect(x + 44, 440, 632, 90),
-                        "WASD  Move     Shift  Run     C  Sneak\nE  Interact / exit     F  Hide     T  Flashlight\n1–4  Select     G  Drop     Q  Distract", quiet);
-                }
-                else GUI.Label(new Rect(x + 44, 260, 632, 260), "No playable layout was selected.\n" +
-                    (string.IsNullOrEmpty(run.ResultReason) ? game.Message : run.ResultReason), body);
-                GUI.Label(new Rect(x + 36, 532, 648, 36), run.DebugVisible
-                    ? AdaptiveDebugUI.DifficultyLabel(run.TargetDifficulty) + "   /   F3 Reroll difficulty"
-                    : "Batteries restore charge. Pills restore sanity.", small);
-                if (LowPolyUI.Button(new Rect(x + 44, 586, 306, 70), ready ? "Begin" : "Reroll", primary))
-                {
-                    if (ready) game.BeginMission();
-                    else game.Restart();
-                }
+                focusScreen = game.Phase;
+                focus.Reset(count);
             }
-            else if (game.Phase == GameSession.ScreenState.Paused)
+            else if (focus.Count != count) focus.Reset(count, focus.Index);
+            activate = -1;
+            Event e = Event.current;
+            if (e.type != EventType.KeyDown) return;
+            switch (e.keyCode)
             {
-                GUI.Label(new Rect(x + 28, 230, 664, 70), "Expedition Paused", title);
-                GUI.Label(new Rect(x + 36, 312, 648, 48), tally, accent);
-                if (contract)
-                {
-                    GUI.Label(new Rect(x + 44, 368, 632, 40), run.ObjectiveTitle, body);
-                    GUI.Label(new Rect(x + 44, 408, 632, 66), run.ObjectiveHint, slot);
-                }
-                GUI.Label(new Rect(x + 36, 500, 648, 46), "Returning to the menu ends this expedition.", quiet);
-                if (LowPolyUI.Button(new Rect(x + 44, 586, 306, 70), "Resume", primary)) game.TogglePause();
+                case KeyCode.UpArrow: case KeyCode.LeftArrow: focus.Move(-1); e.Use(); break;
+                case KeyCode.DownArrow: case KeyCode.RightArrow: case KeyCode.Tab: focus.Move(e.shift ? -1 : 1); e.Use(); break;
+                case KeyCode.Return: case KeyCode.KeypadEnter: case KeyCode.Space: activate = focus.Index; e.Use(); break;
             }
-            else if (game.Phase == GameSession.ScreenState.Results)
-            {
-                GUI.Label(new Rect(x + 28, 154, 664, 60), game.Won ? "Day Cleared" : "Expedition Lost", title);
-                GUI.Label(new Rect(x + 44, 220, 632, 40), tally, body);
-                if (contract)
-                    GUI.Label(new Rect(x + 44, 262, 632, 40),
-                        $"{run.ObjectiveTitle}   /   {(run.ObjectiveComplete ? "Complete" : "Unfinished")}", slot);
-                GUI.Label(new Rect(x + 48, 306, 624, 72), run.ResultReason, slot);
-                GUI.Label(new Rect(x + 44, 382, 632, 44),
-                    $"Marks earned   +{HouseProgress.LastReward}      Balance   {HouseProgress.Credits}", accent);
-                LowPolyUI.Inset(new Rect(x + 44, 444, 632, 118));
-                GUI.Label(new Rect(x + 58, 452, 604, 26), AdaptiveDebugUI.ResultsTitle(game.ActiveDifficulty.D), small);
-                string adaptSummary = string.IsNullOrEmpty(AdaptiveDdaController.LastAdaptationSummary)
-                    ? "Baseline expedition parameters active." : AdaptiveDdaController.LastAdaptationSummary;
-                GUI.Label(new Rect(x + 58, 480, 604, 74), adaptSummary, line);
-                if (LowPolyUI.Button(new Rect(x + 44, 586, 306, 70), game.Won ? "Next Day" : "Retry Day 1", primary)) game.Restart();
-            }
-            if (LowPolyUI.Button(new Rect(x + 368, 586, 308, 70), "Main Menu", secondary)) game.ShowMainMenu();
         }
 
-        private void Hud(ModularExpedition run)
+        // A button that also answers Enter when focused; the focused one gets a gold frame (not colour alone).
+        private bool Action(Rect rect, string label, GUIStyle style, int index)
+        {
+            if (index == focus.Index) Frame(new Rect(rect.x - 5, rect.y - 5, rect.width + 10, rect.height + 10), LowPolyUI.Gold, 3);
+            bool clicked = LowPolyUI.Button(rect, label, style);
+            if (clicked) focus.Reset(focus.Count, index);
+            return clicked || activate == index;
+        }
+
+        private static void Frame(Rect r, Color colour, float t)
+        {
+            LowPolyUI.Fill(new Rect(r.x, r.y, r.width, t), colour);
+            LowPolyUI.Fill(new Rect(r.x, r.yMax - t, r.width, t), colour);
+            LowPolyUI.Fill(new Rect(r.x, r.y, t, r.height), colour);
+            LowPolyUI.Fill(new Rect(r.xMax - t, r.y, t, r.height), colour);
+        }
+
+        // ---------- briefing / pause / results ----------
+
+        private void Menu(ModularExpedition run, float x)
+        {
+            if (game.Phase == GameSession.ScreenState.Briefing) Briefing(run, x);
+            else if (game.Phase == GameSession.ScreenState.Paused) Pause(run, x);
+            else if (game.Phase == GameSession.ScreenState.Results) Results(run, x);
+        }
+
+        private void Briefing(ModularExpedition run, float x)
+        {
+            ReadKeys(2);
+            bool ready = run.Layout != null;
+            LowPolyUI.Board(new Rect(x, 60, 720, 780));
+            GUI.Label(new Rect(x + 28, 84, 664, 60), "Day " + run.Day, title);
+            GUI.Label(new Rect(x + 36, 146, 648, 36), "Endless Expedition   ·   Quota " + run.Quota + "   ·   4 slots", accent);
+            float y = 200;
+            if (ready)
+            {
+                GUI.Label(new Rect(x + 48, y, 624, 32), run.Day <= 1 ? "TONIGHT: ONE MONSTER" : "TONIGHT", header);
+                y += 38;
+                int rows = Mathf.Min(4, run.Threats.Count);
+                for (int i = 0; i < rows; i++)
+                {
+                    FieldNote note = ExpeditionFieldNotes.Find(run.Threats[i]);
+                    LowPolyUI.Inset(new Rect(x + 44, y, 632, rows == 1 ? 118 : 74));
+                    GUI.Label(new Rect(x + 60, y + 4, 600, 32), run.Threats[i], LeftStyle(body));
+                    if (note != null)
+                    {
+                        string detail = rows == 1 ? note.Tell + "\nAvoid it: " + note.Counter : note.Counter;
+                        GUI.Label(new Rect(x + 60, y + 36, 600, rows == 1 ? 78 : 34), detail, LeftStyle(quiet));
+                    }
+                    y += (rows == 1 ? 118 : 74) + 8;
+                }
+                if (run.Threats.Count > rows)
+                {
+                    GUI.Label(new Rect(x + 48, y, 624, 30), "+" + (run.Threats.Count - rows) + " more in the Workshop field notes", LeftStyle(quiet));
+                    y += 34;
+                }
+                y += 6;
+                if (run.HasRite)
+                {
+                    GUI.Label(new Rect(x + 48, y, 624, 32), "OPTIONAL RITE   +" + ExpeditionLoop.RiteBonus + " MARKS", header);
+                    GUI.Label(new Rect(x + 48, y + 34, 624, 62), run.ObjectiveTitle + ": " + run.ObjectiveHint, LeftStyle(quiet));
+                    y += 104;
+                }
+                GUI.Label(new Rect(x + 48, y, 624, 64), run.Day <= 1
+                    ? "Find relics worth " + run.Quota + ", then walk back to the lantern on the porch. Going home short is safe but repeats the day."
+                    : "Extract with the quota to reach Day " + (run.Day + 1) + ". Going home short repeats this day; dying restarts at Day 1.",
+                    LeftStyle(small));
+                if (HouseProgress.Stats.Runs < 3)
+                    GUI.Label(new Rect(x + 48, 660, 624, 44),
+                        "WASD move  ·  C sneak  ·  F hide  ·  E take  ·  1-4 / wheel slot  ·  G drop  ·  Q can  ·  T light",
+                        LeftStyle(line));
+            }
+            else GUI.Label(new Rect(x + 44, 220, 632, 300), "No playable layout was selected.\n" +
+                (string.IsNullOrEmpty(run.ResultReason) ? game.Message : run.ResultReason), body);
+            if (run.DebugVisible)
+                GUI.Label(new Rect(x + 36, 620, 648, 34), AdaptiveDebugUI.DifficultyLabel(run.TargetDifficulty) + "   /   F3 Reroll difficulty", small);
+            if (Action(new Rect(x + 44, 724, 360, 80), ready ? "Enter the house" : "Reroll", primary, 0))
+            {
+                if (ready) game.BeginMission();
+                else game.Restart();
+            }
+            if (Action(new Rect(x + 424, 732, 252, 64), "Main Menu", secondary, 1)) game.ShowMainMenu();
+        }
+
+        private void Pause(ModularExpedition run, float x)
+        {
+            ReadKeys(2);
+            LowPolyUI.Board(new Rect(x, 170, 720, 520));
+            GUI.Label(new Rect(x + 28, 196, 664, 64), "Paused", title);
+            GUI.Label(new Rect(x + 36, 262, 648, 40), "Day " + run.Day + "   ·   Carried " + run.CarriedValue + " of " + run.Quota, accent);
+            if (run.HasRite)
+                GUI.Label(new Rect(x + 44, 310, 632, 70), (run.RiteDone ? "Rite complete" : run.ObjectiveTitle + ": " + run.ObjectiveHint), quiet);
+            if (!confirmAbandon)
+            {
+                GUI.Label(new Rect(x + 44, 400, 632, 40), "Esc resumes.", quiet);
+                if (Action(new Rect(x + 44, 470, 632, 80), "Resume", primary, 0)) game.TogglePause();
+                if (Action(new Rect(x + 44, 570, 632, 62), "Abandon expedition", secondary, 1))
+                {
+                    confirmAbandon = true;
+                    focus.Reset(2);
+                }
+                return;
+            }
+            GUI.Label(new Rect(x + 44, 386, 632, 76),
+                "Abandoning counts as a death: no marks, and the expedition starts over at Day 1.", warning);
+            if (Action(new Rect(x + 44, 470, 632, 80), "Keep playing", primary, 0)) { confirmAbandon = false; game.TogglePause(); }
+            if (Action(new Rect(x + 44, 570, 632, 62), "Abandon and return to menu", secondary, 1)) game.ShowMainMenu();
+        }
+
+        private void Results(ModularExpedition run, float x)
+        {
+            ReadKeys(3);
+            ExpeditionStats.Entry entry = HouseProgress.LastEntry;
+            ExpeditionStats stats = HouseProgress.Stats;
+            RunOutcome outcome = run.Outcome;
+            int next = ExpeditionLoop.NextDay(run.Day, outcome);
+            LowPolyUI.Board(new Rect(x, 40, 720, 820));
+            string heading = outcome == RunOutcome.Extracted ? "Day " + run.Day + " cleared"
+                : outcome == RunOutcome.Retreated ? "You went home early"
+                : outcome == RunOutcome.Abandoned ? "Expedition abandoned"
+                : run.WasCaught ? "Caught on Day " + run.Day : "Lost on Day " + run.Day;
+            GUI.Label(new Rect(x + 28, 62, 664, 62), heading, title);
+            string consequence = outcome == RunOutcome.Extracted ? "Day " + next + " is next."
+                : outcome == RunOutcome.Retreated ? "Day " + next + " again, in the same house. No marks."
+                : "The expedition starts over at Day 1.";
+            GUI.Label(new Rect(x + 36, 126, 648, 36), consequence, accent);
+            GUI.Label(new Rect(x + 48, 164, 624, 40), run.ResultReason, quiet);
+
+            LowPolyUI.Inset(new Rect(x + 44, 214, 632, 140));
+            GUI.Label(new Rect(x + 60, 222, 600, 30), "HAUL", header);
+            GUI.Label(new Rect(x + 60, 252, 600, 66), run.CarriedValue + "  /  " + run.Quota, big);
+            GUI.Label(new Rect(x + 60, 318, 600, 30), !run.HasRite ? "No rite on Day 1"
+                : run.RiteDone ? "Rite complete" + (outcome == RunOutcome.Extracted ? "  +" + ExpeditionLoop.RiteBonus + " marks" : "")
+                : "Rite skipped", quiet);
+
+            int marks = entry != null ? entry.Marks : HouseProgress.LastReward;
+            GUI.Label(new Rect(x + 44, 366, 632, 40), "+" + marks + " marks      Balance " + HouseProgress.Credits, accent);
+            float badgeX = x + 44;
+            if (entry != null && entry.NewBestDay) { Badge(new Rect(badgeX, 414, 300, 34), "NEW BEST DAY"); badgeX += 316; }
+            if (entry != null && entry.NewBestHaul) Badge(new Rect(badgeX, 414, 300, 34), "NEW BEST HAUL");
+            GUI.Label(new Rect(x + 44, 456, 632, 34), "Best day " + stats.BestDay + "   ·   Best haul " + stats.BestHaul +
+                "   ·   " + stats.Extractions + " of " + stats.Runs + " runs extracted", quiet);
+
+            LowPolyUI.Inset(new Rect(x + 44, 500, 632, 186));
+            GUI.Label(new Rect(x + 60, 506, 600, 30), AdaptiveDebugUI.ResultsTitle(game.ActiveDifficulty.D), header);
+            string adaptSummary = string.IsNullOrEmpty(AdaptiveDdaController.LastAdaptationSummary)
+                ? "Baseline expedition parameters active." : AdaptiveDdaController.LastAdaptationSummary;
+            GUI.Label(new Rect(x + 60, 538, 600, 142), adaptSummary, report);
+
+            string again = outcome == RunOutcome.Extracted ? "Next: Day " + next
+                : outcome == RunOutcome.Retreated ? "Retry Day " + next : "New expedition";
+            if (Action(new Rect(x + 44, 708, 632, 76), again, primary, 0)) game.Restart();
+            if (Action(new Rect(x + 44, 796, 304, 54), "Workshop", secondary, 1)) HouseDesk.Open();
+            if (Action(new Rect(x + 372, 796, 304, 54), "Main Menu", secondary, 2)) game.ShowMainMenu();
+        }
+
+        private void Badge(Rect rect, string label)
+        {
+            LowPolyUI.Fill(rect, LowPolyUI.Blood);
+            GUI.Label(rect, label, slot);
+        }
+
+        private static readonly System.Collections.Generic.Dictionary<GUIStyle, GUIStyle> lefts =
+            new System.Collections.Generic.Dictionary<GUIStyle, GUIStyle>();
+        private static GUIStyle LeftStyle(GUIStyle style)
+        {
+            if (!lefts.TryGetValue(style, out GUIStyle left))
+                lefts[style] = left = new GUIStyle(style) { alignment = TextAnchor.UpperLeft };
+            return left;
+        }
+
+        // ---------- live HUD ----------
+
+        private void Hud(ModularExpedition run, float width, float height)
         {
             if (Event.current.type != EventType.Repaint) return;
-            bool canExtract = run.CanExtract;
-            bool atExit = run.AtExit;
-            LowPolyUI.Fill(new Rect(22, 22, 376, 96), Shade);
-            GUI.Label(new Rect(40, 28, 340, 36),
-                quotaLine.Get(run.Day, run.CarriedValue, run.Quota, (d, c, q) => $"Day {d}     Quota   {c} / {q}"), status);
-            LowPolyUI.Fill(new Rect(40, 66, 340, 3), Track);
-            LowPolyUI.Fill(new Rect(40, 66, 340 * Mathf.Clamp01(run.CarriedValue / (float)run.Quota), 3), LowPolyUI.Gold);
-            GUI.Label(new Rect(40, 74, 340, 36), vitalsLine.Get(HudText.Percent(run.Charge), HudText.Percent(run.Sanity), 0,
-                (l, s, _) => $"Light {l}%     Sanity {s}%"), status);
-            if (!string.IsNullOrEmpty(run.ObjectiveTitle))
-            {
-                float x = run.DebugVisible ? 22 : 808;
-                float y = run.DebugVisible ? 184 : 22;
-                LowPolyUI.Fill(new Rect(x, y, 610, 112), Shade);
-                GUI.Label(new Rect(x + 12, y + 6, 586, 36), run.ObjectiveComplete
-                    ? run.ObjectiveTitle + "   /   Complete" : run.ObjectiveTitle, accent);
-                GUI.Label(new Rect(x + 12, y + 42, 586, 64), run.ObjectiveHint, slot);
-            }
-
+            bool canExtract = run.CanExtract, atExit = run.AtExit;
             PlayerStamina stamina = game.player.Stamina;
-            if (stamina != null && stamina.Normalized < 1f)
+            bool tired = stamina != null && stamina.Normalized < 1f;
+
+            // Optional rite card: measured first so the layout can reserve its height.
+            string riteText = null;
+            float objectiveHeight = 0, objectiveWidth = HudLayout.ObjectiveWidthFor(width);
+            if (run.HasRite)
             {
-                LowPolyUI.Fill(new Rect(22, 126, 376, 44), Shade);
-                GUI.Label(new Rect(40, 130, 150, 36), stamina.Exhausted ? "Recovering" : "Stamina", status);
-                LowPolyUI.Fill(new Rect(188, 145, 192, 6), Track);
-                LowPolyUI.Fill(new Rect(188, 145, 192 * stamina.Normalized, 6), stamina.Exhausted ? LowPolyUI.Red : LowPolyUI.Gold);
+                if (riteHeading == null)
+                {
+                    riteHeading = "Optional rite  ·  " + run.ObjectiveTitle;
+                    riteDoneLine = run.ObjectiveTitle + " complete  +" + ExpeditionLoop.RiteBonus + " marks";
+                }
+                riteText = run.RiteDone ? null : run.ObjectiveHint;
+                measure.text = riteText;
+                objectiveHeight = 44 + (riteText == null ? 0 : quiet.CalcHeight(measure, objectiveWidth - 28) + 8);
             }
 
+            // Contextual prompt under the crosshair.
+            GUIStyle promptStyle = prompt;
+            string hint = ContextPrompt(run, atExit, canExtract, ref promptStyle);
+            float promptW = 0, promptH = 0;
+            if (hint != null) Measure(hint, promptStyle, HudLayout.PromptMaxWidth, out promptW, out promptH);
+
+            // The single notification line, styled by urgency.
+            string notice = game.HasNotification ? game.Message : null;
+            GUIStyle noticeStyle = game.MessageLevel == NoticeLevel.Danger ? warning
+                : game.MessageLevel == NoticeLevel.Warning ? accent : game.MessageLevel == NoticeLevel.Tip ? tip : slot;
+            float noticeW = 0, noticeH = 0;
+            if (notice != null) Measure(notice, noticeStyle, HudLayout.NoticeMaxWidth, out noticeW, out noticeH);
+
+            string caption = game.CaptionText;
+            float captionW = 0, captionH = 0;
+            if (caption != null) Measure(caption, quiet, 420, out captionW, out captionH);
+
+            bool anyItem = run.CarriedValue > 0;
+            for (int i = 0; i < run.Slots.Count && !anyItem; i++) anyItem = run.Slots[i] != null;
+            hud.Compute(width, height, tired, objectiveHeight, anyItem, run.SelectedSlot,
+                promptW, promptH, noticeW, noticeH, captionW, captionH);
+
+            StatusPanel(run, stamina, tired, canExtract);
+            if (run.HasRite)
+            {
+                Rect box = R(hud.Objective);
+                LowPolyUI.Fill(box, Shade);
+                GUI.Label(new Rect(box.x + 14, box.y + 6, box.width - 28, 34), run.RiteDone ? riteDoneLine : riteHeading, header);
+                if (riteText != null) GUI.Label(new Rect(box.x + 14, box.y + 42, box.width - 28, box.height - 46), riteText, LeftStyle(quiet));
+            }
+            if (hint != null) Banner(hud.Prompt, hint, promptStyle);
+            if (notice != null) Banner(hud.Notice, notice, noticeStyle);
+            if (caption != null) Banner(hud.Caption, caption, quiet);
+            Slots(run);
+        }
+
+        private string ContextPrompt(ModularExpedition run, bool atExit, bool canExtract, ref GUIStyle style)
+        {
             PlayerHiding hiding = game.player.Hiding;
-            string hint = null;
-            if (hiding.IsHidden) hint = hiding.Compromised ? "Spotted!  [F] Leave" : "Hidden   [F] Leave";
-            else if (atExit)
+            if (hiding.IsHidden)
             {
-                if (canExtract) hint = run.ConfirmingExit ? "[E] Confirm extraction" : "[E] Extract";
-                else
-                {
-                    int shortfall = run.Quota - run.CarriedValue;
-                    string missing = shortfall > 0 ? $"Quota short by {shortfall}" : "Contract unfinished";
-                    if (shortfall > 0 && !run.ObjectiveComplete) missing += "   /   Rite unfinished";
-                    hint = run.ConfirmingExit ? missing + "\n[E] Confirm loss. Step away to cancel."
-                        : run.CarriedValue == 0 ? "Find relics inside.   [E] Abandon expedition"
-                        : missing + "\n[E] Leave early and lose expedition";
-                }
+                if (hiding.Compromised) style = warning;
+                return hiding.Compromised ? "Spotted!  [F] Leave" : "Hidden   [F] Leave";
             }
-            else
+            if (game.WantsCursor) return "Click to look around";
+            if (atExit)
             {
-                hint = run.ActionPrompt;
-                if (hint == null)
-                {
-                    ModularPickup item = run.NearestPickup;
-                    if (item != null) hint = item.Prompt;
-                }
-                if (hiding.NearestSpot != null) hint = hint == null ? "[F] Hide" : "[F] Hide     " + hint;
+                if (canExtract) return "[E] Extract";
+                int shortfall = run.Quota - run.CarriedValue;
+                style = run.ConfirmingExit || run.CarriedValue > 0 ? warning : prompt;
+                if (run.ConfirmingExit) return run.CarriedValue == 0 ? "[E] Confirm: go home empty-handed" : "[E] Confirm: go home short";
+                return run.CarriedValue == 0 ? "Find relics inside.   [E] Go home"
+                    : shortLine.Get(shortfall, n => "Quota short by " + n + "\n[E] Go home and repeat this day");
             }
-            if (hint != null)
-                Banner(hint, 526, (atExit && !canExtract && (run.ConfirmingExit || run.CarriedValue > 0)) || hiding.Compromised
-                    ? warning : prompt, run.DebugVisible);
+            string hint = run.ActionPrompt;
+            if (hint == null)
+            {
+                ModularPickup item = run.NearestPickup;
+                if (item != null) hint = run.PromptFor(item);
+            }
+            if (hiding.NearestSpot != null) hint = hint == null ? "[F] Hide" : hint + "     [F] Hide";
+            return hint;
+        }
 
-            if (game.HasNotification || (canExtract && !atExit))
-                Banner(game.HasNotification ? game.Message : "Follow the lantern back to the porch.", 660, slot, run.DebugVisible);
+        private void StatusPanel(ModularExpedition run, PlayerStamina stamina, bool tired, bool canExtract)
+        {
+            Rect box = R(hud.Status);
+            LowPolyUI.Fill(box, Shade);
+            float x = box.x + 16, w = box.width - 32;
+            GUI.Label(new Rect(x, box.y + 6, w, 34), dayLine.Get(run.Day, d => "Day " + d), status);
+            GUI.Label(new Rect(x, box.y + 6, w, 34), quotaLine.Get(run.CarriedValue, run.Quota, 0, (c, q, _) => "Quota  " + c + " / " + q), statusRight);
+            Meter(new Rect(x, box.y + 42, w, 6), run.CarriedValue / (float)Mathf.Max(1, run.Quota), canExtract ? LowPolyUI.Green : LowPolyUI.Gold);
+            float half = (w - 16) / 2;
+            int light = HudText.Percent(run.Charge), sanity = HudText.Percent(run.Sanity);
+            GUI.Label(new Rect(x, box.y + 52, half, 30), lightLine.Get(light, n => "Light " + n + "%"), Tone(status, light < 20));
+            GUI.Label(new Rect(x + half + 16, box.y + 52, half, 30), sanityLine.Get(sanity, n => "Sanity " + n + "%"), Tone(status, sanity < 35));
+            Meter(new Rect(x, box.y + 84, half, 5), run.Charge, light < 20 ? LowPolyUI.Red : LowPolyUI.Cream);
+            Meter(new Rect(x + half + 16, box.y + 84, half, 5), run.Sanity, sanity < 35 ? LowPolyUI.Red : LowPolyUI.Cream);
+            if (tired)
+            {
+                GUI.Label(new Rect(x, box.y + 96, 150, 30), stamina.Exhausted ? "Winded" : "Stamina", status);
+                Meter(new Rect(x + 150, box.y + 110, w - 150, 6), stamina.Normalized, stamina.Exhausted ? LowPolyUI.Red : LowPolyUI.Gold);
+            }
+        }
 
-            for (int i = 0; i < run.Slots.Count; i++)
+        private GUIStyle Tone(GUIStyle style, bool low)
+        {
+            if (!low) return style;
+            if (lowStatus == null) lowStatus = new GUIStyle(style) { normal = { textColor = LowPolyUI.Red } };
+            return lowStatus;
+        }
+        private GUIStyle lowStatus;
+
+        private static void Meter(Rect rect, float fraction, Color colour)
+        {
+            LowPolyUI.Fill(rect, Track);
+            LowPolyUI.Fill(new Rect(rect.x, rect.y, rect.width * Mathf.Clamp01(fraction), rect.height), colour);
+        }
+
+        // Four icon slots: number = hotkey, value in the corner, no item names. The active slot is raised,
+        // larger and framed, so it reads without colour. An empty satchel draws a compact strip.
+        private void Slots(ModularExpedition run)
+        {
+            for (int i = 0; i < run.Slots.Count && i < hud.Slots.Length; i++)
             {
                 ModularPickup item = run.Slots[i];
                 bool selected = i == run.SelectedSlot;
-                Rect box = new Rect(310 + 206 * i, 730, 202, 98);
+                Rect box = R(hud.Slots[i]);
+                LowPolyUI.Fill(box, Shade);
                 LowPolyUI.Inset(box);
-                if (selected) LowPolyUI.Fill(new Rect(box.x + 5, box.y, box.width - 10, 4), LowPolyUI.Gold);
-                GUI.Label(new Rect(box.x + 6, box.y, 32, box.height), i < SlotNumbers.Length ? SlotNumbers[i] : (i + 1).ToString(), selected ? accent : quiet);
+                if (selected) Frame(box, LowPolyUI.Gold, 3);
+                GUI.Label(new Rect(box.x + 7, box.y + 3, 30, 30), i < SlotNumbers.Length ? SlotNumbers[i] : "?", selected ? number : Dim(number));
                 if (item == null) continue;
-                GUI.DrawTexture(new Rect(box.x + 39, box.y + 7, 86, 86), LowPolyUI.RelicIcon(item.Kind));
-                GUI.Label(new Rect(box.x + 124, box.y, 74, box.height), item.ValueText, selected ? accent : slot);
+                float pad = hud.Compact ? 8 : 12;
+                GUI.DrawTexture(new Rect(box.x + pad, box.y + pad, box.width - 2 * pad, box.height - 2 * pad - 8),
+                    LowPolyUI.RelicIcon(item.Kind), ScaleMode.ScaleToFit);
+                GUI.Label(new Rect(box.x + 4, box.y + 4, box.width - 9, box.height - 6), item.ValueText, value);
             }
-            int cans = game.player.Distractions.Remaining;
-            Rect keys = new Rect(310, 832, 820, 42);
-            LowPolyUI.Fill(keys, Shade);
-            GUI.Label(keys, keysLine.Get(cans, n => $"1–4  Select     G  Drop     Q  Distract ({n})     T  Light     Esc  Pause"), quiet);
+            Rect cans = R(hud.Cans);
+            LowPolyUI.Fill(cans, Shade);
+            LowPolyUI.Inset(cans);
+            GUI.DrawTexture(new Rect(cans.x + 10, cans.y + 10, cans.width - 20, cans.height - 26), LowPolyUI.RelicIcon(EstatePickup.Can), ScaleMode.ScaleToFit);
+            GUI.Label(new Rect(cans.x + 7, cans.y + 3, 30, 30), "Q", Dim(number));
+            GUI.Label(new Rect(cans.x + 4, cans.y + 4, cans.width - 9, cans.height - 6),
+                cansLine.Get(game.player.Distractions.Remaining, n => "×" + n), value);
         }
 
-        private void Banner(string text, float y, GUIStyle style, bool debug)
+        private GUIStyle Dim(GUIStyle style)
         {
-            interaction.text = text;
-            float width = Mathf.Min(debug ? 800 : 1080, style.CalcSize(interaction).x + 48);
-            float height = style.CalcHeight(interaction, width - 32) + 18;
-            Rect box = new Rect((debug ? 430 : 720) - width / 2, y, width, height);
-            LowPolyUI.Fill(box, Shade);
-            GUI.Label(new Rect(box.x + 16, y, width - 32, height), interaction, style);
+            if (dimNumber == null) dimNumber = new GUIStyle(style) { normal = { textColor = LowPolyUI.Muted }, fontStyle = FontStyle.Normal };
+            return dimNumber;
         }
+        private GUIStyle dimNumber;
+
+        private void Measure(string text, GUIStyle style, float maxWidth, out float width, out float height)
+        {
+            measure.text = text;
+            width = Mathf.Min(maxWidth, style.CalcSize(measure).x + 40);
+            height = style.CalcHeight(measure, width - 32) + 16;
+        }
+
+        private void Banner(UiBox area, string text, GUIStyle style)
+        {
+            Rect box = R(area);
+            LowPolyUI.Fill(box, Shade);
+            measure.text = text;
+            GUI.Label(new Rect(box.x + 16, box.y, box.width - 32, box.height), measure, style);
+        }
+
+        private static Rect R(UiBox b) => new Rect(b.X, b.Y, b.W, b.H);
 
         private void Diagnostics(ModularExpedition run)
         {

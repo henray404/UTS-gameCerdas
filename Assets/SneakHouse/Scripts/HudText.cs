@@ -37,7 +37,7 @@ namespace SneakHouse
             return text;
         }
 
-        // Matches the "0%" format the HUD used before, as a whole number of percent.
-        internal static int Percent(float fraction) => (int)Math.Round(fraction * 100f, MidpointRounding.AwayFromZero);
+        // Keep the scaled value single-precision: Mono may widen .345f * 100 to just below 34.5.
+        internal static int Percent(float fraction) => (int)MathF.Round(fraction * 100f, MidpointRounding.AwayFromZero);
     }
 }

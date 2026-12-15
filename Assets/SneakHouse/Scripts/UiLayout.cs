@@ -151,4 +151,59 @@ namespace SneakHouse
             return "behind";
         }
     }
+    // Settings card (volume sliders, caption toggle, reset, back). Pure layout and keyboard rules; SettingsPanel draws
+    // it in the 1440x900 menu canvas, which scales uniformly, so a fit here is a fit at any resolution.
+    internal static class SettingsRules
+    {
+        internal const int Sliders = 4, CaptionsRow = 4, ResetRow = 5, BackRow = 6, Rows = 7;
+        internal const float Step = .05f;
+        internal const float PanelWidth = 720, PanelHeight = 672;
+        internal const float CanvasWidth = 1440, CanvasHeight = 900, DefaultTop = 110;
+        internal const int TitleFont = 44, LabelFont = 28, NoteFont = UiLayout.MinFont, ButtonFont = 26;
+        internal const float RowTop = 136, RowPitch = 78, RowHeight = 62;
+        internal static readonly string[] SliderLabels = { "Master volume", "Sound effects", "Ambience", "Music" };
+        internal const string KeysHint = "Up/Down choose  \u00b7  Left/Right adjust  \u00b7  Esc back";
+        internal const string CaptionNote = "Attack warnings are always captioned.";
+
+        private static readonly string[] percent = BuildPercent();
+        private static string[] BuildPercent()
+        {
+            var text = new string[21];
+            text[0] = "Off";
+            for (int i = 1; i < text.Length; i++) text[i] = (i * 5) + "%";
+            return text;
+        }
+
+        // One keyboard press moves a slider to the next 5 % mark (snapping first), clamped to 0..1.
+        internal static float Nudge(float value, int direction)
+        {
+            if (float.IsNaN(value)) value = 0f;
+            double steps = Math.Round(Math.Max(0f, Math.Min(1f, value)) / Step) + Math.Sign(direction);
+            return (float)Math.Max(0.0, Math.Min(1.0, steps * Step));
+        }
+
+        // Cached label for a slider value: "Off", "5%" ... "100%" (nearest 5 %).
+        internal static string Percent(float value)
+        {
+            if (float.IsNaN(value) || value <= 0f) return percent[0];
+            int i = (int)Math.Round(Math.Min(1f, value) / Step);
+            return percent[i < 1 ? 1 : i];
+        }
+
+        // Pointer x (virtual units) on a track to a slider value.
+        internal static float FromPointer(float x, UiBox track) =>
+            track.W <= 0 ? 0f : Math.Max(0f, Math.Min(1f, (x - track.X) / track.W));
+
+        internal static UiBox Panel(float x, float y) => new UiBox(x, y, PanelWidth, PanelHeight);
+        internal static UiBox Title(float x, float y) => new UiBox(x + 28, y + 22, 664, 60);
+        internal static UiBox Hint(float x, float y) => new UiBox(x + 36, y + 84, 648, 40);
+        internal static UiBox Row(int index, float x, float y) => new UiBox(x + 40, y + RowTop + index * RowPitch, 640, RowHeight);
+        internal static UiBox Label(int index, float x, float y) => new UiBox(x + 44, y + RowTop + index * RowPitch, 236, RowHeight);
+        internal static UiBox Track(int index, float x, float y) => new UiBox(x + 296, y + RowTop + index * RowPitch + 21, 264, 20);
+        internal static UiBox Value(int index, float x, float y) => new UiBox(x + 580, y + RowTop + index * RowPitch, 96, RowHeight);
+        internal static UiBox Captions(float x, float y) => new UiBox(x + 44, y + 452, 632, 60);
+        internal static UiBox Note(float x, float y) => new UiBox(x + 44, y + 516, 632, 40);
+        internal static UiBox Reset(float x, float y) => new UiBox(x + 44, y + 576, 306, 64);
+        internal static UiBox Back(float x, float y) => new UiBox(x + 370, y + 576, 306, 64);
+    }
 }

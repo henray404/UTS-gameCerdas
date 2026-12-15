@@ -22,6 +22,7 @@ public static class UiLayoutTests
         Notices();
         Focus();
         Captions();
+        Settings();
         Console.WriteLine("PASS: " + checks + " UI layout assertions");
         return 0;
     }
@@ -161,5 +162,58 @@ public static class UiLayoutTests
         Check(CaptionRules.Direction(-170, 0, 0, 10) == "behind", "Angle wraps");
         Check(CaptionRules.Direction(0, 0, 3.5f, 4) == "upstairs" && CaptionRules.Direction(0, 0, -3, 4) == "downstairs", "Floors");
         Check(CaptionRules.Direction(0, .5f, 0, .5f) == "nearby", "Close sounds are nearby");
+    }
+    private static void Settings()
+    {
+        // Keyboard: 20 presses cover the slider, the ends clamp, off-grid values snap to the next 5 % mark.
+        float v = 0f;
+        for (int i = 0; i < 20; i++) v = SettingsRules.Nudge(v, 1);
+        Check(Math.Abs(v - 1f) < 1e-5f, "20 Right presses reach 100 %");
+        Check(SettingsRules.Nudge(1f, 1) == 1f && SettingsRules.Nudge(0f, -1) == 0f, "Slider ends clamp");
+        Check(Math.Abs(SettingsRules.Nudge(.37f, 1) - .4f) < 1e-5f && Math.Abs(SettingsRules.Nudge(.37f, -1) - .3f) < 1e-5f,
+            "Off-grid value snaps then steps");
+        Check(SettingsRules.Nudge(float.NaN, 1) > 0f && SettingsRules.Nudge(5f, -1) <= 1f, "Bad stored values recover");
+        for (int i = 0; i <= 20; i++)
+        {
+            string label = SettingsRules.Percent(i * SettingsRules.Step);
+            Check(label == (i == 0 ? "Off" : (i * 5) + "%"), "Percent label " + i);
+            Check(ReferenceEquals(label, SettingsRules.Percent(i * SettingsRules.Step)), "Percent label is cached " + i);
+        }
+        Check(SettingsRules.Percent(.001f) == "5%" && SettingsRules.Percent(float.NaN) == "Off", "Tiny volume is not shown as Off");
+        var track = new UiBox(100, 0, 200, 20);
+        Check(SettingsRules.FromPointer(50, track) == 0f && SettingsRules.FromPointer(400, track) == 1f &&
+              Math.Abs(SettingsRules.FromPointer(150, track) - .25f) < 1e-5f, "Pointer maps onto the track");
+
+        // Layout: everything inside the card, nothing overlapping, card inside the 1440x900 menu canvas.
+        float x = (SettingsRules.CanvasWidth - SettingsRules.PanelWidth) / 2, y = SettingsRules.DefaultTop;
+        UiBox panel = SettingsRules.Panel(x, y);
+        Check(panel.X >= 0 && panel.XMax <= SettingsRules.CanvasWidth && panel.YMax <= SettingsRules.CanvasHeight, "Card fits the canvas");
+        Check(SettingsRules.Panel(98, y).XMax <= SettingsRules.CanvasWidth, "Card fits beside the debug column too");
+        var boxes = new System.Collections.Generic.List<UiBox>
+        {
+            SettingsRules.Title(x, y), SettingsRules.Hint(x, y), SettingsRules.Captions(x, y), SettingsRules.Note(x, y),
+            SettingsRules.Reset(x, y), SettingsRules.Back(x, y)
+        };
+        for (int i = 0; i < SettingsRules.Sliders; i++)
+        {
+            UiBox row = SettingsRules.Row(i, x, y), label = SettingsRules.Label(i, x, y), bar = SettingsRules.Track(i, x, y), value = SettingsRules.Value(i, x, y);
+            Check(!label.Overlaps(bar) && !bar.Overlaps(value) && !label.Overlaps(value), "Slider row parts do not overlap " + i);
+            Check(label.X >= row.X && value.XMax <= row.XMax && bar.Y >= row.Y && bar.YMax <= row.YMax, "Slider parts inside the row " + i);
+            boxes.Add(row);
+        }
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            Check(boxes[i].X >= panel.X && boxes[i].Y >= panel.Y && boxes[i].XMax <= panel.XMax && boxes[i].YMax <= panel.YMax,
+                "Settings box inside the card " + boxes[i]);
+            for (int j = i + 1; j < boxes.Count; j++)
+                Check(!boxes[i].Overlaps(boxes[j]), "Settings boxes do not overlap " + boxes[i] + " " + boxes[j]);
+        }
+        Check(SettingsRules.SliderLabels.Length == SettingsRules.Sliders && SettingsRules.Rows == SettingsRules.BackRow + 1,
+            "Every row is reachable by keyboard");
+        // 960x540: the menu canvas scales by min(960/1440, 540/900) = .6; the smallest text stays >= 15 px.
+        float scale = Math.Min(960f / SettingsRules.CanvasWidth, 540f / SettingsRules.CanvasHeight);
+        Check(SettingsRules.NoteFont * scale >= 15f && SettingsRules.ButtonFont * scale >= 15f && SettingsRules.LabelFont * scale >= 15f,
+            "Settings text readable at 960x540");
+        Check(panel.YMax * scale <= 540f && panel.XMax * scale <= 960f, "Card fits at 960x540");
     }
 }

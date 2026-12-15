@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace SneakHouse
 {
@@ -52,8 +53,21 @@ namespace SneakHouse
             Save();
         }
 
-        // Applies the stored master volume. Call once on boot (HorrorDirector does) and after Load in a new scene.
+        // Applies the stored master volume. Runs on boot (before the first scene) and after every scene load, so a
+        // reload never resets it; HorrorDirector.Start also calls it. The other buses are read live through Gain().
         public static void Apply() { Load(); AudioListener.volume = gains[0]; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Boot()
+        {
+            loaded = false;                 // re-read PlayerPrefs even when domain reload is off in the editor
+            Changed = null;
+            Apply();
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => Apply();
 
         private static float Get(int index) { Load(); return sliders[index]; }
 

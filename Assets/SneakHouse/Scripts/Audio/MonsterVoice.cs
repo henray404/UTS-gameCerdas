@@ -12,7 +12,6 @@ namespace SneakHouse
         private MonsterVoiceKind kind;
         private MonsterSoundState state = MonsterSoundState.Idle;
         private float nextRepeat, stride;
-        private bool legacyChecked;
         private string lastSignature;
         private CueDef stepCue;
         private readonly System.Random random = new System.Random();
@@ -60,15 +59,6 @@ namespace SneakHouse
             }
         }
 
-        // MonsterSkin still owns a continuous growl loop and plays the exit latch as its wind-up click.
-        // Monsters now use short tells instead, so that one source is muted: MonsterSkin never writes AudioSource.mute.
-        private void MuteLegacyGrowl()
-        {
-            legacyChecked = true;
-            foreach (AudioSource source in GetComponents<AudioSource>())
-                if (source.clip != null && source.clip.name == "monster-loop") source.mute = true;
-        }
-
         // GuardBrain.Cue (MonsterRules.MonsterCue) mapped by name, so reordering that enum cannot shift the sounds.
         // Polling the property is equivalent to GuardBrain.CueChanged and needs no static subscription to clean up.
         internal static int AiCue(GuardBrain guard)
@@ -105,7 +95,6 @@ namespace SneakHouse
         private void LateUpdate()
         {
             if (HunterDecision.Looping) return;
-            if (!legacyChecked && Time.frameCount > 1) MuteLegacyGrowl();
             GameSession game = GameSession.Instance;
             SoundPool pool = SoundPool.Active;
             if (game == null || pool == null || game.Phase != GameSession.ScreenState.Playing) return;

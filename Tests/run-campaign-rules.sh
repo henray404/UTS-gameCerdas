@@ -108,6 +108,8 @@ trap 'rm -rf -- "$test_dir"' EXIT
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Telemetry/PlayerProfile.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/RL/HunterContract.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/MonsterTactics.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/MonsterRules.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/MonsterFieldNotes.cs" \
     "$project_dir/Tests/MonsterTacticsRulesTests.cs"
 "$mono_dir/mono" "$test_dir/monster-tactics-rules.exe"
 "$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \

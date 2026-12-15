@@ -4,8 +4,7 @@ using UnityEngine;
 
 namespace SneakHouse
 {
-    internal enum MonsterKind { Warden, Hare, Glutton, Crawler, Sentry, Hollow, Training }
-
+    // MonsterKind lives in Adaptive/AI/MonsterRules.cs so the pure rules tests can use it.
     internal static class HouseCast
     {
         private static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();

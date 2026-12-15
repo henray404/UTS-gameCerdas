@@ -11,7 +11,7 @@ namespace SneakHouse
         public const int HitThreshold = 2;
         public const float ReliefDurationSec = 45f;
         public const float ReliefSuspicionMultiplier = .85f;
-        public const float ReliefFlashlightFleeBonus = .35f;
+        public const float ReliefLampNoticeMultiplier = .75f;
         public const float PressureUndetectedSec = 90f;
         public const float PressureMinProgress = .50f;
 
@@ -21,7 +21,7 @@ namespace SneakHouse
         public bool ReliefActive { get; private set; }
         public bool PressureHunterActive { get; private set; }
         public float SuspicionMultiplier => ReliefActive ? ReliefSuspicionMultiplier : 1f;
-        public float FlashlightFleeBonus => ReliefActive ? ReliefFlashlightFleeBonus : 0f;
+        public float LampNoticeMultiplier => ReliefActive ? ReliefLampNoticeMultiplier : 1f;
         public float ReliefRemainingSec { get; private set; }
         public string LastEvent { get; private set; } = string.Empty;
         public int TriggerCount { get; private set; }
@@ -48,7 +48,7 @@ namespace SneakHouse
                 ReliefActive = true;
                 ReliefRemainingSec = ReliefDurationSec;
                 TriggerCount++;
-                LastEvent = string.Format("Relief @ {0:0.0}s: 2 hits in 60s -> suspicion x0.85 & faster light flee for 45s", now);
+                LastEvent = string.Format("Relief @ {0:0.0}s: 2 hits in 60s -> suspicion x0.85 & lamps noticed x0.75 for 45s", now);
                 return true;
             }
             return false;

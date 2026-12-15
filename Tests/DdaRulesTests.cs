@@ -77,11 +77,11 @@ public static class DdaRulesTests
             Check(p.MonsterDelta >= prev.MonsterDelta, "Monster monoton");
             Check(p.ExtraCans <= prev.ExtraCans && p.ExtraBatteries <= prev.ExtraBatteries && p.ExtraSanityPills <= prev.ExtraSanityPills
                 && p.ResourceMinPatrolDistance <= prev.ResourceMinPatrolDistance, "Resource monoton turun");
-            Check((!prev.FlashlightImmune || p.FlashlightImmune) && (!prev.ChecksNearbyHiding || p.ChecksNearbyHiding)
+            Check(p.LampNoticeMul >= prev.LampNoticeMul && (!prev.ChecksNearbyHiding || p.ChecksNearbyHiding)
                 && (!prev.InterceptorRole || p.InterceptorRole) && (!prev.AmbushUnclaimedLoot || p.AmbushUnclaimedLoot), "Flag perilaku monoton");
             prev = p;
         }
-        Check(prev.MonsterDelta == 1 && prev.ExtraCans == -1 && prev.FlashlightImmune && prev.AmbushUnclaimedLoot, "Nilai D=1");
+        Check(prev.MonsterDelta == 1 && prev.ExtraCans == -1 && Near(prev.LampNoticeMul, 1.15f) && prev.AmbushUnclaimedLoot, "Nilai D=1");
 
         // RunConfig.
         var cfg = new RunConfig(RunMode.Endless, 3, 120, 4, 8, 5, 60, 4, DifficultyProfile.FromD(1));

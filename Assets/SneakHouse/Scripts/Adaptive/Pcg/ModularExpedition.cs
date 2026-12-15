@@ -9,13 +9,15 @@ namespace SneakHouse.Pcg
 
     internal sealed class ModularPickup
     {
+        // One label per EstatePickup, in enum order. A kind added without a label falls back to its enum name.
         private static readonly string[] Labels =
         {
-            "Cursed Drive", "Grave Watch", "Ghost Console", "Mourning Mask", "Burial Vase", "Spare Battery", "Sanity Pills"
+            "Cursed Drive", "Grave Watch", "Ghost Console", "Mourning Mask", "Burial Vase", "Spare Battery", "Sanity Pills",
+            "Distraction Can"
         };
         internal readonly EstatePickup Kind;
         internal readonly GameObject Root;
-        internal string Label => Labels[(int)Kind];
+        internal string Label => (uint)Kind < (uint)Labels.Length ? Labels[(int)Kind] : Kind.ToString();
         internal int Value { get; }
 
         internal ModularPickup(EstatePickup kind, int value, Transform parent, Vector3 position, ModularHouseArt art)

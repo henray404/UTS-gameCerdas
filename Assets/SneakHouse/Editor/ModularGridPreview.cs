@@ -16,6 +16,67 @@ namespace SneakHouse.EditorTools
         private const float AgentHeight = 1.8f;
         private const float SpawnSampleTolerance = .12f;
 
+        // Unity -batchmode -executeMethod SneakHouse.EditorTools.ModularGridPreview.CheckCoverage
+        // Runs the pure EstateCoverage sweep, then instantiates a few houses and proves the generated cubes are
+        // exactly EstatePlan's pieces (positions, sizes, collider, layer), so the pure checker describes the game.
+        [MenuItem("Sneak House/PCG/Check Estate Coverage")]
+        public static void CheckCoverage()
+        {
+            int defects = 0, houses = 0;
+            foreach (int rooms in new[] { 12, 14, 16 })
+                for (int seed = 0; seed < 200; seed++)
+                {
+                    GridCell[] cells = ModularGrid.Generate(seed, rooms);
+                    GridSpawnPoint[] spawns = GridSpawnPlan.Build(cells, 1);
+                    var loot = new bool[cells.Length];
+                    foreach (GridSpawnPoint p in spawns)
+                        if (p.Kind == GridSpawnKind.Loot) loot[p.RoomIndex] = true;
+                    CoverageReport report = EstateCoverage.Check(EstatePlan.Build(cells, seed), loot, true);
+                    houses++;
+                    if (report.Total == 0) continue;
+                    defects += report.Total;
+                    Debug.LogError($"Estate coverage seed {seed}/{rooms}: {string.Join(" | ", report.Issues)}");
+                }
+
+            Scene previousScene = SceneManager.GetActiveScene();
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            int compared = 0;
+            try
+            {
+                SceneManager.SetActiveScene(scene);
+                foreach (int seed in new[] { 0, 7, 42, 117 })
+                {
+                    ModularGridView view = CreateGrid(scene, seed, 14);
+                    Transform generated = view.transform.Find("Generated Modular Grid");
+                    List<PlanBox> shell = view.Plan.Shell;
+                    for (int i = 0; i < shell.Count; i++)
+                    {
+                        Transform piece = generated.GetChild(i);
+                        PlanBox box = shell[i];
+                        bool same = piece.name == box.Label &&
+                            (piece.localPosition - new Vector3(box.X, box.Y, box.Z)).sqrMagnitude < 1e-8f &&
+                            (piece.localScale - new Vector3(box.SizeX, box.SizeY, box.SizeZ)).sqrMagnitude < 1e-8f &&
+                            piece.TryGetComponent(out BoxCollider _) && piece.gameObject.layer == LayerMask.NameToLayer("Architecture");
+                        if (!same)
+                        {
+                            defects++;
+                            Debug.LogError($"Seed {seed}: generated piece {i} '{piece.name}' differs from EstatePlan '{box.Label}'.");
+                        }
+                        compared++;
+                    }
+                    UnityEngine.Object.DestroyImmediate(view.gameObject);
+                }
+            }
+            finally
+            {
+                if (previousScene.IsValid()) SceneManager.SetActiveScene(previousScene);
+                EditorSceneManager.CloseScene(scene, true);
+            }
+            string summary = $"Estate coverage: {houses} pure houses, {compared} instantiated pieces compared, {defects} defects.";
+            if (defects == 0) Debug.Log(summary);
+            else throw new InvalidOperationException(summary);
+        }
+
         [MenuItem("Sneak House/PCG/Open Modular Grid Preview")]
         public static void Open()
         {

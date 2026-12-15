@@ -136,3 +136,14 @@ trap 'rm -rf -- "$test_dir"' EXIT
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/ExpeditionRules.cs" \
     "$project_dir/Tests/UiLayoutTests.cs"
 "$mono_dir/mono" "$test_dir/ui-layout.exe"
+"$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
+    -out:"$test_dir/estate-coverage.exe" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/ModularGrid.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/WeightedPicker.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/GridSpawnPlan.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/EstateLayoutRules.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/ExpeditionRules.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/EstatePlan.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/EstateCoverage.cs" \
+    "$project_dir/Tests/EstateCoverageTests.cs"
+"$mono_dir/mono" "$test_dir/estate-coverage.exe"

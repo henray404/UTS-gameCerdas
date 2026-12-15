@@ -25,15 +25,13 @@ namespace SneakHouse.Pcg
         public string GeneratedSignature => generatedSignature;
         public Vector3 EntranceExitPosition => transform.TransformPoint(Vector3.back * CellSize);
 
-        public const float CellSize = 6f;
-        private const float WallHeight = 3f;
-        private const float WallThickness = 0.2f;
-        private const float DoorHeight = 2.3f;
+        public const float CellSize = EstatePlan.CellSize;
         private Rect[] rooms = Array.Empty<Rect>();
         private Passage[] passages = Array.Empty<Passage>();
         internal Rect RoomRect(int room) => rooms[room];
         internal Passage Door(int room, int direction) => passages[room * 4 + direction];
         internal Rect Footprint { get; private set; }
+        internal EstatePlan Plan { get; private set; }
         internal Transform Annex { get; private set; }
         internal int AnnexRoom { get; private set; } = -1;
         internal int AnnexWall { get; private set; } = -1;
@@ -83,86 +81,31 @@ namespace SneakHouse.Pcg
             root.transform.SetParent(transform, false);
             generated = root.transform;
 
-            // Graph coordinates are addresses, not metres. Each strip shares its span so seams line up.
-            var random = new System.Random(layoutSeed ^ 0x425941);
+            // Graph coordinates are addresses, not metres. EstatePlan sizes the strips, cuts the doors and lists
+            // every shell piece; this view only instantiates them, so the pure coverage checker sees the same house.
+            EstatePlan plan = Plan = EstatePlan.Build(cells, layoutSeed);
             rooms = new Rect[count];
             passages = new Passage[count * 4];
-            var indices = new Dictionary<Vector2Int, int>(count);
-            int minX = 0, minZ = 0, maxX = 0, maxZ = 0;
             for (int i = 0; i < count; i++)
             {
-                var c = cells[i];
-                indices.Add(new Vector2Int(c.X, c.Z), i);
-                minX = Math.Min(minX, c.X); maxX = Math.Max(maxX, c.X);
-                minZ = Math.Min(minZ, c.Z); maxZ = Math.Max(maxZ, c.Z);
-            }
-            float[] xs = Strips(minX, maxX, random, false);
-            float[] zs = Strips(minZ, maxZ, random, true);
-            Footprint = Rect.MinMaxRect(xs[0], Mathf.Min(-CellSize * 1.5f, zs[0]),
-                xs[xs.Length - 1], zs[zs.Length - 1]);
-            (AnnexRoom, AnnexWall) = EstateLayoutRules.SelectAnnexWall(cells, layoutSeed);
-            int[] galleries = EstateLayoutRules.OpenGalleries(cells, random);
-            for (int i = 0; i < count; i++)
-            {
-                GridCell cell = cells[i];
-                int x = cell.X - minX, z = cell.Z - minZ;
-                Rect room = rooms[i] = Rect.MinMaxRect(xs[x], zs[z], xs[x + 1], zs[z + 1]);
-                Box("Floor", new Vector3(room.center.x, -.1f, room.center.y),
-                    new Vector3(room.width, .2f, room.height), layer);
-                var address = new Vector2Int(cell.X, cell.Z);
+                PlanRect r = plan.Rooms[i];
+                rooms[i] = new Rect(r.X, r.Z, r.Width, r.Depth);
                 for (int dir = 0; dir < 4; dir++)
                 {
-                    bool adjacent = indices.TryGetValue(address + Steps[dir], out int neighbor);
-                    if (dir >= 2 && adjacent) continue;
-                    bool horizontal = (dir & 1) == 0;
-                    float span = horizontal ? room.width : room.height;
-                    Vector3 edge = new Vector3(horizontal ? room.center.x : dir == 1 ? room.xMax : room.xMin,
-                        0f, horizontal ? (dir == 0 ? room.yMax : room.yMin) : room.center.y);
-                    bool porch = i == 0 && dir == 2;
-                    bool annex = IsAnnexEntrance(i, dir);
-                    if (!porch && !annex && (cell.Openings & (1 << dir)) == 0)
-                    {
-                        Wall(edge, horizontal, span, layer, "Wall");
-                        continue;
-                    }
-                    bool continuous = (galleries[i] & (1 << dir)) != 0;
-                    float width = continuous ? span : porch ? 2.4f : annex ? ModularAnnex.DoorWidth :
-                        random.Next(4) == 0 ? 3.1f : 1.95f;
-                    float margin = (span - width) * .5f;
-                    float shift = porch || annex || continuous ? 0f : random.Next(-1, 2) * Mathf.Min(1.15f, margin - .64f);
-                    Vector3 along = horizontal ? Vector3.right : Vector3.forward;
-                    var door = new Passage(edge + along * shift, width, continuous);
-                    passages[4 * i + dir] = door;
-                    if (adjacent) passages[4 * neighbor + (dir ^ 2)] = door;
-                    if (continuous) continue;
-                    Wall(edge - along * ((span - margin - shift) * .5f), horizontal, margin + shift, layer, "Door side");
-                    Wall(edge + along * ((span - margin + shift) * .5f), horizontal, margin - shift, layer, "Door side");
-                    float lintel = WallHeight - DoorHeight;
-                    Box("Door lintel", door.Center + Vector3.up * (DoorHeight + lintel * .5f), horizontal
-                        ? new Vector3(width, lintel, WallThickness) : new Vector3(WallThickness, lintel, width), layer);
+                    PlanDoor door = plan.Door(i, dir);
+                    passages[4 * i + dir] = new Passage(new Vector3(door.X, 0f, door.Z), door.Width, door.Continuous);
                 }
             }
-            Box("Entrance porch", new Vector3(0f, -.1f, -CellSize), new Vector3(CellSize, .2f, CellSize), layer);
+            Footprint = new Rect(plan.Footprint.X, plan.Footprint.Z, plan.Footprint.Width, plan.Footprint.Depth);
+            AnnexRoom = plan.AnnexRoom;
+            AnnexWall = plan.AnnexWall;
+            foreach (PlanBox piece in plan.Shell)
+                Box(piece.Label, new Vector3(piece.X, piece.Y, piece.Z), new Vector3(piece.SizeX, piece.SizeY, piece.SizeZ), layer);
             Annex = ModularAnnex.Build(generated, Door(AnnexRoom, AnnexWall).Center, AnnexWall, layer);
             Rect extension = ModularAnnex.Project(Annex, Rect.MinMaxRect(-ModularAnnex.RoomWidth * .5f, 0f,
                 ModularAnnex.RoomWidth * .5f, ModularAnnex.RoomEnd));
             Footprint = Rect.MinMaxRect(Mathf.Min(Footprint.xMin, extension.xMin), Mathf.Min(Footprint.yMin, extension.yMin),
                 Mathf.Max(Footprint.xMax, extension.xMax), Mathf.Max(Footprint.yMax, extension.yMax));
-        }
-
-        private static readonly Vector2Int[] Steps =
-            { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left };
-
-        private static float[] Strips(int min, int max, System.Random random, bool reservePorch)
-        {
-            float Span() => random.Next(3) switch { 0 => 4.75f, 1 => 6.25f, _ => 8.5f };
-            float[] edges = new float[max - min + 2];
-            edges[-min] = -CellSize * .5f;
-            edges[1 - min] = CellSize * .5f;
-            for (int i = -min - 1; i >= 0; i--)
-                edges[i] = edges[i + 1] - (reservePorch && i + min == -1 ? CellSize : Span());
-            for (int i = 2 - min; i < edges.Length; i++) edges[i] = edges[i - 1] + Span();
-            return edges;
         }
 
         [ContextMenu("Generate Grid")]
@@ -225,6 +168,7 @@ namespace SneakHouse.Pcg
             }
             rooms = Array.Empty<Rect>();
             passages = Array.Empty<Passage>();
+            Plan = null;
             Footprint = default;
             Annex = null;
             AnnexRoom = AnnexWall = -1;
@@ -249,11 +193,6 @@ namespace SneakHouse.Pcg
                 else Gizmos.DrawSphere(position, .15f);
             }
         }
-
-        private void Wall(Vector3 center, bool horizontal, float length, int layer, string label) =>
-            Box(label, center + Vector3.up * (WallHeight * .5f), horizontal
-                ? new Vector3(length, WallHeight, WallThickness)
-                : new Vector3(WallThickness, WallHeight, length), layer);
 
         private void Box(string label, Vector3 position, Vector3 size, int layer)
         {

@@ -10,6 +10,8 @@ namespace SneakHouse.Pcg
         public const string ResourcePath = "SneakHouseGameplay/ModularHouseArt";
 
         [SerializeField] private Material plaster, floor, timber, warmWood, teal, amber;
+        [SerializeField, Tooltip("Exterior grounds under the expedition house. Optional: falls back to the floor material.")]
+        private Material grounds;
         [SerializeField] private GameObject desk, sofa, cabinet, clock, tableLamp, lantern, cross, coffin;
         [SerializeField] private GameObject candleMultiple, bookcaseOpen, books, chairDesk, loungeChair, coffeeTable;
         [SerializeField] private GameObject filingCabinet, pottedPlant, gramophone, radio, displayPlinth, vaultSafe;
@@ -37,7 +39,9 @@ namespace SneakHouse.Pcg
         {
             var hides = new List<HidingSpot>();
             Furnish(view, hides);
-            hides.Add(AnnexStudy(view.Annex, LayerMask.NameToLayer("Architecture")));
+            int layer = LayerMask.NameToLayer("Architecture");
+            hides.Add(AnnexStudy(view.Annex, layer));
+            StoryCollision(view, layer);
             return hides.ToArray();
         }
 
@@ -188,6 +192,8 @@ namespace SneakHouse.Pcg
 
         internal void ActivateWing(ModularGridView view)
         {
+            // Roof and grounds come after the NavMesh bake: they close the view, never the walkable floor.
+            EstateEnvelope.Install(view, timber, grounds != null ? grounds : floor);
             RelicPassage.Install(view, amber);
             ExpeditionHauntings.Dress(view);
             EstateVisibility.Install(view);
@@ -307,29 +313,28 @@ namespace SneakHouse.Pcg
             }
         }
 
-        internal static void CollectClosedWalls(ModularGridView view, int room, List<int> closed)
-        {
-            closed.Clear();
-            // Prefer West first when closed to match familiar study composition, then N/E/S.
-            int openings = view.Cells[room].Openings;
-            for (int step = 3; step < 7; step++)
-            {
-                int dir = step & 3;
-                if ((room == 0 && dir == 2) || view.IsAnnexEntrance(room, dir)) continue;
-                if ((openings & (1 << dir)) == 0) closed.Add(dir);
-            }
-        }
+        // Prefer West first when closed to match familiar study composition, then N/E/S (EstatePlan owns the rule).
+        internal static void CollectClosedWalls(ModularGridView view, int room, List<int> closed) =>
+            EstatePlan.CollectClosedWalls(view.Cells[room], room, view.AnnexRoom, view.AnnexWall, closed);
 
-        internal static float LateralOffset(GridCell cell, int wall, int hash)
+        internal static float LateralOffset(GridCell cell, int wall, int hash) => EstatePlan.LateralOffset(cell, wall, hash);
+
+        // Story tableaux are solid furniture: give them proxies before the NavMesh bake so placement, hiding
+        // approaches, doors and guard sight all account for them. Footprints come from EstatePlan.
+        private static void StoryCollision(ModularGridView view, int layer)
         {
-            int leftDir = (wall + 3) % 4;
-            int rightDir = (wall + 1) % 4;
-            bool leftOpen = (cell.Openings & (1 << leftDir)) != 0;
-            bool rightOpen = (cell.Openings & (1 << rightDir)) != 0;
-            if (leftOpen && !rightOpen) return .75f;
-            if (rightOpen && !leftOpen) return -.75f;
-            if (leftOpen && rightOpen) return 0f;
-            return ((hash & 1) == 0 ? .55f : -.55f);
+            EstatePlan plan = view.Plan;
+            if (plan == null) return;
+            Transform proxies = Child(GeneratedGeometry(view), "Story collision", Vector3.zero);
+            foreach (StoryPlacement story in plan.Stories())
+                for (int part = 0; part < EstatePlan.StorySolidCount(story.Story); part++)
+                {
+                    WallFootprint solid = EstatePlan.StorySolid(story, part);
+                    PlanRect rect = plan.FootprintRect(solid);
+                    Solid(proxies, EstatePlan.StoryNames[story.Story] + " collision",
+                        new Vector3(rect.CenterX, solid.Height * .5f, rect.CenterZ),
+                        new Vector3(rect.Width, solid.Height, rect.Depth), layer);
+                }
         }
 
         private static Transform WallUnit(Transform art, Vector3 center, Rect room, int wall, float lateral)
@@ -359,6 +364,7 @@ namespace SneakHouse.Pcg
                 switch (piece.name)
                 {
                     case "Floor": renderer.sharedMaterial = floor; break;
+                    case "Wall corner": renderer.sharedMaterial = plaster; break;
                     case "Entrance porch": renderer.sharedMaterial = floor; break;
                     case "Wall":
                     case "Door side":

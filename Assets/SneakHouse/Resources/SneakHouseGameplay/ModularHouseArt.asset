@@ -18,6 +18,7 @@ MonoBehaviour:
   warmWood: {fileID: 2100000, guid: 5ec20890581feda45ab09e56c9e53518, type: 2}
   teal: {fileID: 2100000, guid: 8a68a0ec8d2e4624c812fafff5a6fa4b, type: 2}
   amber: {fileID: 2100000, guid: 9f1f19d841ab71942aa0c8ab54943fda, type: 2}
+  grounds: {fileID: 2100000, guid: 8928252ce6bd74245a511fca8362e2ba, type: 2}
   desk: {fileID: 919132149155446097, guid: 3198c8148ed4f404eb8052bbd21543ab, type: 3}
   sofa: {fileID: 919132149155446097, guid: 6833106cbe611fe43b239ffa2798ea1e, type: 3}
   cabinet: {fileID: 919132149155446097, guid: f9acb094451866847b296c7b62cc0e00, type: 3}

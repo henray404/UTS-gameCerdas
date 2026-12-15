@@ -59,6 +59,17 @@ Female high-pitched scream SFX — WuxiaScrub — https://opengameart.org/conten
 Scrapes — AntumDeluge — https://opengameart.org/content/scrapes — Scares/scrape.ogg
 Wolf monster sound — CaveboyTup — https://opengameart.org/content/wolf-monster-sound — Scares/howl.ogg
 
+EXPEDITION AUDIO PASS (see Audio-Credits.md in the repository for details)
+50 RPG sound effects — Kenney (www.kenney.nl) — CC0 1.0 — https://opengameart.org/content/50-rpg-sound-effects
+  Edited (trim, mono, pitch, filter, loudness): Resources/Horror/Audio/Steps/porch-*, stair-*, wood-3,
+  Cues/loot-drop, battery, pills, monster-arrives
+Edits of CC0 sounds listed above: Steps/wood-*, grass-* (Kenney Impact Sounds), Steps/monster-heavy-*
+  (Mech stomp step), Ambience/exterior-wind (wind1), Audio/chase-drone.wav shortened to a 24 s loop
+  (Dark Cavern Ambient).
+Original Hollow House syntheses (no recordings or samples): Resources/Horror/Audio/Monsters/*,
+  Steps/ghost-*, monster-light-*, monster-skitter-*, monster-drag-*, Ambience/interior-tone,
+  Cues/ritual-done, memorial-bell, extract-ready, low-battery.
+
 TEXTURES — CC0 (Poly Haven, https://polyhaven.com/license)
 concrete_wall_003 — Dimitrios Savva, Rico Cilliers — Art/Horror/Textures/concrete_wall_003_diff_1k.jpg
 old_wood_floor — Guillaume Monsergent — Art/Horror/Textures/old_wood_floor_diff_1k.jpg

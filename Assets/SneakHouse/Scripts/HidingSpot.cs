@@ -18,13 +18,13 @@ namespace SneakHouse
             GameSession game = GameSession.Instance;
             if (HunterDecision.Looping || game == null || game.PerformanceTracker == null)
             {
-                game?.End(false);
+                game?.Catch(guard);
                 return true;
             }
             bool died = game.PerformanceTracker.ApplySanityDamage(guard.SanityDamage * 1.25f, out _);
             if (died)
             {
-                game.End(false);
+                game.Catch(guard);
                 return true;
             }
             PlayerHiding occupant = Occupant;

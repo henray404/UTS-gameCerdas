@@ -156,7 +156,7 @@ namespace SneakHouse
             {
                 if (!player.IsHidden && playerDist < .72f &&
                     !Physics.Linecast(transform.position + Vector3.up, player.transform.position + Vector3.up, 1 << 8, QueryTriggerInteraction.Ignore))
-                { CaughtPlayer = true; game.End(false); return; }
+                { game.Catch(this); return; }
             }
             else if (!Committed && now >= attackCooldownUntil && CanSeePlayer && playerDist <= MonsterTactics.AttackRangeMeters)
             {
@@ -222,8 +222,7 @@ namespace SneakHouse
                             bool died = tracker != null && tracker.ApplySanityDamage(damage, out _);
                             if (died || tracker == null)
                             {
-                                CaughtPlayer = true;
-                                game.End(false);
+                                game.Catch(this);
                                 return;
                             }
                             game.Notify("Struck! Sanity " + tracker.Sanity.ToString("P0"));
@@ -339,7 +338,7 @@ namespace SneakHouse
             if(spot.Occupant==null || Vector3.Distance(transform.position,spot.Approach)>1.15f)return false;
             if(checkingSpot!=spot){checkingSpot=spot;checkSince=Time.time;GameSession.Instance.Notify("Guard is checking the hiding spot.");}
             Agent.isStopped=true;acting?.Set("LookAround");Face(spot.anchor.position,Time.deltaTime);
-            if(Time.time-checkSince>=.8f && spot.Inspect(this))CaughtPlayer=true;
+            if(Time.time-checkSince>=.8f)spot.Inspect(this);
             return true;
         }
         private void ReceiveAlert(GuardBrain sender, Vector3 point, float timestamp)

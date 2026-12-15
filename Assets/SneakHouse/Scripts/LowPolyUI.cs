@@ -146,7 +146,7 @@ namespace SneakHouse
             }
             Paint(p, 128, c, points);
         }
-        private static readonly Texture2D[] relics = new Texture2D[(int)EstatePickup.Vase + 1];
+        private static readonly Texture2D[] relics = new Texture2D[System.Enum.GetValues(typeof(EstatePickup)).Length];
 
         internal static Texture2D RelicIcon(EstatePickup kind)
         {
@@ -219,6 +219,12 @@ namespace SneakHouse
                     Paint(p, 128, Cream, new Vector2(64, 49), new Vector2(82, 73),
                         new Vector2(64, 97), new Vector2(46, 73));
                     Disc(p, Blood, new Vector2(64, 73), 8);
+                    break;
+                default:
+                    // Supplies (battery, pills, can) have no relic art: a token in their world signal colour.
+                    Disc(p, brass, new Vector2(64, 64), 46);
+                    Disc(p, EstateArt.PickupSignal(kind), new Vector2(64, 64), 40);
+                    Disc(p, dark, new Vector2(64, 64), 12);
                     break;
             }
             var icon = new Texture2D(128, 128, TextureFormat.RGBA32, true)

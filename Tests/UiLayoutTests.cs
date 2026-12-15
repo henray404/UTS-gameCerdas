@@ -1,0 +1,165 @@
+using System;
+using SneakHouse;
+
+public static class UiLayoutTests
+{
+    private static int checks;
+    private static void Check(bool condition, string message)
+    {
+        checks++;
+        if (!condition) throw new Exception(message);
+    }
+
+    // itch embed, 720p, 1080p, 4:3, 16:10, 21:9, 5:4 and a tiny window.
+    private static readonly int[,] Screens =
+    {
+        { 960, 540 }, { 1280, 720 }, { 1920, 1080 }, { 1024, 768 }, { 1280, 800 }, { 2560, 1080 }, { 1280, 1024 }, { 800, 600 }
+    };
+
+    public static int Main()
+    {
+        Hud();
+        Notices();
+        Focus();
+        Captions();
+        Console.WriteLine("PASS: " + checks + " UI layout assertions");
+        return 0;
+    }
+
+    private static void Hud()
+    {
+        var hud = new HudLayout();
+        float worstFull = 0, worstEmpty = 0;
+        string report = "";
+        for (int s = 0; s < Screens.GetLength(0); s++)
+        {
+            float sw = Screens[s, 0], sh = Screens[s, 1];
+            float scale = UiLayout.Scale(sw, sh), vw = sw / scale, vh = sh / scale;
+            Check(vw >= UiLayout.MinVirtualWidth - .5f && vh >= UiLayout.ReferenceHeight - .5f, "Virtual canvas never shrinks");
+            float minPx = UiLayout.FontPixels(UiLayout.MinFont, scale);
+            Check(sw < 960 || minPx >= 15f, $"Smallest HUD text {minPx:0.0}px at {sw}x{sh}");
+            for (int state = 0; state < 16; state++)
+            {
+                bool stamina = (state & 1) != 0, objective = (state & 2) != 0, items = (state & 4) != 0, busy = (state & 8) != 0;
+                for (int selected = 0; selected < 4; selected++)
+                {
+                    // busy = longest real strings: two-line exit warning, two-line notice, a caption.
+                    hud.Compute(vw, vh, stamina, objective ? 112 : 0, items, selected,
+                        busy ? 2400 : 300, busy ? 92 : 46, busy ? 2000 : 420, busy ? 84 : 46, busy ? 900 : 0, busy ? 76 : 0);
+                    string where = $" at {sw}x{sh} state {state} slot {selected}";
+                    UiBox[] boxes = { hud.Status, hud.Objective, hud.Prompt, hud.Notice, hud.Caption, hud.Cans,
+                        hud.Slots[0], hud.Slots[1], hud.Slots[2], hud.Slots[3], hud.Crosshair };
+                    string[] names = { "status", "objective", "prompt", "notice", "caption", "cans", "slot1", "slot2", "slot3", "slot4", "crosshair" };
+                    for (int i = 0; i < boxes.Length; i++)
+                    {
+                        if (boxes[i].IsEmpty) continue;
+                        Check(boxes[i].Inside(vw, vh), names[i] + " inside screen " + boxes[i] + where);
+                        for (int j = i + 1; j < boxes.Length; j++)
+                            Check(!boxes[i].Overlaps(boxes[j]), names[i] + " overlaps " + names[j] + " " + boxes[i] + " " + boxes[j] + where);
+                    }
+                    for (int i = 0; i < 4; i++)
+                        if (i != selected)
+                            Check(hud.Slots[selected].W > hud.Slots[i].W && hud.Slots[selected].Y < hud.Slots[i].Y,
+                                "Active slot is larger and raised, not just coloured" + where);
+                    Check(hud.Compact == !items, "Empty satchel draws the compact strip");
+                    Check(!items || hud.Slots[selected].W - 2 * 8 >= 72, "Full slot leaves room for an icon and a value" + where);
+                    if (objective && !stamina && !busy) worstFull = Math.Max(worstFull, items ? hud.Coverage : 0);
+                    if (!objective && !stamina && !items && !busy) worstEmpty = Math.Max(worstEmpty, hud.Coverage);
+                }
+            }
+            hud.Compute(vw, vh, false, 112, true, 0, 0, 0, 0, 0, 0, 0);
+            report += $" {sw}x{sh}:{hud.Coverage:P1}";
+        }
+        Check(worstFull <= .12f, $"Persistent HUD covers at most 12% with four full slots and a rite ({worstFull:P1})");
+        Check(worstEmpty <= .055f, $"Idle HUD covers at most 5.5% when the satchel is empty ({worstEmpty:P1})");
+        Console.WriteLine($"HUD COVERAGE (4 full slots + rite):{report}; worst full {worstFull:P1}, worst empty {worstEmpty:P1}");
+
+        // A label wider than the screen is clamped, and centring never pushes it past a margin.
+        UiBox wide = UiLayout.Centered(800, 10, 5000, 40, 1600, 22);
+        Check(wide.X == 22 && Math.Abs(wide.XMax - 1578) < .01f, "Overlong label clamps to margins");
+        UiBox off = UiLayout.Centered(1590, 10, 300, 40, 1600, 22);
+        Check(off.XMax <= 1578.01f, "Off-centre label stays on screen");
+        Check(Math.Abs(UiLayout.Scale(960, 540) - .6f) < .001f && UiLayout.Scale(0, 0) == 1f, "Scale guards zero size");
+    }
+
+    private static void Notices()
+    {
+        var q = new NoticeQueue();
+        q.Push("Packed Grave Watch (36).", NoticeLevel.Info, 0f);
+        Check(q.Text == "Packed Grave Watch (36).", "First notice shows at once");
+        q.Push("Packed Grave Watch (36).", NoticeLevel.Info, 1f);
+        Check(q.Waiting == 0, "Repeat refreshes instead of queueing");
+        q.Advance(3.9f);
+        Check(q.Text != null, "Refresh extends the display time");
+        q.Advance(4.1f);
+        Check(q.Text == null, "Notice expires after ShowSeconds");
+
+        q.Push("Footsteps deeper in the house.", NoticeLevel.Warning, 10f);
+        q.Push("Flashlight recharged.", NoticeLevel.Info, 10.2f);
+        Check(q.Text == "Footsteps deeper in the house." && q.Waiting == 1, "Lower level waits, no overlap");
+        q.Advance(10f + NoticeQueue.MinSeconds + .01f);
+        Check(q.Text == "Flashlight recharged.", "Waiting notice cuts the visible one to MinSeconds");
+
+        q.Push("Struck! Sanity 66%", NoticeLevel.Danger, 11.5f);
+        Check(q.Text == "Struck! Sanity 66%", "Danger takes over immediately");
+        Check(q.Waiting == 1, "Interrupted notice goes back to the queue");
+        q.Advance(11.5f + NoticeQueue.MinSeconds + .01f);
+        Check(q.Text == "Flashlight recharged.", "Interrupted notice resumes after the danger");
+
+        var stale = new NoticeQueue();
+        stale.Push("A", NoticeLevel.Warning, 0f);
+        stale.Push("B", NoticeLevel.Tip, 0f);
+        stale.Push("C", NoticeLevel.Danger, 0f);
+        Check(stale.Text == "C", "Highest level first");
+        stale.Advance(NoticeQueue.StaleSeconds + 2f);
+        Check(stale.Text == null && stale.Waiting == 0, "Notices that waited too long are dropped, not shown late");
+
+        var full = new NoticeQueue();
+        full.Push("visible", NoticeLevel.Danger, 0f);
+        for (int i = 0; i < NoticeQueue.Capacity; i++) full.Push("tip" + i, NoticeLevel.Tip, .1f * i);
+        full.Push("warn", NoticeLevel.Warning, .5f);
+        Check(full.Waiting == NoticeQueue.Capacity, "Queue is bounded");
+        full.Push("tip-late", NoticeLevel.Tip, .6f);
+        full.Advance(NoticeQueue.MinSeconds + .01f);
+        Check(full.Text == "warn", "Full queue drops the least urgent entry, never the warning");
+        full.Push(null, NoticeLevel.Danger, 2f);
+        full.Push("", NoticeLevel.Danger, 2f);
+        Check(full.Text == "warn", "Empty notices are ignored");
+        full.Clear();
+        Check(full.Text == null && full.Waiting == 0, "Clear empties the channel");
+
+        var upgrade = new NoticeQueue();
+        upgrade.Push("x", NoticeLevel.Danger, 0f);
+        upgrade.Push("y", NoticeLevel.Tip, 0f);
+        upgrade.Push("y", NoticeLevel.Warning, .1f);
+        Check(upgrade.Waiting == 1, "A repeated waiting notice is not duplicated");
+    }
+
+    private static void Focus()
+    {
+        var focus = new MenuFocus();
+        focus.Reset(5);
+        Check(focus.Index == 0, "Primary action has default focus");
+        focus.Move(-1);
+        Check(focus.Index == 4, "Up from the first item wraps to the last");
+        focus.Move(2);
+        Check(focus.Index == 1, "Down wraps forward");
+        focus.Reset(3, 9);
+        Check(focus.Index == 2, "Start index clamps");
+        focus.Reset(0);
+        focus.Move(1);
+        Check(focus.Index == 0, "Empty menu is safe");
+    }
+
+    private static void Captions()
+    {
+        Check(CaptionRules.Direction(0, 0, 0, 10) == "ahead", "Ahead");
+        Check(CaptionRules.Direction(0, 10, 0, 0) == "right", "Right");
+        Check(CaptionRules.Direction(0, -10, 0, 0) == "left", "Left");
+        Check(CaptionRules.Direction(0, 0, 0, -10) == "behind", "Behind");
+        Check(CaptionRules.Direction(90, 10, 0, 0) == "ahead", "Yaw rotates the frame");
+        Check(CaptionRules.Direction(-170, 0, 0, 10) == "behind", "Angle wraps");
+        Check(CaptionRules.Direction(0, 0, 3.5f, 4) == "upstairs" && CaptionRules.Direction(0, 0, -3, 4) == "downstairs", "Floors");
+        Check(CaptionRules.Direction(0, .5f, 0, .5f) == "nearby", "Close sounds are nearby");
+    }
+}

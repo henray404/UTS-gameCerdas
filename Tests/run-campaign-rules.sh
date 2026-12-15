@@ -122,3 +122,17 @@ trap 'rm -rf -- "$test_dir"' EXIT
     "$project_dir/Assets/SneakHouse/Scripts/Audio/AudioRules.cs" \
     "$project_dir/Tests/AudioRulesTests.cs"
 "$mono_dir/mono" "$test_dir/audio-rules.exe" "$project_dir"
+"$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
+    -out:"$test_dir/expedition-loop.exe" \
+    "$project_dir/Assets/SneakHouse/Scripts/ExpeditionLoop.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/ExpeditionFieldNotes.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/ExpeditionRules.cs" \
+    "$project_dir/Tests/ExpeditionLoopTests.cs"
+"$mono_dir/mono" "$test_dir/expedition-loop.exe"
+"$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
+    -out:"$test_dir/ui-layout.exe" \
+    "$project_dir/Assets/SneakHouse/Scripts/UiLayout.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/NoticeQueue.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/ExpeditionRules.cs" \
+    "$project_dir/Tests/UiLayoutTests.cs"
+"$mono_dir/mono" "$test_dir/ui-layout.exe"

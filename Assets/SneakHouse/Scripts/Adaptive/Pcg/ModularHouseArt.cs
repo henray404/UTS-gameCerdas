@@ -41,7 +41,7 @@ namespace SneakHouse.Pcg
             Furnish(view, hides);
             int layer = LayerMask.NameToLayer("Architecture");
             hides.Add(AnnexStudy(view.Annex, layer));
-            StoryCollision(view, layer);
+            FittingCollision(view, layer);
             return hides.ToArray();
         }
 
@@ -112,7 +112,7 @@ namespace SneakHouse.Pcg
                 }
             }
 
-            DressPorch(art, art.InverseTransformPoint(view.EntranceExitPosition), layer);
+            if (visual) DressPorch(art, art.InverseTransformPoint(view.EntranceExitPosition), view);
         }
 
         // Candidate fittings and proxies stay untouched until the winner is chosen.
@@ -319,22 +319,28 @@ namespace SneakHouse.Pcg
 
         internal static float LateralOffset(GridCell cell, int wall, int hash) => EstatePlan.LateralOffset(cell, wall, hash);
 
-        // Story tableaux are solid furniture: give them proxies before the NavMesh bake so placement, hiding
-        // approaches, doors and guard sight all account for them. Footprints come from EstatePlan.
-        private static void StoryCollision(ModularGridView view, int layer)
+        // Story tableaux are solid furniture and the porch rails keep the player on the porch: give both proxies
+        // before the NavMesh bake so placement, hiding approaches, doors and guard sight account for them.
+        // Every box comes from EstatePlan (StoryBoxes, PorchRails), so EstateCoverage checks exactly these;
+        // ModularGridPreview.CheckCoverage compares the built colliders with the plan.
+        internal static void FittingCollision(ModularGridView view, int layer)
         {
             EstatePlan plan = view.Plan;
             if (plan == null) return;
-            Transform proxies = Child(GeneratedGeometry(view), "Story collision", Vector3.zero);
+            Transform geometry = GeneratedGeometry(view);
+            Transform proxies = Child(geometry, "Story collision", Vector3.zero);
+            List<PlanBox> boxes = plan.StoryBoxes();
+            int next = 0;
             foreach (StoryPlacement story in plan.Stories())
-                for (int part = 0; part < EstatePlan.StorySolidCount(story.Story); part++)
+                for (int part = 0; part < EstatePlan.StorySolidCount(story.Story); part++, next++)
                 {
-                    WallFootprint solid = EstatePlan.StorySolid(story, part);
-                    PlanRect rect = plan.FootprintRect(solid);
+                    PlanBox box = boxes[next];
                     Solid(proxies, EstatePlan.StoryNames[story.Story] + " collision",
-                        new Vector3(rect.CenterX, solid.Height * .5f, rect.CenterZ),
-                        new Vector3(rect.Width, solid.Height, rect.Depth), layer);
+                        new Vector3(box.X, box.Y, box.Z), new Vector3(box.SizeX, box.SizeY, box.SizeZ), layer);
                 }
+            Transform rails = Child(geometry, "Porch rail collision", Vector3.zero);
+            foreach (PlanBox rail in plan.PorchRails)
+                Solid(rails, rail.Label, new Vector3(rail.X, rail.Y, rail.Z), new Vector3(rail.SizeX, rail.SizeY, rail.SizeZ), layer);
         }
 
         private static Transform WallUnit(Transform art, Vector3 center, Rect room, int wall, float lateral)
@@ -569,24 +575,21 @@ namespace SneakHouse.Pcg
                 WarmLight, 5.4f, 2.05f);
         }
 
-        private void DressPorch(Transform art, Vector3 porch, int layer)
+        // Visual porch only; the rail colliders come from FittingCollision. Rails are drawn from EstatePlan.PorchRails
+        // (grid-local), so the visible rail, its collider and the coverage checker are the same box.
+        private void DressPorch(Transform art, Vector3 porch, ModularGridView view)
         {
             float edge = ModularGridView.CellSize * .5f - .10f;
-            PorchRail(art, porch + new Vector3(0f, .53f, -edge),
-                new Vector3(ModularGridView.CellSize, 1.06f, .18f), layer);
-            if (layer < 0)
-            {
-                FloorRing(art, "Extraction ring", porch, 1.42f, .035f, teal, Color.white);
-                Ceiling(art, porch, ModularGridView.CellSize, ModularGridView.CellSize);
-                Box(art, "Porter's back wall", porch + new Vector3(0f, 2f, -edge - .15f),
-                    new Vector3(6.12f, 2.1f, .09f), EstateArt.ServiceWall);
-                Box(art, "Porch tie beam", porch + Vector3.up * 2.88f, new Vector3(6f, .23f, .22f), timber);
-            }
+            foreach (PlanBox rail in view.Plan.PorchRails)
+                Box(art, "Porch rail", art.InverseTransformPoint(view.transform.TransformPoint(new Vector3(rail.X, rail.Y, rail.Z))),
+                    new Vector3(rail.SizeX, rail.SizeY, rail.SizeZ), timber);
+            FloorRing(art, "Extraction ring", porch, 1.42f, .035f, teal, Color.white);
+            Ceiling(art, porch, ModularGridView.CellSize, ModularGridView.CellSize);
+            Box(art, "Porter's back wall", porch + new Vector3(0f, 2f, -edge - .15f),
+                new Vector3(6.12f, 2.1f, .09f), EstateArt.ServiceWall);
+            Box(art, "Porch tie beam", porch + Vector3.up * 2.88f, new Vector3(6f, .23f, .22f), timber);
             for (int side = -1; side <= 1; side += 2)
             {
-                PorchRail(art, porch + new Vector3(side * edge, .53f, 0f),
-                    new Vector3(.18f, 1.06f, ModularGridView.CellSize), layer);
-                if (layer >= 0) continue;
                 float x = side * edge;
                 Box(art, "Porch window sill", porch + new Vector3(x, 1.06f, 0f), new Vector3(.3f, .09f, 6f), warmWood);
                 Box(art, "Porch window head", porch + new Vector3(x, 2.80f, 0f), new Vector3(.27f, .39f, 6f), timber);
@@ -598,12 +601,6 @@ namespace SneakHouse.Pcg
                     new Vector3(.32f, .50f, .28f), 180f, stretch: true);
                 Lamp(art, "Porch lantern", bracket + new Vector3(0f, .27f, -.23f), WarmLight, 5.6f, 2.65f);
             }
-        }
-
-        private void PorchRail(Transform art, Vector3 center, Vector3 size, int layer)
-        {
-            if (layer >= 0) Solid(art, "Porch rail collision", center, size, layer);
-            else Box(art, "Porch rail", center, size, timber);
         }
 
         internal static LineRenderer FloorRing(Transform parent, string label, Vector3 position,

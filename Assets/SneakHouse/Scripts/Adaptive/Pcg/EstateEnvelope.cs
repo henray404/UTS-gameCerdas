@@ -7,6 +7,21 @@ namespace SneakHouse.Pcg
     // Roof slabs and exterior grounds for the selected expedition house (EstatePlan.Envelope).
     // The roof closes the house top seen from the annex stair and balcony, and stops sight lines over the walls.
     // Cameras higher than RoofViewHeight (menu, results, mission-entry framing) still see the floor plan.
+    //
+    // Shadows: the roof casts the moon's shadow, so rooms are not lit as if roofless. A roof hidden from a camera
+    // switches to ShadowsOnly instead of forceRenderingOff: forceRenderingOff also drops the renderer from that
+    // camera's shadow pass (and would pop the moonlight on and off as the camera crosses the threshold), while
+    // ShadowsOnly draws nothing but still darkens the rooms. The overhead views therefore show the interior in roof
+    // shadow, lit by the room lamps, exactly as the player will see it. EstateVisibility uses the same per-camera
+    // ShadowsOnly swap for occluded room art.
+    //
+    // The roof also stays hidden while the ChaseCamera flies between the overhead pose and the eye (Transition
+    // strictly between 0 and 1): the mission-entry flight descends from ~22 m through the 6 m threshold and through
+    // the 3.0-3.2 m slab, so without this the roof pops in and the camera passes through it.
+    //
+    // Grounds carry a collider on the Architecture layer: if the player ever left the porch (a lost rail), they land
+    // 3 cm below the floor tops instead of falling forever. They are built after the NavMesh bake, so monsters get no
+    // walkable surface outside the house; the top sits under every floor top, so no floor probe hits it first.
     [DisallowMultipleComponent]
     public sealed class EstateEnvelope : MonoBehaviour
     {
@@ -34,12 +49,13 @@ namespace SneakHouse.Pcg
                 part.AddComponent<MeshFilter>().sharedMesh = Cube;
                 var renderer = part.AddComponent<MeshRenderer>();
                 renderer.sharedMaterial = isRoof ? roof : ground;
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-                if (!isRoof) continue;
-                // Built after the bake: the slab blocks guard and player sight lines but adds no NavMesh island.
+                // Grounds lie under everything and receive shadows only; roofs keep the moon out of the rooms.
+                renderer.shadowCastingMode = isRoof ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                // Built after the bake: the slab blocks guard and player sight lines but adds no NavMesh island;
+                // the grounds catch anyone who leaves the house.
                 if (layer >= 0) part.layer = layer;
                 part.AddComponent<BoxCollider>();
-                envelope.roofs.Add(renderer);
+                if (isRoof) envelope.roofs.Add(renderer);
             }
             Physics.SyncTransforms();
             return envelope;
@@ -73,15 +89,20 @@ namespace SneakHouse.Pcg
         {
             if (camera == null) return;
             float height = camera.transform.position.y - transform.position.y;
-            SetRoofHidden(height > RoofViewHeight);
+            SetRoofHidden(height > RoofViewHeight || InViewFlight(camera));
         }
+
+        // Mid-flight between the overhead pose and the eye (mission entry, or the flight back out).
+        private static bool InViewFlight(Camera camera) =>
+            camera.TryGetComponent(out ChaseCamera chase) && chase.isActiveAndEnabled &&
+            chase.Transition > 0f && chase.Transition < 1f;
 
         private void SetRoofHidden(bool hidden)
         {
             if (roofHidden == hidden) return;
             roofHidden = hidden;
             foreach (MeshRenderer roof in roofs)
-                if (roof != null) roof.forceRenderingOff = hidden;
+                if (roof != null) roof.shadowCastingMode = hidden ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
         }
     }
 }

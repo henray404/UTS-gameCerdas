@@ -30,6 +30,7 @@ public static class EstateCoverageTests
     {
         CheckParity();
         CheckMutations();
+        CheckSlitMutations();
         CheckReturnLoops();
         Sweep();
         Console.WriteLine($"PASS: {checks} estate coverage assertions");
@@ -262,6 +263,92 @@ public static class EstateCoverageTests
         // Story tableaux without collision are reported as walk-through furniture.
         Check(EstateCoverage.Check(plan, loot, false).Count(EstateCoverage.FurnitureClipThrough) > 0,
             "Collision-free story sets must be reported");
+    }
+
+    // Holes the old 5 cm lattice and the roof "bottom >= 3 m" test let through (review R2, Probe.cs, seed 0/12),
+    // plus porch rails taken from the plan. Each must now be reported.
+    private static void CheckSlitMutations()
+    {
+        CoverageReport clean = Fresh(0, 12, out EstatePlan plan, out bool[] loot);
+        Check(clean.Total == 0, "Seed 0/12 must be clean: " + EstateCoverage.Describe(clean));
+        int gi = -1, gd = -1;
+        for (int i = 0; i < plan.Cells.Length && gi < 0; i++)
+            for (int d = 0; d < 2; d++)
+                if (plan.Door(i, d).Continuous) { gi = i; gd = d; break; }
+        Check(gi >= 0, "Seed 0/12 has a gallery");
+        var envelope = new List<PlanBox>(plan.Envelope);
+        var shell = new List<PlanBox>(plan.Shell);
+
+        // M1: every roof slab lifted 0.6 m leaves an open band between the wall tops and the roof.
+        for (int i = 0; i < plan.Envelope.Count; i++)
+        {
+            PlanBox b = plan.Envelope[i];
+            if (b.Kind == PlanPieceKind.Roof) plan.Envelope[i] = Moved(b, 0f, .6f, 0f);
+        }
+        Check(EstateCoverage.Check(plan, loot, true).Count(EstateCoverage.RoofGap) > 0, "Roofs lifted 0.6 m must be a roof gap");
+        Restore(plan.Envelope, envelope);
+        // A roof sunk into the walls is just as wrong (it would clip the wall tops and the ceiling dressing).
+        plan.Envelope[0] = Moved(plan.Envelope[0], 0f, -.05f, 0f);
+        Check(EstateCoverage.Check(plan, loot, true).Count(EstateCoverage.RoofGap) > 0, "A roof slab sunk 5 cm must be reported");
+        Restore(plan.Envelope, envelope);
+
+        // M2: the gallery room's roof slab 2 cm short on its gallery side (no wall under that seam).
+        int roof = plan.Envelope.FindIndex(b => b.Kind == PlanPieceKind.Roof && b.Room == gi);
+        plan.Envelope[roof] = Trimmed(plan.Envelope[roof], gd, .02f);
+        Check(EstateCoverage.Check(plan, loot, true).Count(EstateCoverage.RoofGap) > 0, "A 2 cm roof slit over a gallery must be a roof gap");
+        Restore(plan.Envelope, envelope);
+
+        // M3: the same 2 cm cut on the floor slab.
+        int floor = plan.Shell.FindIndex(b => b.Kind == PlanPieceKind.Floor && b.Room == gi);
+        plan.Shell[floor] = Trimmed(plan.Shell[floor], gd, .02f);
+        Check(EstateCoverage.Check(plan, loot, true).Count(EstateCoverage.FloorGap) > 0, "A 2 cm floor slit at a gallery must be a floor gap");
+        Restore(plan.Shell, shell);
+
+        // M3b: a 4.4 cm slit through the middle of the floor slab, placed between two old lattice columns.
+        PlanBox f = plan.Shell[floor];
+        float g0 = f.MinX + 1.028f, g1 = f.MinX + 1.072f;
+        plan.Shell[floor] = new PlanBox(f.Kind, f.Room, f.Direction, (f.MinX + g0) * .5f, f.Y, f.Z, g0 - f.MinX, f.SizeY, f.SizeZ);
+        plan.Shell.Add(new PlanBox(f.Kind, f.Room, f.Direction, (g1 + f.MaxX) * .5f, f.Y, f.Z, f.MaxX - g1, f.SizeY, f.SizeZ));
+        Check(EstateCoverage.Check(plan, loot, true).Count(EstateCoverage.FloorGap) > 0, "A 4.4 cm mid-floor slit must be a floor gap");
+        Restore(plan.Shell, shell);
+        // The same split with the halves touching is still one floor (no false positive at a seam).
+        plan.Shell[floor] = new PlanBox(f.Kind, f.Room, f.Direction, (f.MinX + g0) * .5f, f.Y, f.Z, g0 - f.MinX, f.SizeY, f.SizeZ);
+        plan.Shell.Add(new PlanBox(f.Kind, f.Room, f.Direction, (g0 + f.MaxX) * .5f, f.Y, f.Z, f.MaxX - g0, f.SizeY, f.SizeZ));
+        Check(EstateCoverage.Check(plan, loot, true).Total == 0, "A floor split into two touching slabs is still closed");
+        Restore(plan.Shell, shell);
+
+        // Porch rails come from the plan: a lost or short rail opens the porch to the grounds.
+        var rails = new List<PlanBox>(plan.PorchRails);
+        Check(rails.Count == 3, "Front rail plus two side rails");
+        for (int r = 0; r < rails.Count; r++)
+        {
+            plan.PorchRails.RemoveAt(r);
+            Check(EstateCoverage.Check(plan, loot, true).Count(EstateCoverage.PorchOpenSide) > 0, "A missing porch rail " + r + " must open the porch");
+            Restore(plan.PorchRails, rails);
+        }
+        PlanBox low = rails[0];
+        plan.PorchRails[0] = new PlanBox(low.Kind, low.Room, low.Direction, low.X, .3f, low.Z, low.SizeX, .6f, low.SizeZ);
+        Check(EstateCoverage.Check(plan, loot, true).Count(EstateCoverage.PorchOpenSide) > 0, "A 0.6 m porch rail can be stepped over");
+        Restore(plan.PorchRails, rails);
+        // Runtime values (ModularHouseArt.DressPorch before this change): edge = 2.9, 0.18 thick, 1.06 high.
+        Check(Near(rails[0].Z, -8.9f) && Near(rails[0].SizeX, 6f) && Near(rails[1].X, -2.9f) && Near(rails[2].X, 2.9f) &&
+            Near(rails[1].SizeZ, 6f) && Near(rails[0].Y, .53f) && Near(rails[0].SizeY, 1.06f) && Near(rails[1].SizeX, .18f),
+            "Plan porch rails keep the shipped rail geometry");
+        Check(EstateCoverage.Check(plan, loot, true).Total == 0, "Seed 0/12 restored is clean");
+    }
+
+    private static PlanBox Moved(PlanBox b, float dx, float dy, float dz) =>
+        new PlanBox(b.Kind, b.Room, b.Direction, b.X + dx, b.Y + dy, b.Z + dz, b.SizeX, b.SizeY, b.SizeZ);
+
+    // Shorten a box by `cut` on its +Z (dir 0) or +X (dir 1) side.
+    private static PlanBox Trimmed(PlanBox b, int dir, float cut) => dir == 0
+        ? new PlanBox(b.Kind, b.Room, b.Direction, b.X, b.Y, b.Z - cut * .5f, b.SizeX, b.SizeY, b.SizeZ - cut)
+        : new PlanBox(b.Kind, b.Room, b.Direction, b.X - cut * .5f, b.Y, b.Z, b.SizeX - cut, b.SizeY, b.SizeZ);
+
+    private static void Restore(List<PlanBox> target, List<PlanBox> saved)
+    {
+        target.Clear();
+        target.AddRange(saved);
     }
 
     // ModularLayout defers loop-free candidates. Every 12-seed candidate pool the run can draw must still hold

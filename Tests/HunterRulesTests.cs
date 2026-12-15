@@ -89,6 +89,11 @@ public static class HunterRulesTests
         foreach (string noise in new[] { "Footsteps", "Running footsteps", "Dropped can", "-" })
             Check(HunterContract.KindFromSource(noise) == MemoryKind.Sound, "Noise source: " + noise);
 
+        // Terminal reward: a survived hiding-spot find is not a catch.
+        Check(HunterContract.TerminalReward(true, false) == HunterContract.CatchReward, "Fatal hit earns the catch reward");
+        Check(HunterContract.TerminalReward(false, true) == HunterContract.EscapeReward, "Grazed then escaped earns the escape penalty");
+        Check(HunterContract.TerminalReward(false, false) == 0, "Another monster's catch or a timeout earns nothing");
+
         // Reward scale: terminal rewards dominate shaping.
         Check(HunterContract.CatchReward == 1 && HunterContract.EscapeReward == -1, "Terminal rewards");
         // StepReward is paid per decision (at most ~1/s over a 240 s mission), never per Academy step.

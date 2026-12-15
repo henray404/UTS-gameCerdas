@@ -185,7 +185,9 @@ namespace SneakHouse
                     GUI.Label(new Rect(x + 48, y + 34, 624, 62), run.ObjectiveTitle + ": " + run.ObjectiveHint, LeftStyle(quiet));
                     y += 104;
                 }
-                GUI.Label(new Rect(x + 48, y, 624, 64), run.Day <= 1
+                GUI.Label(new Rect(x + 48, y, 624, 64), game.PracticeRun
+                    ? "Practice run (F3): nothing is recorded, and the next run is your saved day again."
+                    : run.Day <= 1
                     ? "Find relics worth " + run.Quota + ", then walk back to the lantern on the porch. Going home short is safe but repeats the day."
                     : "Extract with the quota to reach Day " + (run.Day + 1) + ". Going home short repeats this day; dying restarts at Day 1.",
                     LeftStyle(small));
@@ -265,7 +267,7 @@ namespace SneakHouse
             GUI.Label(new Rect(x + 60, 222, 600, 30), "HAUL", header);
             GUI.Label(new Rect(x + 60, 252, 600, 66), run.CarriedValue + "  /  " + run.Quota, big);
             GUI.Label(new Rect(x + 60, 318, 600, 30), !run.HasRite ? "No rite on Day 1"
-                : run.RiteDone ? "Rite complete" + (outcome == RunOutcome.Extracted ? "  +" + ExpeditionLoop.RiteBonus + " marks" : "")
+                : run.RiteDone ? "Rite complete" + (outcome == RunOutcome.Extracted && !practice ? "  +" + ExpeditionLoop.RiteBonus + " marks" : "")
                 : "Rite skipped", quiet);
 
             int marks = entry != null ? entry.Marks : HouseProgress.LastReward;

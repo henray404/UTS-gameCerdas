@@ -92,7 +92,7 @@ Saat kehilangan jejak, penjaga menuju lokasi bukti lalu mencari sebelum kembali 
 | R | Mengulang misi Campaign. Expedition dilanjutkan atau diulang dari layar hasil |
 | F1 | Menampilkan informasi AI (HFSM, Utility score, Q-value Hunter) |
 | F2 | Menampilkan panel debug DDA, metrik PCG/SpawnLog, dan ML `P(gagal)` |
-| F3 di briefing | Bangun ulang level/day yang sama dengan profil `Auto` / `ForceLow` (D=0.15) / `ForceHigh` (D=0.85). Preset debug tidak mengubah D `Auto` |
+| F3 di briefing | Bangun ulang level/day yang sama dengan profil `Auto` / `ForceLow` (D=0.15) / `ForceHigh` (D=0.85). Preset debug tidak mengubah D `Auto`. Di Endless, run dengan preset adalah **latihan**: tidak mencatat marks, streak, atau rekor, label "practice" selalu tampil, dan run berikutnya kembali ke hari tersimpan. Memulai Endless dari menu mengembalikan F3 ke `Auto` |
 
 ## Sistem Adaptif, Endless Expedition, & Privasi Data
 

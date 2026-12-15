@@ -500,11 +500,25 @@ namespace SneakHouse
                 $"DDA D={game.ActiveDifficulty.D:F2} S={AdaptiveDdaController.CurrentSkill:F2} P(fail)={(AdaptiveDdaController.LastFailProbability >= 0f ? AdaptiveDdaController.LastFailProbability.ToString("F2") : "n/a")} | Style {pp.LongTerm.DominantName()} ({pp.Confidence:P0})", line);
             y += 74;
             var viewport = new Rect(872, y, 526, panel.yMax - y - 14);
-            string text = run.Report ?? string.Empty;
+            string text = DdaPanelText(run);
             float height = Mathf.Max(viewport.height, report.CalcHeight(new GUIContent(text), 496));
             reportScroll = GUI.BeginScrollView(viewport, reportScroll, new Rect(0, 0, 496, height));
             GUI.Label(new Rect(0, 0, 496, height), text, report);
             GUI.EndScrollView();
+        }
+
+        // F2: DDA input -> D before/after -> next-run parameters, above the run report. Rebuilt only when either changes.
+        private string ddaPanelCache, ddaPanelStatus, ddaPanelReport;
+        private string DdaPanelText(ModularExpedition run)
+        {
+            string status = AdaptiveDebugUI.DdaStatusText(game) ?? string.Empty;
+            string report = run.Report ?? string.Empty;
+            if (ddaPanelCache == null || status != ddaPanelStatus || !ReferenceEquals(report, ddaPanelReport))
+            {
+                ddaPanelStatus = status; ddaPanelReport = report;
+                ddaPanelCache = status.Length == 0 ? report : status + "\n\n" + report;
+            }
+            return ddaPanelCache;
         }
 
         private void Map(ModularExpedition run, Rect area)

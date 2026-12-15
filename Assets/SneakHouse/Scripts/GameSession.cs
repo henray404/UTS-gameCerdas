@@ -509,7 +509,10 @@ namespace SneakHouse
             if (won) PlayerPerformanceTracker.ClearRetryOnWin();
             if (PersistRecords && !HunterDecision.Looping && PerformanceTracker != null)
             {
-                PlayerPerformance perf = PerformanceTracker.BuildSnapshot(won, !won);
+                DdaOutcome ddaOutcome = outcome == RunOutcome.Extracted ? DdaOutcome.Extracted
+                    : outcome == RunOutcome.Retreated ? DdaOutcome.Retreated
+                    : outcome == RunOutcome.Abandoned ? DdaOutcome.Abandoned : DdaOutcome.Caught; // tracker splits NerveLost
+                PlayerPerformance perf = PerformanceTracker.BuildSnapshot(won, !won, ddaOutcome);
                 float dBefore = ActiveDifficulty.D;
                 int pressure = Math.Min(day - 1, 5);
                 int baseCans = Math.Max(2, 4 - pressure / 2);

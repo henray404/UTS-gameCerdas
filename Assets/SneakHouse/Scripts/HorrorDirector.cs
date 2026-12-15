@@ -70,8 +70,15 @@ namespace SneakHouse
             if (interior != null && interior.UsingFallback && interior.authoredFurniture.activeInHierarchy)
                 CampaignRoomDressing.DressFallback(interior.authoredFurniture.transform, GetComponent<HouseShell>());
             torch = CreateFlashlight(main);
+            AudioSettingsStore.Apply();
+            if (GetComponent<SoundPool>() == null) gameObject.AddComponent<SoundPool>();
+            if (GetComponent<EstateAmbience>() == null) gameObject.AddComponent<EstateAmbience>();
             foreach (GuardBrain guard in game.guards)
-                if (guard != null && guard.GetComponent<MonsterSkin>() == null) guard.gameObject.AddComponent<MonsterSkin>();
+            {
+                if (guard == null) continue;
+                if (guard.GetComponent<MonsterSkin>() == null) guard.gameObject.AddComponent<MonsterSkin>();
+                if (guard.GetComponent<MonsterVoice>() == null) guard.gameObject.AddComponent<MonsterVoice>();
+            }
             scares = GetComponent<HorrorScares>() ?? gameObject.AddComponent<HorrorScares>();
             ModularGridView grid = game.Expedition?.Layout?.View;
             if (grid != null && grid.TryGetComponent(out hauntings))
@@ -240,7 +247,8 @@ namespace SneakHouse
             hauntings.AdvanceDoor(now);
             if (now < nextHaunt || now < hauntUntil) return;
             if ((view != null && view.ViewBlend < .95f) || game.player == null || game.player.IsHidden ||
-                game.Expedition.AtExit || HorrorScares.AmbienceDuck(game, atmosphere) == HorrorScares.ChaseDuck)
+                game.Expedition.AtExit || HorrorScares.AmbienceDuck(game, atmosphere) == HorrorScares.ChaseDuck ||
+                (SoundPool.Active != null && SoundPool.Active.Gate.IsQuiet(now)))
             {
                 ScheduleHaunt(3f, 5f);
                 return;
@@ -276,7 +284,7 @@ namespace SneakHouse
             if (live && Input.GetKeyDown(flashlightKey))
             {
                 FlashlightOn = !FlashlightOn;
-                if (click != null && click.clip != null) click.PlayOneShot(click.clip);
+                if (click != null && click.clip != null) click.PlayOneShot(click.clip, AudioSettingsStore.Gain(AudioBus.Sfx));
             }
             if (live && hauntings == null && Time.time >= nextFlicker)
             {

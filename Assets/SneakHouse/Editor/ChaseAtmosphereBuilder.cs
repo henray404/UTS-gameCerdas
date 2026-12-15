@@ -104,4 +104,30 @@ namespace SneakHouseEditor
             AssetDatabase.SaveAssets();
         }
     }
+
+    // Import settings for the generated runtime cue set (Tools/audio/build_hollow_audio.py). Short one-shots are
+    // decompressed on load (cheap to trigger, a few KB each); the two 16 s beds stay compressed in memory.
+    // Normalize stays at Unity's default so AudioRules levels (measured after peak-normalisation) hold.
+    public sealed class HollowAudioImport : AssetPostprocessor
+    {
+        private const string Root = "Assets/SneakHouse/Resources/Horror/Audio/";
+
+        private void OnPreprocessAudio()
+        {
+            string path = assetPath.Replace('\\', '/');
+            bool bed = path.StartsWith(Root + "Ambience/");
+            if (!bed && !path.StartsWith(Root + "Monsters/") && !path.StartsWith(Root + "Steps/") && !path.StartsWith(Root + "Cues/"))
+                return;
+            var importer = (AudioImporter)assetImporter;
+            importer.forceToMono = true;
+            importer.loadInBackground = bed;
+            AudioImporterSampleSettings settings = importer.defaultSampleSettings;
+            settings.loadType = bed ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
+            settings.compressionFormat = AudioCompressionFormat.Vorbis;
+            settings.quality = .6f;
+            settings.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;
+            settings.preloadAudioData = !bed;
+            importer.defaultSampleSettings = settings;
+        }
+    }
 }

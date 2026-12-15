@@ -2,6 +2,8 @@ using UnityEngine;
 
 namespace SneakHouse
 {
+    // Fallback chase steps for scene guards. When a MonsterVoice is present (HorrorDirector adds one to every guard)
+    // it owns all monster footsteps, so this stays silent instead of doubling them.
     public class GuardPursuitAudio : MonoBehaviour
     {
         public GuardBrain guard;
@@ -11,27 +13,32 @@ namespace SneakHouse
         [Min(.2f)] public float strideDistance = .704f;
         public int StepCount { get; private set; }
         private float distance;
+        private MonsterVoice voice;
+        private int architecture;
+
+        private void Awake() { architecture = LayerMask.GetMask("Architecture"); }
 
         private void Update()
         {
             GameSession game = GameSession.Instance;
-            bool active = game != null && game.Phase == GameSession.ScreenState.Playing &&
+            if (voice == null && guard != null) voice = guard.GetComponent<MonsterVoice>();
+            bool active = voice == null && game != null && game.Phase == GameSession.ScreenState.Playing &&
                 atmosphere != null && atmosphere.isActiveAndEnabled && atmosphere.horrorEnabled &&
-                guard != null && guard.isActiveAndEnabled && guard.State == GuardBrain.Mode.Chase;
+                guard != null && guard.isActiveAndEnabled && guard.IsThreat;   // Chase, Attack and (AI area) the Bull's Charge
             if (!active) { distance = 0; if (steps != null) steps.Stop(); return; }
             if (steps == null || steps.clip == null || !guard.Agent.isOnNavMesh) return;
             float speed = guard.Agent.velocity.magnitude;
             if (speed < .15f) { distance = 0; return; }
-            if (muffling != null)
-            {
-                Camera view = Camera.main;
-                Vector3 toward = guard.transform.position - view.transform.position; toward.y = 0;
-                muffling.cutoffFrequency = Vector3.Dot(view.transform.forward, toward.normalized) < 0 ? 1800 : 4500;
-            }
+            Camera view = Camera.main;
+            bool blocked = view != null && Physics.Linecast(view.transform.position, guard.transform.position + Vector3.up,
+                architecture, QueryTriggerInteraction.Ignore);
+            // Muffle through walls (the case the player must notice), not by facing.
+            if (muffling != null) muffling.cutoffFrequency = AudioRules.OcclusionCutoff(blocked);
             distance += speed * Time.deltaTime;
             if (distance < strideDistance) return;
             distance %= strideDistance; StepCount++;
-            steps.volume = .45f * atmosphere.soundVolume * atmosphere.effectIntensity;
+            steps.maxDistance = AudioRules.AudibleRange(14f, blocked);
+            steps.volume = .45f * atmosphere.soundVolume * atmosphere.effectIntensity * AudioSettingsStore.Gain(AudioBus.Sfx);
             steps.pitch = .92f + Mathf.Sin(StepCount * 1.7f) * .07f;
             steps.PlayOneShot(FootstepSurface.ClipAt(guard.transform.position, StepCount, steps.clip));
         }

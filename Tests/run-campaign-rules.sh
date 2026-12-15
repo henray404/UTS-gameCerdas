@@ -117,3 +117,8 @@ trap 'rm -rf -- "$test_dir"' EXIT
     "$project_dir/Assets/SneakHouse/Scripts/HudText.cs" \
     "$project_dir/Tests/HudTextTests.cs"
 "$mono_dir/mono" "$test_dir/hud-text.exe"
+"$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
+    -out:"$test_dir/audio-rules.exe" \
+    "$project_dir/Assets/SneakHouse/Scripts/Audio/AudioRules.cs" \
+    "$project_dir/Tests/AudioRulesTests.cs"
+"$mono_dir/mono" "$test_dir/audio-rules.exe" "$project_dir"

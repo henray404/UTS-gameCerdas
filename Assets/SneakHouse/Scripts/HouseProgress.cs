@@ -27,6 +27,9 @@ namespace SneakHouse
             LastReward = 0;
         }
 
+        // Finish is skipped for training and telemetry runs, so each run clears the previous run's reward first.
+        internal static void BeginRun() => LastReward = 0;
+
         internal static bool Buy(Gear gear)
         {
             int price = Cost(gear);

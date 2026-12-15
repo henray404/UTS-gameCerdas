@@ -113,13 +113,18 @@ namespace SneakHouse
             if (Ppo) decision.agent = HunterAgent.AddTo(first.gameObject, inference: !PpoTrain);
         }
 
-        // Activates The Hunter in normal play only when D >= 0.6 or rubber-band pressure triggers (P14.7).
+        // Normal play keeps the Utility AI: no Q-table or PPO policy beat the GoLastKnown rule (ml/results/summary.md,
+        // v2/analysis_v2.md, ml/results/sim/), so the RL Hunter runs only with -hunter (or a lab loop flag).
+        // Before 2026-12 it also switched on at D >= 0.6 and on mid-run pressure (P14.7); see evidence/dda/AUDIT.md P1-7.
+        public const bool ProductionHunter = false;
+
         public static void EnsureDdaHunter(GameSession game)
         {
             if (game == null || game.guards == null || game.guards.Length == 0 || game.guards[0] == null) return;
             if (Looping) return;
             bool pressure = game.PerformanceTracker != null && game.PerformanceTracker.RubberBand.PressureHunterActive;
-            bool enable = MonsterTactics.ShouldEnableHunter(game.ActiveDifficulty, pressure, Enabled && !Baseline, Baseline);
+            bool enable = MonsterTactics.ShouldEnableHunter(ProductionHunter ? game.ActiveDifficulty : null,
+                ProductionHunter && pressure, Enabled && !Baseline, Baseline);
             GuardBrain first = game.guards[0];
             if (!enable)
             {
@@ -281,8 +286,8 @@ namespace SneakHouse
             if (game == null) return;
             if (game.Phase == GameSession.ScreenState.Playing && !ended)
             {
-                ExtractionZone zone = Exit();
-                Vector3 offset = zone != null ? guard.transform.position - zone.transform.position : Vector3.positiveInfinity;
+                // Camping metric: Endless uses the expedition porch, Campaign the ExtractionZone.
+                Vector3 offset = TryGetExitPos(game, out Vector3 exitPos) ? guard.transform.position - exitPos : Vector3.positiveInfinity;
                 offset.y = 0;
                 if (offset.magnitude < ExitRadius) exitTime += Time.deltaTime;
             }
@@ -314,8 +319,14 @@ namespace SneakHouse
         {
             ended = true; restartAt = Time.unscaledTime + .5f;
             float terminal = HunterContract.TerminalReward(game.LastAttacker == guard, game.Won);
+            // A timeout is a truncation, not an outcome: bootstrap from the last state instead of treating it as terminal.
             if (pending && Training)
-                Table.Update(pendingState, pendingAction, pendingReward + terminal, 0, QLearningHunter.Allowed(default), true);
+            {
+                if (HunterContract.IsTerminal(timedOut))
+                    Table.Update(pendingState, pendingAction, pendingReward + terminal, 0, QLearningHunter.Allowed(default), true);
+                else
+                    Table.Update(pendingState, pendingAction, pendingReward, pendingState, (bool[])LastAllowed.Clone(), false);
+            }
             // An episode without any decision has nothing to credit; the agent's removal on scene reload closes it.
             if (pending && agent != null) agent.Finish(pendingReward + terminal);
             pending = false;

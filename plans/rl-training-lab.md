@@ -2,6 +2,8 @@
 
 Rencana kerja Anggota C untuk melatih dan mengevaluasi The Hunter: Q-learning (P13) dan PPO dengan Unity ML-Agents (P14). Desain agent ada di [`rl-enemy-design.md`](rl-enemy-design.md), setup trainer di [`../ml/README.md`](../ml/README.md).
 
+> **Status 2026-12 (overhaul Expedition):** Hunter RL **tidak aktif di build normal** (`HunterDecision.ProductionHunter = false`; gerbang `D ≥ 0.6` dan Hunter tekanan di tengah misi dimatikan). Hunter hanya hidup lewat flag CLI `-hunter`, `-hunter-train`, `-hunter-eval`, `-hunter-baseline`, `-hunter-ppo-*`. Alasannya: verifikasi ulang tidak menemukan keunggulan atas "selalu GoLastKnown". Hitung ulang semua CSV lama cocok (`evidence/dda/AUDIT.md`). Simulasi C# baru (`Tests/HunterSim.cs`, `ml/sim/run-hunter-sim.sh`, 200 layout `ModularGrid` held-out, 5 seed) memberi Q-learning +0.2..+4.7 poin, tidak signifikan setelah Bonferroni. Q-table lama malah −9.4 poin melawan thief terampil (`ml/results/sim/hunter_sim_summary.md`). Perbaikan kontrak: timeout sekarang *truncation* (bootstrap, `HunterContract.IsTerminal`), bukan state terminal. `exitTime` memakai posisi exit yang sebenarnya. Produksi memakai Utility AI (`MonsterTactics`).
+
 ## 1. Ringkasan
 
 - **Laptop membuat build, lab melatih.** PC lab tidak punya Unity, dan player build Linux tidak butuh lisensi Unity. Semua perubahan kode C# dan build Linux dikerjakan di laptop (Fase 1). Lab hanya menjalankan build, trainer Python, dan analisis (Fase 2–5).

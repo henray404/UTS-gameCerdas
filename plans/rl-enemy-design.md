@@ -2,6 +2,8 @@
 
 Dokumen desain sebelum implementasi. Acuan materi: Pertemuan 13 (Machine Learning for Games, Q-learning) dan Pertemuan 14 (Reinforcement Learning with Unity ML-Agents). Rencana adaptif induknya ada di [`eas-adaptive.md`](eas-adaptive.md).
 
+> **Status 2026-12 (overhaul Expedition):** Hunter RL **tidak aktif di build normal** (`HunterDecision.ProductionHunter = false`; gerbang `D ≥ 0.6` dan Hunter tekanan di tengah misi dimatikan). Hunter hanya hidup lewat flag CLI `-hunter`, `-hunter-train`, `-hunter-eval`, `-hunter-baseline`, `-hunter-ppo-*`. Alasannya: verifikasi ulang tidak menemukan keunggulan atas "selalu GoLastKnown". Hitung ulang semua CSV lama cocok (`evidence/dda/AUDIT.md`). Simulasi C# baru (`Tests/HunterSim.cs`, `ml/sim/run-hunter-sim.sh`, 200 layout `ModularGrid` held-out, 5 seed) memberi Q-learning +0.2..+4.7 poin, tidak signifikan setelah Bonferroni. Q-table lama malah −9.4 poin melawan thief terampil (`ml/results/sim/hunter_sim_summary.md`). Perbaikan kontrak: timeout sekarang *truncation* (bootstrap, `HunterContract.IsTerminal`), bukan state terminal. `exitTime` memakai posisi exit yang sebenarnya. Produksi memakai Utility AI (`MonsterTactics`).
+
 ## 1. Prinsip
 
 - **RL tidak menggantikan FSM.** Sesuai materi P14 hal. 67 ("ML tidak harus menggantikan seluruh AI"), FSM `GuardBrain` tetap mengatur mode besar (Patrol, Investigate, Chase, Search, Return). NavMesh tetap mengatur jalan. Policy RL hanya mengambil **satu keputusan taktis**: ke mana monster pergi setelah kehilangan jejak pemain.
@@ -213,7 +215,7 @@ Belum terverifikasi: package 4.2.0 benar-benar jalan di Unity 6000.6, kecocokan 
 
 ## 7. Hubungan dengan DDA dan player modeling
 
-- **Hunter hanya muncul kalau D tinggi** (misalnya D ≥ 0.6). Di D rendah semua monster tetap FSM.
+- ~~**Hunter hanya muncul kalau D tinggi** (misalnya D ≥ 0.6).~~ Dimatikan 2026-12: Hunter hanya lewat flag CLI (lihat status di atas). DDA tidak lagi mengganti perilaku musuh di depan pemain.
 - **Checkpoint sebagai tingkat kesulitan:** simpan model di beberapa titik training (misalnya 300k, 1M, 2M step). DDA memilih model yang lebih awal (lebih lemah) untuk pemain yang sedang kesulitan.
 - **Gaya bermain memengaruhi aksi:** kalau profil pemain dominan "Hider", nilai awal aksi `CheckHidingSpot` dinaikkan (bias logit / Q awal). Kalau "Speedrunner", `InterceptExit` lebih dipertimbangkan.
 

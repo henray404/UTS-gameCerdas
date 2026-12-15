@@ -88,10 +88,13 @@ namespace SneakHouse
         private string campaignHint, campaignReturnHint, campaignQuietHint;
         internal bool HasNotification => notices.Text != null;
         internal NoticeLevel MessageLevel => notices.Level;
-        // Audio captions (separate lane, one line). Audio code calls Caption(text, source).
-        private string captionText, captionSource;
-        private float captionUntil;
+        // Audio captions (separate lane, one line). Fed by AudioCaptions.Raised (SoundPool, MonsterVoice) and by
+        // direct Caption(text, source) calls. A warning (wind-up) shows even with captions off and is not replaced
+        // by a lesser caption while it is up.
+        private string captionText, captionSource, captionDirection;
+        private float captionUntil, captionWarningUntil;
         internal string CaptionText => captionUntil > Time.unscaledTime ? captionText : null;
+        internal bool CaptionIsWarning => captionWarningUntil > Time.unscaledTime;
         // Pointer lock the current play stretch already had; losing it pauses the run.
         private bool hadCursorLock;
         internal bool WantsCursor => player != null && player.View != null && player.View.FirstPersonControls &&
@@ -324,7 +327,8 @@ namespace SneakHouse
             }
             if (Expedition == null && (Phase == ScreenState.Playing || Phase == ScreenState.Paused || Finished)
                 && Input.GetKeyDown(KeyCode.R)) Restart();
-            if (Input.GetKeyDown(KeyCode.Escape)) TogglePause();
+            // An open settings card takes Esc as "back" (SettingsPanel), so it does not also resume the run.
+            if (Input.GetKeyDown(KeyCode.Escape) && !SettingsPanel.IsOpen) TogglePause();
             if (Phase == ScreenState.Playing && AutoPauseAllowed)
             {
                 bool wantsLock = player != null && player.View != null && player.View.FirstPersonControls;
@@ -364,23 +368,48 @@ namespace SneakHouse
             Notify(text, NoticeLevel.Tip);
             HouseProgress.SetTips(ExpeditionLoop.MarkTip(HouseProgress.Tips, tip));
         }
-        // Visual caption for a sound the player should know about (monster cue, bell, door). Direction is relative
-        // to the view. Allocates only when the caption changes; the audio area calls this.
-        public void Caption(string text, Vector3 source)
+        // Visual caption for a sound the player should know about. Sounds played through SoundPool/MonsterVoice are
+        // captioned automatically (OnAudioCaption); call this only for a sound that bypasses them. Direction is
+        // relative to the view. Allocates only when the caption changes.
+        public void Caption(string text, Vector3 source) => ShowCaption(text, source, null, false, CaptionSeconds);
+
+        private const float CaptionSeconds = 2.5f, MinCaptionSeconds = 1.6f;
+
+        // Audio cues raise captions in one place (AudioCaptions); this is the HUD's only subscriber.
+        private void OnAudioCaption(AudioCaption caption)
         {
-            if (!HouseProgress.Captions || string.IsNullOrEmpty(text) || player == null) return;
-            Transform eye = Camera.main != null ? Camera.main.transform : player.transform;
-            Vector3 d = source - eye.position;
-            string direction = CaptionRules.Direction(eye.eulerAngles.y, d.x, source.y - player.transform.position.y, d.z);
-            if (captionUntil > Time.unscaledTime && ReferenceEquals(captionSource, text) &&
-                captionText.EndsWith(direction, StringComparison.Ordinal))
+            if (!AudioCaptions.Shows(caption)) return;
+            // 2D cues (no position) carry no direction; positional ones use the audio area's facing-relative word,
+            // except across floors, where "upstairs"/"downstairs" (CaptionRules) says more than "left".
+            string direction = !caption.Positional ? string.Empty
+                : caption.Direction == null || player == null ||
+                  Mathf.Abs(caption.Position.y - player.transform.position.y) > CaptionRules.FloorHeight ? null
+                : caption.Direction == "close" ? "nearby" : caption.Direction;
+            ShowCaption(caption.Text, caption.Position, direction, caption.Role == CueRole.Warning,
+                Mathf.Max(MinCaptionSeconds, caption.Seconds));
+        }
+
+        // direction: null = work it out from source (floors included), "" = none.
+        private void ShowCaption(string text, Vector3 source, string direction, bool warning, float seconds)
+        {
+            if (string.IsNullOrEmpty(text) || player == null || Phase != ScreenState.Playing) return;
+            if (!warning && !AudioSettingsStore.Captions) return;
+            float now = Time.unscaledTime;
+            if (!warning && captionWarningUntil > now) return;
+            if (direction == null)
             {
-                captionUntil = Time.unscaledTime + 2.5f;
-                return;
+                Transform eye = Camera.main != null ? Camera.main.transform : player.transform;
+                Vector3 d = source - eye.position;
+                direction = CaptionRules.Direction(eye.eulerAngles.y, d.x, source.y - player.transform.position.y, d.z);
             }
+            captionUntil = now + seconds;
+            if (warning) captionWarningUntil = captionUntil;
+            // Same text from the same side: extend it without allocating a new line.
+            if (captionText != null && ReferenceEquals(captionSource, text) && string.Equals(captionDirection, direction, StringComparison.Ordinal))
+                return;
             captionSource = text;
-            captionText = text + "  \u00b7  " + direction;
-            captionUntil = Time.unscaledTime + 2.5f;
+            captionDirection = direction;
+            captionText = direction.Length == 0 ? text : text + "  \u00b7  " + direction;
         }
         public void AddLoot(LootTarget target)
         {
@@ -532,7 +561,11 @@ namespace SneakHouse
                 return;
             }
             if (Instance == null) Instance = this;
+            AudioCaptions.Raised -= OnAudioCaption;
+            AudioCaptions.Raised += OnAudioCaption;
         }
+
+        private void OnDisable() { AudioCaptions.Raised -= OnAudioCaption; }
 
         // Alt-tab, a browser tab switch or a minimised window pauses a live run instead of letting it play on unseen.
         private void OnApplicationFocus(bool focused)

@@ -55,7 +55,7 @@ namespace SneakHouse
             player.RefreshLoot();
             game.PerformanceTracker?.RecordHidingEntry();
             game.Telemetry?.LogEvent("Hid", spot.Approach, spot.displayName + (Compromised ? " (compromised)" : ""));
-            game.Notify(Compromised?"Spotted entering! This hiding spot is compromised.":spot.HiddenText+". [F] Leave");return true;
+            if(Compromised)game.Notify("Spotted entering! This hiding spot is compromised.",NoticeLevel.Danger);else game.Notify(spot.HiddenText+". [F] Leave");return true;
         }
         public bool TryExit()
         {

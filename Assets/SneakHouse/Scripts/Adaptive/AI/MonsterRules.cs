@@ -89,7 +89,7 @@ namespace SneakHouse
     {
         // A monster can only touch or strike what is on its own floor band (stairs included, slabs excluded).
         public const float FloorBandMeters = 1.3f;
-        public const float WallMuffle = .6f, FloorMuffle = .45f, DecoyWallMuffle = .8f;
+        public const float WallMuffle = SoundPropagation.WallFactor, FloorMuffle = .45f, DecoyWallMuffle = .8f;
         public const float LitSightMul = 1.2f;
 
         public static bool SameFloorBand(float verticalGap) => Math.Abs(verticalGap) <= FloorBandMeters;

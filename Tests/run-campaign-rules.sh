@@ -109,6 +109,7 @@ trap 'rm -rf -- "$test_dir"' EXIT
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/RL/HunterContract.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/MonsterTactics.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/MonsterRules.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/SoundPropagation.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/MonsterFieldNotes.cs" \
     "$project_dir/Tests/MonsterTacticsRulesTests.cs"
 "$mono_dir/mono" "$test_dir/monster-tactics-rules.exe"
@@ -120,6 +121,7 @@ trap 'rm -rf -- "$test_dir"' EXIT
 "$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
     -out:"$test_dir/audio-rules.exe" \
     "$project_dir/Assets/SneakHouse/Scripts/Audio/AudioRules.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/SoundPropagation.cs" \
     "$project_dir/Tests/AudioRulesTests.cs"
 "$mono_dir/mono" "$test_dir/audio-rules.exe" "$project_dir"
 "$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \
@@ -127,6 +129,14 @@ trap 'rm -rf -- "$test_dir"' EXIT
     "$project_dir/Assets/SneakHouse/Scripts/ExpeditionLoop.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/ExpeditionFieldNotes.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Pcg/ExpeditionRules.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/DifficultyProfile.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Dda/PlayerPerformance.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/Telemetry/PlayerProfile.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/RL/HunterContract.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/MonsterTactics.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/MonsterRules.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/SoundPropagation.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/MonsterFieldNotes.cs" \
     "$project_dir/Tests/ExpeditionLoopTests.cs"
 "$mono_dir/mono" "$test_dir/expedition-loop.exe"
 "$mono_dir/mono" "$mono_dir/../lib/mono/4.5/mcs.exe" -langversion:latest \

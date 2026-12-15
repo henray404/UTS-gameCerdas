@@ -13,6 +13,7 @@ namespace SneakHouse
         private MonsterSoundState state = MonsterSoundState.Idle;
         private float nextRepeat, stride;
         private bool legacyChecked;
+        private string lastSignature;
         private CueDef stepCue;
         private readonly System.Random random = new System.Random();
         private readonly CueGate softCues = new CueGate();
@@ -29,6 +30,7 @@ namespace SneakHouse
         private void OnEnable()
         {
             state = MonsterSoundState.Idle;
+            lastSignature = null;
             stride = 0f;
             nextRepeat = Time.time + 3f + (float)random.NextDouble() * 4f;
         }
@@ -92,7 +94,8 @@ namespace SneakHouse
             GuardBrain.Mode mode = guard.State;
             bool tracking = mode == GuardBrain.Mode.Investigate || mode == GuardBrain.Mode.Search ||
                             mode == GuardBrain.Mode.CheckHidingSpot || mode == GuardBrain.Mode.Intercept;
-            // An ambusher waiting in place stays silent; retreat/flee after a hit too.
+            // An ambusher waiting in place stays silent; so does a monster backing off after a hit. (GuardBrain never
+            // enters Flee any more: light does not scare monsters. The check stays for the unused enum value.)
             bool quiet = mode == GuardBrain.Mode.Retreat || mode == GuardBrain.Mode.Flee || mode == GuardBrain.Mode.Ambush;
             // IsThreat covers Chase (and the Bull's Charge once the AI area lands); Attack is the wind-up.
             bool attacking = mode == GuardBrain.Mode.Attack;
@@ -118,16 +121,30 @@ namespace SneakHouse
 
             MonsterSoundState next = Observe();
             float now = Time.time;
-            if (next != state)
+            // Hare listening / a monster inspecting a hiding spot: one labelled cue when the signature starts.
+            string signature = guard.Cue == MonsterCue.Signature
+                ? AudioRules.SignatureCaption(kind, guard.Listening, guard.Inspecting) : null;
+            bool newSignature = signature != null && !ReferenceEquals(signature, lastSignature);
+            lastSignature = signature;
+            bool changed = next != state;
+            if (changed)
             {
                 MonsterSoundState cue = AudioRules.TransitionCue(state, next);
                 state = next;
-                if (cue != MonsterSoundState.Silent &&
-                    (!AudioRules.IsSoftCue(cue) || softCues.TryPass(AudioRules.StateKey(cue), now, AudioRules.SoftCueCooldown)))
-                    Say(pool, cue);
+                // A labelled signature cue is information, so the soft-cue cooldown does not hold it back.
+                bool labelled = newSignature && cue == MonsterSoundState.Suspicious;
+                if (labelled) newSignature = false;
+                if (cue != MonsterSoundState.Silent && (labelled ||
+                    !AudioRules.IsSoftCue(cue) || softCues.TryPass(AudioRules.StateKey(cue), now, AudioRules.SoftCueCooldown)))
+                    Say(pool, cue, labelled ? signature : null);
                 nextRepeat = now + AudioRules.RepeatInterval(state, random.NextDouble());
             }
-            else if (now >= nextRepeat)
+            if (newSignature && state != MonsterSoundState.WindUp)
+            {
+                Say(pool, MonsterSoundState.Suspicious, signature);
+                nextRepeat = now + AudioRules.RepeatInterval(state, random.NextDouble());
+            }
+            else if (!changed && now >= nextRepeat)
             {
                 float wait = AudioRules.RepeatInterval(state, random.NextDouble());
                 if (wait > 0f && (state != MonsterSoundState.Idle || guard.Agent.velocity.sqrMagnitude > .04f || random.NextDouble() < .4))
@@ -145,12 +162,15 @@ namespace SneakHouse
             if (pool.Play(stepCue, transform.position + Vector3.up * .1f, stateDb, pitch)) Steps++;
         }
 
-        private void Say(SoundPool pool, MonsterSoundState cueState)
+        // captionOverride replaces the state's caption (signature labels); idle tells stay uncaptioned.
+        private void Say(SoundPool pool, MonsterSoundState cueState, string captionOverride = null)
         {
             CueDef cue = AudioRules.MonsterCue(kind, cueState);
             if (cue == null) return;
             Vector3 mouth = transform.position + Vector3.up * (kind == MonsterVoiceKind.Crawler ? .5f : 1.5f);
-            if (!pool.Play(cue, mouth, 0f, .97f + .06f * (float)random.NextDouble(), cueState != MonsterSoundState.Idle)) return;
+            bool caption = cueState != MonsterSoundState.Idle;
+            if (!pool.Play(cue, mouth, 0f, .97f + .06f * (float)random.NextDouble(), caption && captionOverride == null)) return;
+            if (captionOverride != null) AudioCaptions.Raise(cue, mouth, pool.Listener, captionOverride);
             Cues++;
             // Any monster voice keeps ambient scares away for a while so the two are never confused.
             pool.Gate.Quiet(Time.time, 8f);

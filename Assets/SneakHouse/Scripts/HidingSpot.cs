@@ -32,7 +32,7 @@ namespace SneakHouse
             PlayerHiding occupant = Occupant;
             occupant.TryExit();
             guard.NotifyHidingHit(Time.time);
-            game.Notify("Found in hiding! Sanity " + game.PerformanceTracker.Sanity.ToString("P0"));
+            game.Notify("Found in hiding! Sanity " + game.PerformanceTracker.Sanity.ToString("P0"), NoticeLevel.Danger);
             return true;
         }
     }

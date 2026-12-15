@@ -10,37 +10,26 @@ namespace SneakHouse
         internal FieldNote(string name, string tell, string counter) { Name = name; Tell = tell; Counter = counter; }
     }
 
-    // Display table only; the AI area owns the behaviour and its MonsterFieldNotes text.
+    // Display view of the AI area's MonsterFieldNotes (the single source of truth): Tell = Entry.Tell,
+    // Counter = Entry.Short. Built once from that table, so menus, the briefing and the Workshop can never drift
+    // from the behaviour notes, even before a GameSession exists.
     internal static class ExpeditionFieldNotes
     {
-        // Mirrors MonsterFieldNotes (AI area): Tell = Entry.Tell, Counter = Entry.Short. Keep in sync until the
-        // integrator switches this table to read MonsterFieldNotes directly (see REPORT "Requests").
-        internal const string LampRule =
-            "No monster fears your lamp. A monster that sees it, facing you with a clear line, comes to look where it was.";
+        internal const string LampRule = MonsterFieldNotes.LampRule;
 
-        private static readonly FieldNote[] Defaults =
-        {
-            new FieldNote("The Warden", "Steady patrol loop. Stops and stares when something catches its eye.",
-                "Rarely rests; narrow gaze. Pass at its side, lamp off in its corridor."),
-            new FieldNote("The Hare", "Rushes to a sound, then freezes there for two seconds to listen.",
-                "Goes to the exact spot of your last noise and listens. Sneak, or throw a can."),
-            new FieldNote("The Glutton", "Low growl; the slowest wind-up of any monster.",
-                "Slow, hits hard, lunges late. Back away when the jaw opens."),
-            new FieldNote("The Crawler", "A long sniff at furniture before it opens it; you are warned when it is your spot.",
-                "Sniffs hiding spots near fresh evidence. Break its trail before you hide."),
-            new FieldNote("Sentry Bull", "Stops dead and winds up before every charge.",
-                "Plants, locks a heading, then charges straight. Sidestep or turn a corner."),
-            new FieldNote("The Hollow Man", "Wears your shape. Faster than you expect in the dark.",
-                "Drawn to lamps from far away. A beam staggers it once, then it adapts.")
-        };
-
-        private static FieldNote[] rows = Defaults;
+        private static readonly FieldNote[] rows = Build();
 
         internal static IReadOnlyList<FieldNote> All => rows;
 
-        internal static void Replace(FieldNote[] notes)
+        private static FieldNote[] Build()
         {
-            rows = notes != null && notes.Length > 0 ? (FieldNote[])notes.Clone() : Defaults;
+            var notes = new FieldNote[MonsterFieldNotes.Count];
+            for (int i = 0; i < notes.Length; i++)
+            {
+                MonsterFieldNotes.Entry entry = MonsterFieldNotes.Get(i);
+                notes[i] = new FieldNote(entry.Name, entry.Tell, entry.Short);
+            }
+            return notes;
         }
 
         internal static FieldNote Find(string name)

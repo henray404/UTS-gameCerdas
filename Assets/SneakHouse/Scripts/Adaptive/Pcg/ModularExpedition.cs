@@ -375,7 +375,6 @@ namespace SneakHouse.Pcg
                 SpawnStatus = guard.characterName + " entered the house.";
                 SpawnLog = $"Accepted pt#{current} @ {game.Elapsed:F1}s (rej nav={rejNav} dist={rejDist} los={rejLos} block={rejCap} path={rejPath})";
                 game.Notify("Footsteps deeper in the house. " + spawned + " inside.", NoticeLevel.Warning);
-                game.Caption("Heavy footsteps", position);
                 game.Tip(LoopTip.Threat, "Something is inside. Sneak (C) to stay quiet, break its line of sight, hide with F.");
                 NextSpawnAt = spawned == guardLimit ? (float?)null : game.Elapsed + spawnInterval;
                 return;

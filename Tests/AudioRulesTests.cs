@@ -68,20 +68,22 @@ public static class AudioRulesTests
         Check(AudioRules.PlayerStepGain(false, false, 0f, 6f) >= sneak, "walking is never quieter than sneaking");
 
         // ---- distance + occlusion share the AI wall factor
-        Check(Near(AudioRules.WallHearingFactor, .65f), "same factor as GuardBrain.Hear (.65)");
+        Check(AudioRules.WallHearingFactor == SoundPropagation.WallFactor, "same constant as GuardBrain.Hear (SenseRules.WallMuffle)");
+        float walled = 14f * SoundPropagation.WallFactor;
         Check(AudioRules.DistanceGain(10f, 1f, 14f, false) > 0f, "open line: audible at 10 m of 14");
-        Check(AudioRules.DistanceGain(10f, 1f, 14f, true) == 0f, "behind a wall: 14 * .65 = 9.1 m range");
-        Check(AudioRules.DistanceGain(9f, 1f, 14f, true) > 0f, "behind a wall: just inside the shortened range");
+        Check(AudioRules.DistanceGain(walled + .1f, 1f, 14f, true) == 0f, "behind a wall: range is 14 * wall factor");
+        Check(AudioRules.DistanceGain(walled - .1f, 1f, 14f, true) > 0f, "behind a wall: just inside the shortened range");
         Check(AudioRules.DistanceGain(.5f, 1f, 14f, false) == 1f && AudioRules.DistanceGain(.5f, 1f, 14f, true) < 1f,
             "a wall still muffles at point blank");
         Check(AudioRules.DistanceGain(100f, 1f, 0f, false) == 1f, "2D cues ignore distance");
         Check(AudioRules.OcclusionCutoff(true) < AudioRules.OcclusionCutoff(false), "occluded is low-passed");
         Check(AudioRules.Approach(0f, 10f, 3f) == 3f && AudioRules.Approach(9f, 10f, 3f) == 10f, "approach without overshoot");
-        // A bell rung at 20 m behind walls: monsters hear it (24 * .65 = 15.6 < 20 is false -> not heard) and so does the player.
+        // A bell behind walls carries 24 m * wall factor for monsters (SenseRules) and for the player alike.
         float bellRange = AudioRules.EventCue("memorial-bell").MaxDistance;
+        float bellWalled = bellRange * SoundPropagation.WallFactor;
         Check(Near(bellRange, 24f), "memorial bell audible range equals its 24 m AI noise radius");
-        Check(AudioRules.DistanceGain(20f, 3f, bellRange, true) == 0f && AudioRules.DistanceGain(15f, 3f, bellRange, true) > 0f,
-            "bell through walls: same .65 cut-off as the guards");
+        Check(AudioRules.DistanceGain(bellWalled + .5f, 3f, bellRange, true) == 0f && AudioRules.DistanceGain(bellWalled - .5f, 3f, bellRange, true) > 0f,
+            "bell through walls: same wall cut-off as the guards");
 
         // ---- voice cap
         var busy = new bool[4]; var prio = new int[4]; var started = new float[4];
@@ -171,6 +173,36 @@ public static class AudioRulesTests
             Check(AudioRules.MonsterCue(kind, MonsterSoundState.Silent) == null, "silent has no cue: " + kind);
             Check(AudioRules.MonsterCue(kind, MonsterSoundState.Idle).Clips.Length == 2, "two idle variations: " + kind);
         }
+        // ---- caption labels: short, and present for every cue the player must not miss
+        foreach (MonsterVoiceKind kind in Enum.GetValues(typeof(MonsterVoiceKind)))
+        {
+            foreach (MonsterSoundState state in new[] { MonsterSoundState.Idle, MonsterSoundState.Suspicious,
+                MonsterSoundState.Aggro, MonsterSoundState.WindUp, MonsterSoundState.Lost })
+            {
+                string label = AudioRules.MonsterCue(kind, state).Caption;
+                Check(AudioRules.WordCount(label) >= 1 && AudioRules.WordCount(label) <= AudioRules.MaxCaptionWords,
+                    "monster caption has 1-3 words: " + kind + " " + state + " '" + label + "'");
+            }
+            Check(AudioRules.MonsterCue(kind, MonsterSoundState.WindUp).Caption ==
+                  AudioRules.MonsterCue(kind, MonsterSoundState.WindUp).Caption.ToUpperInvariant(), "wind-up caption is upper case: " + kind);
+            string inspecting = AudioRules.SignatureCaption(kind, false, true);
+            Check(inspecting != null && inspecting.EndsWith(" inspecting") && AudioRules.WordCount(inspecting) <= AudioRules.MaxCaptionWords,
+                "inspecting caption: " + kind);
+            Check(ReferenceEquals(inspecting, AudioRules.SignatureCaption(kind, true, true)), "inspecting wins and is cached: " + kind);
+            Check(AudioRules.SignatureCaption(kind, false, false) == null, "no caption for other signatures: " + kind);
+        }
+        Check(AudioRules.SignatureCaption(MonsterVoiceKind.Hare, true, false) == "Hare listening", "Hare listening caption");
+        Check(AudioRules.SignatureCaption(MonsterVoiceKind.Crawler, false, true) == "Crawler inspecting", "Crawler inspecting caption");
+        Check(AudioRules.SignatureCaption((MonsterVoiceKind)99, true, true) == null, "unknown kind has no signature caption");
+        Check(AudioRules.MonsterCue(MonsterVoiceKind.Bull, MonsterSoundState.Aggro).Role == CueRole.Threat &&
+              AudioRules.MonsterCue(MonsterVoiceKind.Bull, MonsterSoundState.Aggro).Caption != null, "aggro onset is captioned");
+        foreach (CueDef scare in AudioRules.Scares.Concat(new[] { AudioRules.GhostSteps }))
+            Check(AudioRules.WordCount(scare.Caption) >= 1 && AudioRules.WordCount(scare.Caption) <= AudioRules.MaxCaptionWords,
+                "scare caption has 1-3 words: " + scare.Id);
+        Check(AudioRules.WordCount(AudioRules.HauntDoorCaption) <= AudioRules.MaxCaptionWords, "haunt door caption is short");
+        Check(AudioRules.GhostSteps.Caption.StartsWith("Phantom"), "false footsteps say they are not real");
+        Check(AudioRules.WordCount("  a  b\tc ") == 3 && AudioRules.WordCount(null) == 0, "word count");
+
         var ghost = new HashSet<string>(AudioRules.GhostSteps.Clips);
         Check(!ghost.Overlaps(StepClips()), "haunt steps never reuse player or monster footsteps");
         foreach (CueDef scare in AudioRules.Scares)

@@ -80,6 +80,8 @@ namespace SneakHouse.Pcg
             latch = gameObject.AddComponent<AudioSource>();
             latch.playOnAwake = false;
             latch.spatialBlend = 1;
+            latch.rolloffMode = AudioRolloffMode.Linear;
+            latch.maxDistance = 14f;
             latch.clip = Resources.Load<AudioClip>("Horror/Audio/estate-latch");
         }
 
@@ -119,6 +121,7 @@ namespace SneakHouse.Pcg
             Open = true;
             leaves.GetComponent<BoxCollider>().enabled = false;
             leaves.GetComponent<NavMeshObstacle>().enabled = false;
+            latch.volume = AudioSettingsStore.Gain(AudioBus.Sfx);
             latch.Play();
             return true;
         }

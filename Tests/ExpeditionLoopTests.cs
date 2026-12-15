@@ -190,9 +190,16 @@ public static class ExpeditionLoopTests
         Check(ExpeditionFieldNotes.LampRule.StartsWith("No monster fears your lamp"), "Lamp rule matches the AI notes");
         Check(ExpeditionFieldNotes.Find("the warden") != null && ExpeditionFieldNotes.Find("Bogo") == null,
             "Lookup by display name, case-insensitive");
-        ExpeditionFieldNotes.Replace(new[] { new FieldNote("The Warden", "a", "b") });
-        Check(ExpeditionFieldNotes.All.Count == 1 && ExpeditionFieldNotes.Find("The Warden").Tell == "a", "AI table replaces defaults");
-        ExpeditionFieldNotes.Replace(null);
-        Check(ExpeditionFieldNotes.All.Count == 6, "Null restores defaults");
+        // Drift guard: the display table is the AI area's MonsterFieldNotes, row for row.
+        Check(ExpeditionFieldNotes.All.Count == MonsterFieldNotes.Count, "One field note per AI entry");
+        for (int i = 0; i < MonsterFieldNotes.Count; i++)
+        {
+            MonsterFieldNotes.Entry entry = MonsterFieldNotes.Get(i);
+            FieldNote row = ExpeditionFieldNotes.All[i];
+            Check(row.Name == entry.Name && row.Tell == entry.Tell && row.Counter == entry.Short,
+                "Field note mirrors MonsterFieldNotes: " + entry.Name);
+            Check(ExpeditionFieldNotes.Find(entry.Name) == row, "Lookup returns the AI row: " + entry.Name);
+        }
+        Check(ExpeditionFieldNotes.LampRule == MonsterFieldNotes.LampRule, "Lamp rule is the AI lamp rule");
     }
 }

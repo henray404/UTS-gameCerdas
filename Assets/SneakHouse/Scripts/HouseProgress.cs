@@ -3,32 +3,75 @@ using UnityEngine;
 namespace SneakHouse
 {
     // Equipment only affects expeditions. Campaign scores and training share the original tuning.
+    // Keys: the Workshop.v1 keys are unchanged from earlier builds; the Expedition.v1 and Settings.v1 keys are new
+    // and default to "fresh profile" values, so old saves load without migration.
     internal static class HouseProgress
     {
         internal enum Gear { Pack, Lamp, Boots }
         internal const int MaxRank = 3;
         private const string Prefix = "HollowHouse.Workshop.v1.";
+        private const string RunPrefix = "HollowHouse.Expedition.v1.";
+        private const string TipsKey = RunPrefix + "Tips";
+        private const string CaptionsKey = "HollowHouse.Settings.v1.Captions";
         private static readonly int[] ranks = new int[3];
         internal static int Credits { get; private set; }
-        internal static int BestDay { get; private set; }
+        internal static int BestDay => Stats.BestDay;
         internal static int LastReward { get; private set; }
         internal static int Rank(Gear gear) => ranks[(int)gear];
         internal static int Cost(Gear gear) => (Rank(gear) + 1) * 3;
         internal static float DrainMultiplier => 1f - Rank(Gear.Lamp) * .1f;
         internal static float SprintMultiplier => 1f - Rank(Gear.Boots) * .1f;
+        internal static ExpeditionStats Stats { get; private set; } = new ExpeditionStats();
+        // The entry recorded by the last Finish; null for training runs and before any run.
+        internal static ExpeditionStats.Entry LastEntry { get; private set; }
+        // Set at start-up when an in-run flag shows the previous session quit mid-expedition.
+        internal static ExpeditionStats.Entry RecoveredAbandon { get; private set; }
+        internal static int Tips { get; private set; }
+        internal static bool Captions { get; private set; } = true;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         internal static void Load()
         {
             Credits = Mathf.Max(0, PlayerPrefs.GetInt(Prefix + "Marks"));
-            BestDay = Mathf.Max(0, PlayerPrefs.GetInt(Prefix + "BestDay"));
             for (int i = 0; i < ranks.Length; i++)
                 ranks[i] = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + (Gear)i), 0, MaxRank);
+            Stats = new ExpeditionStats
+            {
+                BestDay = Mathf.Max(0, PlayerPrefs.GetInt(Prefix + "BestDay")),
+                PendingDay = ExpeditionLoop.ClampDay(PlayerPrefs.GetInt(RunPrefix + "PendingDay", 1)),
+                PendingSeed = PlayerPrefs.GetInt(RunPrefix + "PendingSeed", 0),
+                InRun = PlayerPrefs.GetInt(RunPrefix + "InRun", 0),
+                InRunDay = PlayerPrefs.GetInt(RunPrefix + "InRunDay", 1),
+                Runs = Count("Runs"), Extractions = Count("Extractions"), Retreats = Count("Retreats"),
+                Deaths = Count("Deaths"), BestHaul = Count("BestHaul"), Rites = Count("Rites"),
+                MarksEarned = Count("MarksEarned"), LongestStreak = Count("LongestStreak")
+            };
+            Tips = ExpeditionLoop.InitialTips(PlayerPrefs.HasKey(TipsKey), PlayerPrefs.GetInt(TipsKey, 0), Stats.BestDay);
+            Captions = PlayerPrefs.GetInt(CaptionsKey, 1) != 0;
             LastReward = 0;
+            LastEntry = null;
+            // A previous session closed during a run: it counts as abandoned, so quitting never dodges a loss.
+            RecoveredAbandon = Stats.RecoverInterrupted();
+            if (RecoveredAbandon != null) Save();
         }
 
+        private static int Count(string key) => Mathf.Max(0, PlayerPrefs.GetInt(RunPrefix + key, 0));
+
         // Finish is skipped for training and telemetry runs, so each run clears the previous run's reward first.
-        internal static void BeginRun() => LastReward = 0;
+        internal static void BeginRun()
+        {
+            LastReward = 0;
+            LastEntry = null;
+        }
+
+        // Entering the house: from here a quit or crash is recorded as an abandoned run at the next start.
+        internal static void EnterHouse(int day)
+        {
+            Stats.Begin(day);
+            PlayerPrefs.SetInt(RunPrefix + "InRun", Stats.InRun);
+            PlayerPrefs.SetInt(RunPrefix + "InRunDay", Stats.InRunDay);
+            PlayerPrefs.Save();
+        }
 
         internal static bool Buy(Gear gear)
         {
@@ -41,19 +84,46 @@ namespace SneakHouse
             return true;
         }
 
-        internal static void Finish(int day, bool won, int surplus)
+        internal static ExpeditionStats.Entry Finish(int day, RunOutcome outcome, int haul, int quota, bool riteDone, int seed)
         {
-            LastReward = won ? 3 + Mathf.Min(3, day - 1) + Mathf.Clamp(surplus / 30, 0, 3) : 0;
-            if (!won) return;
+            LastEntry = Stats.Record(day, outcome, haul, quota, riteDone, seed);
+            LastReward = LastEntry.Marks;
             Credits = Mathf.Min(Credits, int.MaxValue - LastReward) + LastReward;
-            BestDay = Mathf.Max(BestDay, day);
             Save();
+            return LastEntry;
+        }
+
+        internal static void SetTips(int mask)
+        {
+            if (mask == Tips) return;
+            Tips = mask;
+            PlayerPrefs.SetInt(TipsKey, Tips);
+            PlayerPrefs.Save();
+        }
+
+        internal static void SetCaptions(bool on)
+        {
+            Captions = on;
+            PlayerPrefs.SetInt(CaptionsKey, on ? 1 : 0);
+            PlayerPrefs.Save();
         }
 
         private static void Save()
         {
             PlayerPrefs.SetInt(Prefix + "Marks", Credits);
-            PlayerPrefs.SetInt(Prefix + "BestDay", BestDay);
+            PlayerPrefs.SetInt(Prefix + "BestDay", Stats.BestDay);
+            PlayerPrefs.SetInt(RunPrefix + "PendingDay", Stats.PendingDay);
+            PlayerPrefs.SetInt(RunPrefix + "PendingSeed", Stats.PendingSeed);
+            PlayerPrefs.SetInt(RunPrefix + "InRun", Stats.InRun);
+            PlayerPrefs.SetInt(RunPrefix + "InRunDay", Stats.InRunDay);
+            PlayerPrefs.SetInt(RunPrefix + "Runs", Stats.Runs);
+            PlayerPrefs.SetInt(RunPrefix + "Extractions", Stats.Extractions);
+            PlayerPrefs.SetInt(RunPrefix + "Retreats", Stats.Retreats);
+            PlayerPrefs.SetInt(RunPrefix + "Deaths", Stats.Deaths);
+            PlayerPrefs.SetInt(RunPrefix + "BestHaul", Stats.BestHaul);
+            PlayerPrefs.SetInt(RunPrefix + "Rites", Stats.Rites);
+            PlayerPrefs.SetInt(RunPrefix + "MarksEarned", Stats.MarksEarned);
+            PlayerPrefs.SetInt(RunPrefix + "LongestStreak", Stats.LongestStreak);
             PlayerPrefs.Save();
         }
     }

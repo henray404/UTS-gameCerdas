@@ -87,7 +87,7 @@ namespace SneakHouse
             foreach (GuardBrain guard in game.guards)
                 if (guard != null && guard.isActiveAndEnabled && guard.IsThreat)
                 { chasing = true; break; }
-            if (chasing && !wasChasing && alwaysFirstPerson && IsFirstPerson) game.Notify("It has seen you. RUN!");
+            if (chasing && !wasChasing && alwaysFirstPerson && IsFirstPerson) game.Notify("It has seen you. RUN!", NoticeLevel.Danger);
             wasChasing = chasing;
             if (chasing || alwaysFirstPerson) { calmTime = 0; SetFirstPerson(true); }
             else
@@ -104,8 +104,10 @@ namespace SneakHouse
             if (enabled && Transition <= .001f)
             {
                 Yaw = player.transform.eulerAngles.y; Pitch = 0;
-                GameSession.Instance.Notify(alwaysFirstPerson ? "Mouse to look. [T] Flashlight. Stay quiet."
-                    : "Chased! Mouse to look. WASD to move.");
+                GameSession session = GameSession.Instance;
+                if (!alwaysFirstPerson) session.Notify("Chased! Mouse to look. WASD to move.", NoticeLevel.Danger);
+                else if (session.Expedition != null) session.Tip(LoopTip.Look, "Mouse to look. [T] Flashlight. Stay quiet.");
+                else session.Notify("Mouse to look. [T] Flashlight. Stay quiet.", NoticeLevel.Tip);
             }
             IsFirstPerson = enabled;
         }

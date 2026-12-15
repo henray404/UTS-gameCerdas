@@ -273,6 +273,7 @@ namespace SneakHouse.EditorTools
                     if (game.Phase != GameSession.ScreenState.Briefing) return;
                     Check(game.Expedition != null && game.Expedition.Layout != null && game.MissionReady,
                         "Expedition layout ready");
+                    Check(game.Expedition.Threats.Count == 1, "Day 1 introduces exactly one monster");
                     SessionState.SetString(Prefix + "topo1", game.Expedition.Layout.Topology);
                     Capture("expedition-briefing.png");
                     game.BeginMission();
@@ -304,7 +305,7 @@ namespace SneakHouse.EditorTools
                     CheckWings(game.Expedition.Layout.View);
                     CheckNearSpawnDeferral(game);
                     TestExpeditionLoop(game);
-                    // Exit below quota -> fail and reset to Day 1 on Restart.
+                    // Exit below quota -> retreat: the run ends alive, the same day and house repeat.
                     game.player.Teleport(game.Expedition.Layout.Exit + Vector3.up * .03f);
                     Check(game.Expedition.AtExit, "Player at exit porch");
                     Check(game.Expedition.TryInteract(), "First exit press requests confirmation");
@@ -316,17 +317,18 @@ namespace SneakHouse.EditorTools
                     break;
                 case 15:
                     Check(game.Expedition.TryInteract(), "Second exit press resolves run");
-                    Check(game.Finished && !game.Won && game.Phase == GameSession.ScreenState.Results,
-                        "Exiting below quota fails expedition");
+                    Check(game.Finished && !game.Won && game.Phase == GameSession.ScreenState.Results &&
+                        game.Expedition.Outcome == RunOutcome.Retreated, "Exiting below quota is a retreat, not a win");
+                    SessionState.SetInt(Prefix + "seed1", game.Expedition.Seed);
                     SetStep(3);
                     game.Restart();
                     break;
                 case 3:
                     if (game.Phase != GameSession.ScreenState.Briefing) return;
                     Check(game.Expedition != null && game.Expedition.Layout != null, "Retry expedition generated");
-                    Check(game.Expedition.Day == 1, "Failed run keeps endless at Day 1");
-                    Check(game.Expedition.Layout.Topology != SessionState.GetString(Prefix + "topo1", ""),
-                        "Retry chooses a different topology");
+                    Check(game.Expedition.Day == 1, "Retreat repeats Day 1");
+                    Check(game.Expedition.Seed == SessionState.GetInt(Prefix + "seed1", 0),
+                        "Retreat replays the same house seed (no free reroll)");
                     game.BeginMission();
                     CollectQuotaAndExtract(game);
                     Check(game.Finished && game.Won && game.Phase == GameSession.ScreenState.Results,
@@ -339,20 +341,34 @@ namespace SneakHouse.EditorTools
                     Check(game.Expedition != null && game.Expedition.Layout != null, "Day 2 expedition generated");
                     Check(game.Expedition.Day == 2 && game.Expedition.Quota > ExpeditionRules.Quota(1),
                         "Winning Day 1 advances to Day 2 with higher quota");
+                    Check(game.Expedition.Threats.Count >= 1 && game.Expedition.Threats.Count <= 2, "Day 2 has at most two monsters");
                     game.BeginMission();
                     CheckWalkingCast(game);
                     CheckArchiveRites(game);
                     game.player.Teleport(game.Expedition.Layout.Exit + Vector3.up * .03f);
                     Check(game.Expedition.TryInteract() && game.Expedition.TryInteract() && game.Finished && !game.Won,
-                        "Day 2 under-quota extraction loses the expedition");
+                        "Day 2 under-quota exit ends the run without a win");
                     SetStep(7);
                     game.Restart();
                     break;
                 case 7:
                     if (game.Phase != GameSession.ScreenState.Briefing) return;
-                    Check(game.Expedition.Day == 1, "Losing after Day 1 really resets to Day 1");
+                    Check(game.Expedition.Day == 2, "Retreat on Day 2 repeats Day 2");
+                    game.BeginMission();
+                    game.Catch(null);
+                    Check(game.Finished && !game.Won && game.Expedition.Outcome == RunOutcome.Died, "A catch is a death");
+                    SetStep(8);
+                    game.Restart();
+                    break;
+                case 8:
+                    if (game.Phase != GameSession.ScreenState.Briefing) return;
+                    Check(game.Expedition.Day == 1, "Death after Day 1 really resets to Day 1");
+                    game.BeginMission();
+                    game.TogglePause();
                     SetStep(5);
                     game.ShowMainMenu();
+                    Check(HouseProgress.Stats.ContinueDay == 1 && HouseProgress.Stats.InRun == 0,
+                        "Leaving from pause is recorded as abandoned before the menu loads");
                     break;
                 case 5:
                     if (game.Phase != GameSession.ScreenState.MainMenu) return;
@@ -631,7 +647,8 @@ namespace SneakHouse.EditorTools
                     Check(game.Expedition.TryInteract(), $"Pickup relic #{taken + 1} succeeds");
                     Check(!game.TryAmbushPoint(here, out Vector3 remaining) || remaining != here,
                         "Packed relic is no longer an ambush target");
-                    Check(game.Expedition.NextSpawnAt <= game.Elapsed + 6f, "Early theft advances the first wave");
+                    Check(game.Expedition.NextSpawnAt <= game.Elapsed + ExpeditionRules.LootArrivalDelay(game.Expedition.Day),
+                        "Early theft advances the first wave");
                     taken++;
                 }
                 else
@@ -643,8 +660,15 @@ namespace SneakHouse.EditorTools
             Check(taken == 4 && game.Expedition.CarriedValue > 0, "Filled all 4 inventory slots");
             if (fifthLoot != null)
             {
+                // Full satchel: E swaps the active slot with the relic on the floor, and swapping back restores it.
+                int before = game.Expedition.CarriedValue;
+                game.Expedition.SelectSlot(0);
                 game.player.Teleport(fifthLoot.Root.transform.position);
-                Check(!game.Expedition.TryInteract(), "5th relic rejected when 4 slots full");
+                Check(game.Expedition.TryInteract() && game.Expedition.Slots[0] == fifthLoot && firstLoot.Root.activeSelf &&
+                    game.Expedition.CarriedValue == before - firstLoot.Value + fifthLoot.Value, "5th relic swaps with the active slot");
+                game.player.Teleport(firstLoot.Root.transform.position);
+                Check(game.Expedition.TryInteract() && game.Expedition.Slots[0] == firstLoot &&
+                    game.Expedition.CarriedValue == before, "Swapping back restores the satchel");
             }
             int valueBeforeDrop = game.Expedition.CarriedValue;
             game.Expedition.SelectSlot(0);
@@ -683,7 +707,8 @@ namespace SneakHouse.EditorTools
             }
             Check(game.Expedition.CarriedValue >= game.Expedition.Quota, "Top 4 relics meet quota");
             game.player.Teleport(game.Expedition.Layout.Exit + Vector3.up * .03f);
-            Check(game.Expedition.TryInteract() && game.Expedition.TryInteract(), "Confirm extraction at porch");
+            Check(game.Expedition.TryInteract() && game.Expedition.Outcome == RunOutcome.Extracted,
+                "One press extracts once the quota is met");
         }
 
         private static void Capture(string fileName)

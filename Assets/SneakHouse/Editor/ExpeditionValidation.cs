@@ -123,7 +123,19 @@ namespace SneakHouse.EditorTools
             if (!ModularLayout.TryGenerate(host.transform, art, 42, 12, 0.10f, 96, null, out ModularLayout lowD, out string lowReport))
                 throw new InvalidOperationException("Low-D probe failed: " + lowReport);
             float lowScore = lowD.Score;
+            int lowHouse = lowD.View.GeneratedSeed;
+            string lowTopology = lowD.Topology;
             lowD.Dispose();
+            // A replay pins the winner: another D and another "previous day" must still build the same house.
+            int slot = ExpeditionLoop.HouseSlot(42, lowHouse);
+            if (slot == 0) throw new InvalidOperationException($"Winner {lowHouse} is not in the pool of seed 42.");
+            if (!ModularLayout.TryGenerate(host.transform, art, 42, 12, 0.90f, 96, lowTopology, out ModularLayout replay,
+                out string replayReport, slot))
+                throw new InvalidOperationException("Pinned replay failed: " + replayReport);
+            bool same = replay.View.GeneratedSeed == lowHouse && replay.Topology == lowTopology;
+            replay.Dispose();
+            if (!same) throw new InvalidOperationException("Pinned replay of seed 42 built another house.");
+            checks++;
             if (!ModularLayout.TryGenerate(host.transform, art, 42, 12, 0.90f, 96, null, out ModularLayout highD, out string highReport))
                 throw new InvalidOperationException("High-D probe failed: " + highReport);
             float highScore = highD.Score;
@@ -195,6 +207,14 @@ namespace SneakHouse.EditorTools
         public static void RunPlayModeBatch()
         {
             ValidationSandbox.Require();
+            // Like AdaptiveValidation: the sandbox project has its own PlayerPrefs (company/product), and each run
+            // starts from an empty profile there, so a run that failed mid-expedition (InRun = 1, DDA history,
+            // a pending day) cannot change the next run's checks. The developer's real profile is never touched.
+            PlayerPrefs.DeleteAll();
+            PlayerPrefs.Save();
+            if (!TelemetryLog.DeleteAllLocalData()) throw new IOException("Could not clear validation telemetry.");
+            AdaptiveDdaController.ResetAllData();
+            AdaptiveDdaController.SetDdaEnabled(true);
             SessionState.SetBool(Prefix + "active", true);
             SessionState.SetInt(Prefix + "checks", 0);
             SessionState.SetInt(Prefix + "step", 0);
@@ -248,13 +268,22 @@ namespace SneakHouse.EditorTools
                     break;
                 case 10:
                     if (game.Phase != GameSession.ScreenState.Briefing) return;
+                    Check(game.MissionReady && game.Expedition.HouseSlot > 0, "Day 1 house knows its pool slot");
+                    SessionState.SetInt(Prefix + "house", game.Expedition.Layout.View.GeneratedSeed);
+                    SessionState.SetString(Prefix + "houseTopo", game.Expedition.Layout.Topology);
+                    Check(HouseProgress.Stats.ContinueSeed == game.Expedition.Seed &&
+                        HouseProgress.Stats.ContinueHouse == game.Expedition.HouseSlot,
+                        "A new house is reserved with its winning candidate before the player enters");
                     SetStep(11);
                     game.CycleBriefingDifficulty();
                     break;
                 case 11:
                     if (game.Phase != GameSession.ScreenState.Briefing) return;
+                    // F3 Low forces D 0.15; the layout target follows EndlessDifficulty (day curve + gain * (D - .5)).
                     Check(game.Expedition.Day == 1 && game.MissionReady &&
-                        Mathf.Approximately(game.Expedition.TargetDifficulty, .15f), "Low preset regenerates the Day 1 layout");
+                        Mathf.Approximately(game.Expedition.TargetDifficulty, EndlessDifficulty.LayoutTarget(1, .15f, true)),
+                        "Low preset regenerates the Day 1 layout");
+                    CheckSameHouse(game, "Low preset rebuilds the same house");
                     SessionState.SetFloat(Prefix + "lowArrival", game.Expedition.NextSpawnAt.Value);
                     SetStep(12);
                     game.CycleBriefingDifficulty();
@@ -262,10 +291,11 @@ namespace SneakHouse.EditorTools
                 case 12:
                     if (game.Phase != GameSession.ScreenState.Briefing) return;
                     Check(game.Expedition.Day == 1 && game.MissionReady &&
-                        Mathf.Approximately(game.Expedition.TargetDifficulty, .85f) &&
+                        Mathf.Approximately(game.Expedition.TargetDifficulty, EndlessDifficulty.LayoutTarget(1, .85f, true)) &&
                         game.Expedition.NextSpawnAt is float arrival &&
                         arrival < SessionState.GetFloat(Prefix + "lowArrival", 0),
                         "High preset reloads the layout and schedules an earlier first arrival");
+                    CheckSameHouse(game, "High preset rebuilds the same house");
                     SetStep(1);
                     game.CycleBriefingDifficulty();
                     break;
@@ -273,6 +303,7 @@ namespace SneakHouse.EditorTools
                     if (game.Phase != GameSession.ScreenState.Briefing) return;
                     Check(game.Expedition != null && game.Expedition.Layout != null && game.MissionReady,
                         "Expedition layout ready");
+                    CheckSameHouse(game, "Back on Auto, the same house again");
                     Check(game.Expedition.Threats.Count == 1, "Day 1 introduces exactly one monster");
                     SessionState.SetString(Prefix + "topo1", game.Expedition.Layout.Topology);
                     Capture("expedition-briefing.png");
@@ -320,6 +351,9 @@ namespace SneakHouse.EditorTools
                     Check(game.Finished && !game.Won && game.Phase == GameSession.ScreenState.Results &&
                         game.Expedition.Outcome == RunOutcome.Retreated, "Exiting below quota is a retreat, not a win");
                     SessionState.SetInt(Prefix + "seed1", game.Expedition.Seed);
+                    Check(HouseProgress.Stats.ContinueSeed == game.Expedition.Seed &&
+                        HouseProgress.Stats.ContinueHouse == game.Expedition.HouseSlot,
+                        "A retreat saves the seed with the house that was played");
                     SetStep(3);
                     game.Restart();
                     break;
@@ -329,6 +363,7 @@ namespace SneakHouse.EditorTools
                     Check(game.Expedition.Day == 1, "Retreat repeats Day 1");
                     Check(game.Expedition.Seed == SessionState.GetInt(Prefix + "seed1", 0),
                         "Retreat replays the same house seed (no free reroll)");
+                    CheckSameHouse(game, "Retreat rebuilds the very same house, whatever D did after the retreat");
                     game.BeginMission();
                     CollectQuotaAndExtract(game);
                     Check(game.Finished && game.Won && game.Phase == GameSession.ScreenState.Results,
@@ -384,6 +419,14 @@ namespace SneakHouse.EditorTools
                     Finish();
                     break;
             }
+        }
+
+        // Same candidate and topology as the house recorded at step 10 (pinned through ExpeditionLoop.HouseSlot).
+        private static void CheckSameHouse(GameSession game, string label)
+        {
+            Check(game.Expedition.Layout != null &&
+                game.Expedition.Layout.View.GeneratedSeed == SessionState.GetInt(Prefix + "house", 0) &&
+                game.Expedition.Layout.Topology == SessionState.GetString(Prefix + "houseTopo", ""), label);
         }
 
         // Blender can round-trip a mesh in metres or centimetres. Unity must animate it on the original rig.

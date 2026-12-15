@@ -5,10 +5,12 @@ namespace SneakHouse
     // The single notification channel of the HUD. One notice is visible at a time:
     // a more urgent notice takes over at once, a waiting notice cuts the visible one to MinSeconds,
     // repeats only refresh, and notices that waited too long are dropped instead of arriving out of context.
+    // A tip is not cut short by another tip (TipMinSeconds): two tips in a row both get time to be read.
+    // An optional tag (e.g. a LoopTip bit) and ShownFor let the caller see how long a notice was really on screen.
     // Allocation-free after construction; pure C# so Tests/UiLayoutTests.cs covers it.
     internal sealed class NoticeQueue
     {
-        internal const float ShowSeconds = 3f, MinSeconds = 1.25f, StaleSeconds = 4.5f;
+        internal const float ShowSeconds = 3f, MinSeconds = 1.25f, StaleSeconds = 4.5f, TipMinSeconds = 2.5f;
         internal const int Capacity = 4;
 
         private struct Entry
@@ -16,6 +18,7 @@ namespace SneakHouse
             internal string Text;
             internal NoticeLevel Level;
             internal float Queued;
+            internal int Tag;
         }
 
         private readonly Entry[] waiting = new Entry[Capacity];
@@ -27,6 +30,9 @@ namespace SneakHouse
         internal string Text => visible ? current.Text : null;
         internal NoticeLevel Level => current.Level;
         internal int Waiting => count;
+        // Tag of the visible notice (0 = none or untagged) and how long it has been on screen.
+        internal int VisibleTag => visible ? current.Tag : 0;
+        internal float ShownFor(float now) => visible ? now - shownAt : 0f;
 
         internal void Clear()
         {
@@ -34,7 +40,7 @@ namespace SneakHouse
             count = 0;
         }
 
-        internal void Push(string text, NoticeLevel level, float now)
+        internal void Push(string text, NoticeLevel level, float now, int tag = 0)
         {
             if (string.IsNullOrEmpty(text)) return;
             Advance(now);
@@ -51,7 +57,7 @@ namespace SneakHouse
                 else return;
                 break;
             }
-            var entry = new Entry { Text = text, Level = level, Queued = now };
+            var entry = new Entry { Text = text, Level = level, Queued = now, Tag = tag };
             if (!visible) { Show(entry, now); return; }
             if (level > current.Level)
             {
@@ -72,7 +78,7 @@ namespace SneakHouse
         // Call once per frame (or before reading Text).
         internal void Advance(float now)
         {
-            if (visible && count > 0) until = System.Math.Min(until, shownAt + MinSeconds);
+            if (visible && count > 0) until = System.Math.Min(until, shownAt + CutAfter());
             while (visible && now >= until)
             {
                 visible = false;
@@ -82,11 +88,16 @@ namespace SneakHouse
                     Remove(0);
                     if (now - next.Queued > StaleSeconds) continue;
                     Show(next, now);
-                    if (count > 0) until = System.Math.Min(until, shownAt + MinSeconds);
+                    if (count > 0) until = System.Math.Min(until, shownAt + CutAfter());
                     break;
                 }
             }
         }
+
+        // How long the visible notice stays once something is waiting: a tip followed by another tip keeps
+        // TipMinSeconds, anything else MinSeconds.
+        private float CutAfter() =>
+            current.Level == NoticeLevel.Tip && waiting[0].Level == NoticeLevel.Tip ? TipMinSeconds : MinSeconds;
 
         private void Show(Entry entry, float now)
         {

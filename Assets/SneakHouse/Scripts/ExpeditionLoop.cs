@@ -48,6 +48,27 @@ namespace SneakHouse
         // Retreating replays the same house: no free layout rerolls by walking straight out.
         internal static bool KeepsSeed(RunOutcome outcome) => outcome == RunOutcome.Retreated;
 
+        // A house is picked from a pool of candidate seeds poolSeed, poolSeed + 1, ... (ModularLayout). Which candidate
+        // wins depends on the DDA layout target and on the previous day's topology, so replaying only the pool seed can
+        // build another house. A replay therefore also keeps the winner's slot: 1 + (winner - poolSeed), 0 = unknown.
+        internal const int HousePoolSize = 12;
+
+        // Slot of a winning candidate seed in its pool; 0 when it is not a member (unknown or corrupt).
+        internal static int HouseSlot(int poolSeed, int houseSeed)
+        {
+            int offset = unchecked(houseSeed - poolSeed);
+            return offset >= 0 && offset < HousePoolSize ? offset + 1 : 0;
+        }
+
+        internal static bool ValidSlot(int slot) => slot >= 1 && slot <= HousePoolSize;
+
+        // Candidate seed to rebuild for a saved slot; false = pick from the pool again (old saves have no slot).
+        internal static bool TryHouseSeed(int poolSeed, int slot, out int houseSeed)
+        {
+            houseSeed = ValidSlot(slot) ? unchecked(poolSeed + slot - 1) : 0;
+            return ValidSlot(slot);
+        }
+
         // Base 3, +1 per day up to +3, +1 per 30 surplus up to +3, +2 for the optional rite. Only extractions pay.
         internal static int Marks(int day, RunOutcome outcome, int surplus, bool riteDone)
         {
@@ -84,7 +105,9 @@ namespace SneakHouse
     // Persistent Endless statistics. HouseProgress loads and saves the fields; this class only applies rules.
     internal sealed class ExpeditionStats
     {
-        internal int PendingDay = 1, PendingSeed, InRun, InRunDay;
+        // PendingHouse: slot of the house built from PendingSeed (ExpeditionLoop.HouseSlot), 0 = unknown.
+        // InRunSeconds: time inside at the last checkpoint of the open run, so a recovered abandon is weighted by it.
+        internal int PendingDay = 1, PendingSeed, PendingHouse, InRun, InRunDay, InRunSeconds;
         internal int Runs, Extractions, Retreats, Deaths, BestDay, BestHaul, Rites, MarksEarned, LongestStreak;
 
         // What the results screen highlights for the run just recorded.
@@ -93,16 +116,51 @@ namespace SneakHouse
             internal RunOutcome Outcome;
             internal int Day, NextDay, Marks, Haul;
             internal bool NewBestDay, NewBestHaul, RiteDone;
+            // Recovered abandons only: seconds inside at the last checkpoint before the game closed.
+            internal int Seconds;
+        }
+
+        // Repairs values loaded from an older or edited save. LongestStreak was added after BestDay and always equals
+        // it (both take the highest extracted day), so an old save that has only BestDay gets it back.
+        internal void Repair()
+        {
+            LongestStreak = Math.Max(LongestStreak, BestDay);
+            if (PendingSeed == 0 || !ExpeditionLoop.ValidSlot(PendingHouse)) PendingHouse = 0;
+            InRunSeconds = Math.Max(0, InRunSeconds);
         }
 
         internal void Begin(int day)
         {
             InRun = 1;
             InRunDay = ExpeditionLoop.ClampDay(day);
+            InRunSeconds = 0;
         }
 
-        // quota is the day's quota: marks pay for the surplus above it.
-        internal Entry Record(int day, RunOutcome outcome, int haul, int quota, bool riteDone, int seed)
+        // Time inside the open run, saved now and then so an interrupted run can be weighted. Never moves backwards.
+        internal bool Checkpoint(float seconds)
+        {
+            if (InRun == 0 || float.IsNaN(seconds)) return false;
+            int whole = seconds >= int.MaxValue ? int.MaxValue : Math.Max(0, (int)seconds);
+            if (whole <= InRunSeconds) return false;
+            InRunSeconds = whole;
+            return true;
+        }
+
+        // A freshly rolled house is kept for the day the player will continue, so backing out of the briefing brings
+        // the same house back. house is the winner's slot (0 = unknown). Returns true when something changed.
+        internal bool Reserve(int day, int seed, int house)
+        {
+            if (seed == 0 || ExpeditionLoop.ClampDay(day) != ContinueDay) return false;
+            if (!ExpeditionLoop.ValidSlot(house)) house = 0;
+            if (PendingSeed == seed && PendingHouse == house) return false;
+            PendingSeed = seed;
+            PendingHouse = house;
+            return true;
+        }
+
+        // quota is the day's quota: marks pay for the surplus above it. house is the slot of the house that was
+        // played (ExpeditionLoop.HouseSlot); a retreat keeps it with the seed.
+        internal Entry Record(int day, RunOutcome outcome, int haul, int quota, bool riteDone, int seed, int house = 0)
         {
             day = ExpeditionLoop.ClampDay(day);
             var entry = new Entry
@@ -129,19 +187,28 @@ namespace SneakHouse
             entry.Marks = ExpeditionLoop.Marks(day, outcome, entry.Haul - quota, riteDone);
             MarksEarned = Add(MarksEarned, entry.Marks);
             PendingDay = entry.NextDay;
-            PendingSeed = ExpeditionLoop.KeepsSeed(outcome) ? seed : 0;
+            bool keep = ExpeditionLoop.KeepsSeed(outcome) && seed != 0;
+            PendingSeed = keep ? seed : 0;
+            PendingHouse = keep && ExpeditionLoop.ValidSlot(house) ? house : 0;
+            InRunSeconds = 0;
             return entry;
         }
 
         // An in-run flag left from a closed tab or crash: count it as abandoned so quitting never dodges a loss.
+        // The entry carries the last checkpointed time inside, so DDA can weigh it like a pause-menu abandon.
         internal Entry RecoverInterrupted()
         {
             if (InRun == 0) return null;
-            return Record(InRunDay, RunOutcome.Abandoned, 0, 0, false, 0);
+            int seconds = InRunSeconds;
+            Entry entry = Record(InRunDay, RunOutcome.Abandoned, 0, 0, false, 0);
+            entry.Seconds = seconds;
+            return entry;
         }
 
         // Seed to replay when continuing: only a retreat keeps its house.
         internal int ContinueSeed => PendingSeed;
+        // Slot of that house in its pool (0 = pick again: no seed, or an old save without the slot).
+        internal int ContinueHouse => PendingSeed != 0 ? PendingHouse : 0;
         internal int ContinueDay => ExpeditionLoop.ClampDay(PendingDay);
 
         private static int Add(int value, int amount) => value > int.MaxValue - amount ? int.MaxValue : value + amount;

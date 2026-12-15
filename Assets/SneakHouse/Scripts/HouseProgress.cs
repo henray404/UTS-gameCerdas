@@ -40,19 +40,38 @@ namespace SneakHouse
                 BestDay = Mathf.Max(0, PlayerPrefs.GetInt(Prefix + "BestDay")),
                 PendingDay = ExpeditionLoop.ClampDay(PlayerPrefs.GetInt(RunPrefix + "PendingDay", 1)),
                 PendingSeed = PlayerPrefs.GetInt(RunPrefix + "PendingSeed", 0),
+                PendingHouse = PlayerPrefs.GetInt(RunPrefix + "PendingHouse", 0),
                 InRun = PlayerPrefs.GetInt(RunPrefix + "InRun", 0),
                 InRunDay = PlayerPrefs.GetInt(RunPrefix + "InRunDay", 1),
+                InRunSeconds = PlayerPrefs.GetInt(RunPrefix + "InRunSeconds", 0),
                 Runs = Count("Runs"), Extractions = Count("Extractions"), Retreats = Count("Retreats"),
                 Deaths = Count("Deaths"), BestHaul = Count("BestHaul"), Rites = Count("Rites"),
                 MarksEarned = Count("MarksEarned"), LongestStreak = Count("LongestStreak")
             };
+            // Older saves: no LongestStreak (derived from BestDay) and no PendingHouse (the house is picked again once).
+            Stats.Repair();
             Tips = ExpeditionLoop.InitialTips(PlayerPrefs.HasKey(TipsKey), PlayerPrefs.GetInt(TipsKey, 0), Stats.BestDay);
             LastReward = 0;
             LastEntry = null;
             // A previous session closed during a run: it counts as abandoned, so quitting never dodges a loss.
+            // GameSession passes it on to DDA once (TakeRecoveredAbandon) and the menu shows it once.
             RecoveredAbandon = Stats.RecoverInterrupted();
+            recoveredForDda = RecoveredAbandon;
             if (RecoveredAbandon != null) Save();
         }
+
+        private static ExpeditionStats.Entry recoveredForDda;
+
+        // The recovered abandon for DDA, handed out once per start-up; null afterwards.
+        internal static ExpeditionStats.Entry TakeRecoveredAbandon()
+        {
+            ExpeditionStats.Entry entry = recoveredForDda;
+            recoveredForDda = null;
+            return entry;
+        }
+
+        // The menu banner shows the recovered abandon once, then it is gone for the rest of the session.
+        internal static void ClearRecoveredAbandon() => RecoveredAbandon = null;
 
         private static int Count(string key) => Mathf.Max(0, PlayerPrefs.GetInt(RunPrefix + key, 0));
 
@@ -69,16 +88,26 @@ namespace SneakHouse
             Stats.Begin(day);
             PlayerPrefs.SetInt(RunPrefix + "InRun", Stats.InRun);
             PlayerPrefs.SetInt(RunPrefix + "InRunDay", Stats.InRunDay);
+            PlayerPrefs.SetInt(RunPrefix + "InRunSeconds", Stats.InRunSeconds);
+            PlayerPrefs.Save();
+        }
+
+        // Time inside the open run (GameSession: on pause and every CheckpointSeconds), for a recovered abandon.
+        internal static void Checkpoint(float seconds)
+        {
+            if (!Stats.Checkpoint(seconds)) return;
+            PlayerPrefs.SetInt(RunPrefix + "InRunSeconds", Stats.InRunSeconds);
             PlayerPrefs.Save();
         }
 
         // A freshly rolled house is saved as soon as it exists, so backing out of the briefing (Main Menu, then
-        // Continue) brings back the same house and roster instead of a free reroll. Finish() replaces it per outcome.
-        internal static void ReserveSeed(int day, int seed)
+        // Continue) brings back the same house and roster instead of a free reroll. house is the winner's slot in
+        // the seed's candidate pool, so the replay builds that exact house whatever D does. Finish() replaces both.
+        internal static void ReserveSeed(int day, int seed, int house)
         {
-            if (seed == 0 || ExpeditionLoop.ClampDay(day) != Stats.ContinueDay || Stats.PendingSeed == seed) return;
-            Stats.PendingSeed = seed;
-            PlayerPrefs.SetInt(RunPrefix + "PendingSeed", seed);
+            if (!Stats.Reserve(day, seed, house)) return;
+            PlayerPrefs.SetInt(RunPrefix + "PendingSeed", Stats.PendingSeed);
+            PlayerPrefs.SetInt(RunPrefix + "PendingHouse", Stats.PendingHouse);
             PlayerPrefs.Save();
         }
 
@@ -93,9 +122,10 @@ namespace SneakHouse
             return true;
         }
 
-        internal static ExpeditionStats.Entry Finish(int day, RunOutcome outcome, int haul, int quota, bool riteDone, int seed)
+        internal static ExpeditionStats.Entry Finish(int day, RunOutcome outcome, int haul, int quota, bool riteDone,
+            int seed, int house)
         {
-            LastEntry = Stats.Record(day, outcome, haul, quota, riteDone, seed);
+            LastEntry = Stats.Record(day, outcome, haul, quota, riteDone, seed, house);
             LastReward = LastEntry.Marks;
             Credits = Mathf.Min(Credits, int.MaxValue - LastReward) + LastReward;
             Save();
@@ -122,8 +152,10 @@ namespace SneakHouse
             PlayerPrefs.SetInt(Prefix + "BestDay", Stats.BestDay);
             PlayerPrefs.SetInt(RunPrefix + "PendingDay", Stats.PendingDay);
             PlayerPrefs.SetInt(RunPrefix + "PendingSeed", Stats.PendingSeed);
+            PlayerPrefs.SetInt(RunPrefix + "PendingHouse", Stats.PendingHouse);
             PlayerPrefs.SetInt(RunPrefix + "InRun", Stats.InRun);
             PlayerPrefs.SetInt(RunPrefix + "InRunDay", Stats.InRunDay);
+            PlayerPrefs.SetInt(RunPrefix + "InRunSeconds", Stats.InRunSeconds);
             PlayerPrefs.SetInt(RunPrefix + "Runs", Stats.Runs);
             PlayerPrefs.SetInt(RunPrefix + "Extractions", Stats.Extractions);
             PlayerPrefs.SetInt(RunPrefix + "Retreats", Stats.Retreats);

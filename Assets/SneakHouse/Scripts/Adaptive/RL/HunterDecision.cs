@@ -115,7 +115,8 @@ namespace SneakHouse
 
         // Normal play keeps the Utility AI: no Q-table or PPO policy beat the GoLastKnown rule (ml/results/summary.md,
         // v2/analysis_v2.md, ml/results/sim/), so the RL Hunter runs only with -hunter (or a lab loop flag).
-        // Before 2026-12 it also switched on at D >= 0.6 and on mid-run pressure (P14.7); see evidence/dda/AUDIT.md P1-7.
+        // Before 2026-12 it also switched on at D >= 0.6 and on mid-run pressure (P14.7); that was removed because DDA
+        // must change the next run, never the monsters in front of the player (plans/eas-adaptive.md).
         public const bool ProductionHunter = false;
 
         public static void EnsureDdaHunter(GameSession game)

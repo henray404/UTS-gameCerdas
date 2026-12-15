@@ -16,6 +16,7 @@ public static class ExpeditionLoopTests
         Outcomes();
         Marks();
         StreakAndStats();
+        HouseReplay();
         DayCurve();
         TipsAndPause();
         FieldNotes();
@@ -114,6 +115,68 @@ public static class ExpeditionLoopTests
         var overflow = new ExpeditionStats { Runs = int.MaxValue, MarksEarned = int.MaxValue - 1 };
         overflow.Record(3, RunOutcome.Extracted, 999, 100, true, 0);
         Check(overflow.Runs == int.MaxValue && overflow.MarksEarned == int.MaxValue, "Counters saturate");
+    }
+
+    // Same seed, same house: a replay keeps the winning candidate's slot, not only the pool seed (review P2-1).
+    private static void HouseReplay()
+    {
+        Check(ExpeditionLoop.HouseSlot(1000, 1000) == 1 && ExpeditionLoop.HouseSlot(1000, 1011) == 12, "Pool members map to slots 1..12");
+        Check(ExpeditionLoop.HouseSlot(1000, 999) == 0 && ExpeditionLoop.HouseSlot(1000, 1012) == 0, "Seeds outside the pool have no slot");
+        Check(ExpeditionLoop.HouseSlot(int.MaxValue - 1, unchecked(int.MaxValue + 2)) == 4, "Slots wrap like the pool's unchecked seed + i");
+        Check(ExpeditionLoop.HouseSlot(-3, 0) == 4, "A winner seed of 0 still has a slot (no 0 = unknown clash)");
+        for (int pool = -40; pool <= 40; pool += 7)
+            for (int i = 0; i < ExpeditionLoop.HousePoolSize; i++)
+            {
+                int house = unchecked(pool + i);
+                int slot = ExpeditionLoop.HouseSlot(pool, house);
+                Check(ExpeditionLoop.TryHouseSeed(pool, slot, out int back) && back == house, "Slot round-trips to the winner seed");
+            }
+        Check(!ExpeditionLoop.TryHouseSeed(5, 0, out _) && !ExpeditionLoop.TryHouseSeed(5, 13, out _) &&
+            !ExpeditionLoop.TryHouseSeed(5, -1, out _), "Unknown or corrupt slots fall back to picking from the pool");
+
+        // Reserve at the briefing, then retreat: both keep seed and house; extraction and death clear them.
+        var stats = new ExpeditionStats();
+        Check(stats.Reserve(1, 555, 3) && stats.ContinueSeed == 555 && stats.ContinueHouse == 3, "A new house is reserved with its slot");
+        Check(!stats.Reserve(1, 555, 3), "Reserving the same house again changes nothing (no extra save)");
+        Check(stats.Reserve(1, 555, 0) == true && stats.ContinueHouse == 0 && stats.Reserve(1, 555, 3), "A slot can be added to a known seed");
+        Check(!stats.Reserve(2, 777, 1) && stats.ContinueSeed == 555, "Only the day the player will continue is reserved");
+        Check(!stats.Reserve(1, 0, 2) && stats.ContinueSeed == 555, "Seed 0 is never reserved");
+        stats.Reserve(1, 556, 99);
+        Check(stats.ContinueSeed == 556 && stats.ContinueHouse == 0, "An out-of-range slot is stored as unknown");
+        stats.Begin(1);
+        stats.Record(1, RunOutcome.Retreated, 10, 96, false, 900, 5);
+        Check(stats.ContinueSeed == 900 && stats.ContinueHouse == 5, "Retreat keeps seed and house");
+        stats.Begin(1);
+        stats.Record(1, RunOutcome.Extracted, 100, 96, false, 900, 5);
+        Check(stats.ContinueSeed == 0 && stats.ContinueHouse == 0, "Extraction rolls a new house next day");
+        stats.Reserve(2, 31, 2);
+        stats.Begin(2);
+        stats.Record(2, RunOutcome.Died, 0, 108, false, 31, 2);
+        Check(stats.ContinueSeed == 0 && stats.ContinueHouse == 0, "Death rolls a new house");
+        stats.Begin(1);
+        stats.Record(1, RunOutcome.Retreated, 0, 96, false, 44);
+        Check(stats.ContinueSeed == 44 && stats.ContinueHouse == 0, "Old callers without a slot keep the old behaviour");
+
+        // Old saves: no PendingHouse key (0) and no LongestStreak key (0) next to a BestDay.
+        var old = new ExpeditionStats { BestDay = 7, LongestStreak = 0, PendingSeed = 1234, PendingHouse = 0 };
+        old.Repair();
+        Check(old.LongestStreak == 7, "An old save shows its longest streak from BestDay");
+        Check(old.ContinueSeed == 1234 && old.ContinueHouse == 0, "An old pending seed replays by picking from its pool once");
+        var stale = new ExpeditionStats { PendingSeed = 0, PendingHouse = 4, InRunSeconds = -5 };
+        stale.Repair();
+        Check(stale.ContinueHouse == 0 && stale.InRunSeconds == 0, "A slot without a seed and negative time are repaired");
+
+        // An interrupted run carries the last checkpoint, so DDA can weigh the abandon by time inside.
+        var run = new ExpeditionStats();
+        Check(!run.Checkpoint(30f), "No checkpoint outside a run");
+        run.Begin(2);
+        Check(run.Checkpoint(20.7f) && run.InRunSeconds == 20, "Checkpoint keeps whole seconds");
+        Check(!run.Checkpoint(12f) && !run.Checkpoint(float.NaN) && run.InRunSeconds == 20, "Checkpoint never moves back");
+        Check(run.Checkpoint(95f) && run.InRunSeconds == 95, "Later checkpoint");
+        ExpeditionStats.Entry cut = run.RecoverInterrupted();
+        Check(cut != null && cut.Seconds == 95 && cut.Day == 2 && run.InRunSeconds == 0, "Recovered abandon carries its time inside");
+        run.Begin(1);
+        Check(run.InRunSeconds == 0, "A new run starts its own clock");
     }
 
     private static void DayCurve()

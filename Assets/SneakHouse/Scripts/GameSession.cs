@@ -56,7 +56,11 @@ namespace SneakHouse
         public CampaignLevel Level => SelectedLevel;
         public int LevelGuardCount => SoloHunter ? 1 : AdaptiveDdaController.EffectiveCampaignGuards(Level.Guards, guards.Length);
         private static int expeditionDay;
+        // 0 = generate a new house. A retreat replays its house so walking out is never a free reroll.
+        private static int expeditionSeed;
         private static string lastExpeditionTopology;
+        // Topology that preceded the current day, so a replayed seed sees the same "avoid" input.
+        private static string dayPreviousTopology;
         private static bool lastRunLost;
         internal static bool LoadingExpedition => expeditionDay > 0;
         internal static bool LoadingCampaign => expeditionDay == 0 && (reopenBriefing || reopenLevels);
@@ -79,8 +83,19 @@ namespace SneakHouse
         public int ActiveGuards => Mathf.Clamp(activeGuardCount, 1, guards.Length);
         private static bool reopenBriefing;
         private static bool reopenLevels;
-        private float messageUntil;
-        internal bool HasNotification => messageUntil > Time.time;
+        // Single notification channel: every Notify goes through this queue, the HUD draws only its current entry.
+        private readonly NoticeQueue notices = new NoticeQueue();
+        private string campaignHint, campaignReturnHint, campaignQuietHint;
+        internal bool HasNotification => notices.Text != null;
+        internal NoticeLevel MessageLevel => notices.Level;
+        // Audio captions (separate lane, one line). Audio code calls Caption(text, source).
+        private string captionText, captionSource;
+        private float captionUntil;
+        internal string CaptionText => captionUntil > Time.unscaledTime ? captionText : null;
+        // Pointer lock the current play stretch already had; losing it pauses the run.
+        private bool hadCursorLock;
+        internal bool WantsCursor => player != null && player.View != null && player.View.FirstPersonControls &&
+            Cursor.lockState != CursorLockMode.Locked;
         private int heardCanCount;
         private bool ignoreCan;
         private HorrorDirector horror;
@@ -91,7 +106,8 @@ namespace SneakHouse
         {
             Instance = null; Noise = null; SharedAlert = null;
             reopenBriefing = reopenLevels = false; selectedLevel = 1;
-            expeditionDay = 0; lastExpeditionTopology = null; lastRunLost = false;
+            expeditionDay = 0; expeditionSeed = 0; lastExpeditionTopology = dayPreviousTopology = null; lastRunLost = false;
+            nextExpeditionDay = 1; nextExpeditionSeed = 0;
             UnlockAll = false; TelemetryCollectionMode = false;
         }
 
@@ -119,8 +135,12 @@ namespace SneakHouse
             {
                 HouseProgress.BeginRun();
                 LowPolyUI.PrewarmRelicIcons();
-                Expedition = new ModularExpedition(this, expeditionDay, Guid.NewGuid().GetHashCode(),
-                    lastExpeditionTopology);
+                bool replay = expeditionSeed != 0;
+                int seed = replay ? expeditionSeed : Guid.NewGuid().GetHashCode();
+                if (seed == 0) seed = 1;
+                Expedition = new ModularExpedition(this, expeditionDay, seed,
+                    replay ? dayPreviousTopology : lastExpeditionTopology);
+                if (!replay) dayPreviousTopology = lastExpeditionTopology;
                 if (Expedition.Layout != null) lastExpeditionTopology = Expedition.Layout.Topology;
             }
             else if (LoadingCampaign)
@@ -139,9 +159,11 @@ namespace SneakHouse
             HunterDecision.EnsureDdaHunter(this);
             gameObject.AddComponent<MissionFlowUI>();
             horror = gameObject.AddComponent<HorrorDirector>();
-            Message = Expedition == null ? "Collect all " + RequiredTargetCount + " items. Return to the entrance."
-                : Expedition.Layout == null ? "No valid layout. Reroll or check F2 for details."
-                : "Explore, pick your relics, and return to the lantern.";
+            campaignHint = Expedition == null ? "Collect all " + RequiredTargetCount + " items. Return to the entrance."
+                : Expedition.Layout == null ? "No valid layout. Reroll or check F2 for details." : string.Empty;
+            campaignReturnHint = Expedition == null ? "All relics taken. Get back to the entrance." : string.Empty;
+            campaignQuietHint = Expedition == null ? "Something is listening. Running makes noise." : string.Empty;
+            Message = campaignHint;
             SetScreen(reopenLevels ? ScreenState.LevelSelect : reopenBriefing ? ScreenState.Briefing : ScreenState.MainMenu);
             reopenBriefing = reopenLevels = false;
         }
@@ -209,6 +231,7 @@ namespace SneakHouse
         }
         private void SetScreen(ScreenState screen)
         {
+            if (screen != Phase) hadCursorLock = false;
             Phase = screen;
             Paused = screen != ScreenState.Playing;
             Time.timeScale = Paused ? 0 : 1;
@@ -236,16 +259,22 @@ namespace SneakHouse
             Time.timeScale = 1; SceneManager.LoadScene(SceneManager.GetActiveScene().name);
             return true;
         }
+        // Continues the saved streak: the day after the last extraction, the same day (and house) after a retreat,
+        // Day 1 after a death or abandon. Menus, the Workshop and restarting the game never reset it.
         public bool StartExpedition()
         {
             if (Phase != ScreenState.MainMenu || LoadingExpedition) return false;
-            expeditionDay = 1;
+            expeditionDay = HouseProgress.Stats.ContinueDay;
+            expeditionSeed = HouseProgress.Stats.ContinueSeed;
             reopenBriefing = true; reopenLevels = false;
             Time.timeScale = 1; SceneManager.LoadScene(SceneManager.GetActiveScene().name);
             return true;
         }
         public void ShowMainMenu()
         {
+            // Leaving a live expedition is recorded as abandoned (Day 1) before the scene reloads.
+            if (Expedition != null && (Phase == ScreenState.Playing || Phase == ScreenState.Paused))
+                EndExpedition(RunOutcome.Abandoned, "You abandoned the expedition.");
             if (Expedition != null || menuShowcase == null)
             {
                 expeditionDay = 0; reopenBriefing = reopenLevels = false;
@@ -263,10 +292,15 @@ namespace SneakHouse
         {
             if (Phase == ScreenState.Briefing && (Expedition != null || UnlockAll || Progress.IsUnlocked(Level.Number)) && MissionReady)
             {
+                if (Expedition != null && RecordsExpedition) HouseProgress.EnterHouse(Expedition.Day);
                 Expedition?.EnterHouse();
                 SetScreen(ScreenState.Playing);
             }
         }
+        private bool RecordsExpedition => PersistRecords && !HunterDecision.Looping && !TelemetryCollectionMode;
+        private bool AutoPauseAllowed => !Application.isBatchMode && !HunterDecision.Looping && !TelemetryCollectionMode &&
+            (player == null || !player.externalControl);
+
         internal void CycleBriefingDifficulty()
         {
             if (Phase != ScreenState.Briefing) return;
@@ -291,6 +325,14 @@ namespace SneakHouse
             if (Expedition == null && (Phase == ScreenState.Playing || Phase == ScreenState.Paused || Finished)
                 && Input.GetKeyDown(KeyCode.R)) Restart();
             if (Input.GetKeyDown(KeyCode.Escape)) TogglePause();
+            if (Phase == ScreenState.Playing && AutoPauseAllowed)
+            {
+                bool wantsLock = player != null && player.View != null && player.View.FirstPersonControls;
+                bool locked = Cursor.lockState == CursorLockMode.Locked;
+                if (wantsLock && locked) hadCursorLock = true;
+                if (ExpeditionLoop.ShouldAutoPause(true, Application.isFocused, wantsLock, hadCursorLock, locked))
+                    SetScreen(ScreenState.Paused);
+            }
             if (Phase == ScreenState.Playing)
             {
                 Elapsed += Time.deltaTime;
@@ -300,15 +342,46 @@ namespace SneakHouse
                 Expedition?.Tick(Time.deltaTime, horror.FlashlightOn);
             }
             if (Expedition != null) Expedition.ReadInput();
-            if (messageUntil > 0 && Time.time > messageUntil)
-            {
-                Message = Expedition != null ? string.Empty
-                    : Collected == RequiredTargetCount ? "All relics taken. Get back to the entrance."
-                    : "Something is listening. Running makes noise.";
-                messageUntil = 0;
-            }
+            RefreshMessage();
         }
-        public void Notify(string message) { Message = message; messageUntil = Time.time + 3; }
+        private void RefreshMessage()
+        {
+            notices.Advance(Time.time);
+            Message = notices.Text ?? (Expedition != null && Expedition.Layout != null ? string.Empty
+                : Expedition == null && Collected == RequiredTargetCount ? campaignReturnHint
+                : Expedition == null && Elapsed > 12f ? campaignQuietHint : campaignHint);
+        }
+        public void Notify(string message) => Notify(message, NoticeLevel.Info);
+        internal void Notify(string message, NoticeLevel level)
+        {
+            notices.Push(message, level, Time.time);
+            RefreshMessage();
+        }
+        // One-shot contextual tip for new players; each tip shows once per profile.
+        internal void Tip(LoopTip tip, string text)
+        {
+            if (Expedition == null || HunterDecision.Looping || !ExpeditionLoop.ShouldShowTip(HouseProgress.Tips, tip)) return;
+            Notify(text, NoticeLevel.Tip);
+            HouseProgress.SetTips(ExpeditionLoop.MarkTip(HouseProgress.Tips, tip));
+        }
+        // Visual caption for a sound the player should know about (monster cue, bell, door). Direction is relative
+        // to the view. Allocates only when the caption changes; the audio area calls this.
+        public void Caption(string text, Vector3 source)
+        {
+            if (!HouseProgress.Captions || string.IsNullOrEmpty(text) || player == null) return;
+            Transform eye = Camera.main != null ? Camera.main.transform : player.transform;
+            Vector3 d = source - eye.position;
+            string direction = CaptionRules.Direction(eye.eulerAngles.y, d.x, source.y - player.transform.position.y, d.z);
+            if (captionUntil > Time.unscaledTime && ReferenceEquals(captionSource, text) &&
+                captionText.EndsWith(direction, StringComparison.Ordinal))
+            {
+                captionUntil = Time.unscaledTime + 2.5f;
+                return;
+            }
+            captionSource = text;
+            captionText = text + "  \u00b7  " + direction;
+            captionUntil = Time.unscaledTime + 2.5f;
+        }
         public void AddLoot(LootTarget target)
         {
             if (Expedition != null || Phase != ScreenState.Playing || target == null ||
@@ -348,7 +421,7 @@ namespace SneakHouse
         {
             if (Expedition != null)
             {
-                if (!win) EndExpedition(false, "Something caught you in the dark.", true);
+                if (!win) EndExpedition(RunOutcome.Died, "Something caught you in the dark.");
                 return;
             }
             if (Phase != ScreenState.Playing || (win && (Collected != RequiredTargetCount || !MissionReady))) return;
@@ -390,42 +463,59 @@ namespace SneakHouse
             SetScreen(ScreenState.Results);
             Message = win ? "You made it out alive." : "Something caught you in the dark.";
         }
-        internal void EndExpedition(bool won, string reason, bool caught = false)
+        // The only way an Endless day ends. Extracted pays marks and advances; Retreated repeats the day and house;
+        // Died and Abandoned reset to Day 1. Every outcome reaches DDA and telemetry, so quitting dodges nothing.
+        internal void EndExpedition(RunOutcome outcome, string reason)
         {
-            if (Expedition == null || Phase != ScreenState.Playing) return;
+            if (Expedition == null || (Phase != ScreenState.Playing && Phase != ScreenState.Paused)) return;
+            bool won = ExpeditionLoop.IsWin(outcome);
             Finished = true; Won = won;
-            Expedition.RecordResult(reason, caught);
-            if (PersistRecords && !HunterDecision.Looping && !TelemetryCollectionMode)
-                HouseProgress.Finish(Expedition.Day, won, Expedition.CarriedValue - Expedition.Quota);
+            int day = Expedition.Day;
+            Expedition.RecordResult(reason, outcome);
+            nextExpeditionDay = ExpeditionLoop.NextDay(day, outcome);
+            nextExpeditionSeed = ExpeditionLoop.KeepsSeed(outcome) ? Expedition.Seed : 0;
+            if (RecordsExpedition)
+                HouseProgress.Finish(day, outcome, Expedition.CarriedValue, Expedition.Quota, Expedition.RiteDone, Expedition.Seed);
             lastRunLost = !won;
             if (won) PlayerPerformanceTracker.ClearRetryOnWin();
             if (PersistRecords && !HunterDecision.Looping && PerformanceTracker != null)
             {
-                PlayerPerformance perf = PerformanceTracker.BuildSnapshot(won && !caught, caught || !won);
+                PlayerPerformance perf = PerformanceTracker.BuildSnapshot(won, !won);
                 float dBefore = ActiveDifficulty.D;
-                int day = Expedition.Day;
-                int baseMonsters = Mathf.Clamp(2 + (day - 1) / 2, 1, DifficultyProfile.MaxMonsters);
                 int pressure = Math.Min(day - 1, 5);
                 int baseCans = Math.Max(2, 4 - pressure / 2);
-                CampaignLevel tuning = CampaignLevels.Get(Mathf.Min(CampaignLevels.Count, day + (day < CampaignLevels.Count ? 1 : 0)));
-                AdaptiveDdaController.RecordMissionEnd(perf, baseMonsters, baseCans, tuning.VisionDistance,
+                CampaignLevel tuning = CampaignLevels.Get(ExpeditionRules.TuningLevel(day));
+                AdaptiveDdaController.RecordMissionEnd(perf, ExpeditionRules.BaseMonsters(day), baseCans, tuning.VisionDistance,
                     1, 1, PersistRecords, PerformanceTracker.RubberBand.LastEvent);
                 if (Telemetry != null)
                 {
-                    Telemetry.LogEvent(caught ? "Caught" : "Extracted",
+                    Telemetry.LogEvent(outcome == RunOutcome.Extracted ? "Extracted" : outcome == RunOutcome.Retreated ? "Retreated"
+                        : outcome == RunOutcome.Abandoned ? "Abandoned" : "Caught",
                         player != null ? player.transform.position : Vector3.zero,
                         string.Format("value={0};quota={1};won={2}", perf.LootValue, perf.Quota, won));
                     Telemetry.FinalizeMission(perf, PerformanceTracker, dBefore,
                         AdaptiveDdaController.LastPerformanceScore, AdaptiveDdaController.CurrentSkill, PersistRecords);
                 }
             }
+            notices.Clear();
             SetScreen(ScreenState.Results);
             Message = reason;
         }
+        private static int nextExpeditionDay = 1, nextExpeditionSeed;
         public void Restart()
         {
-            if (Expedition != null && Phase != ScreenState.Briefing)
-                expeditionDay = ExpeditionRules.NextDay(Expedition.Day, Finished && Won);
+            if (Expedition != null)
+            {
+                if (Phase == ScreenState.Briefing)
+                    // F3 rebuilds the same house at another difficulty; a failed layout needs a new seed.
+                    expeditionSeed = Expedition.Layout != null ? Expedition.Seed : 0;
+                else if (Finished)
+                {
+                    expeditionDay = nextExpeditionDay;
+                    expeditionSeed = nextExpeditionSeed;
+                }
+                else return; // a live expedition ends only through EndExpedition (exit, death or abandon)
+            }
             reopenBriefing = true; reopenLevels = false;
             Time.timeScale = 1; SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
@@ -442,6 +532,12 @@ namespace SneakHouse
                 return;
             }
             if (Instance == null) Instance = this;
+        }
+
+        // Alt-tab, a browser tab switch or a minimised window pauses a live run instead of letting it play on unseen.
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused && Phase == ScreenState.Playing && AutoPauseAllowed) SetScreen(ScreenState.Paused);
         }
 
         private void OnDestroy()

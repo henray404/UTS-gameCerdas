@@ -22,6 +22,8 @@ namespace SneakHouse.Pcg
         // Built once: the HUD shows these every frame while the pickup is in reach or in a slot.
         internal string ValueText { get; }
         internal string Prompt { get; }
+        // Shown instead of Prompt when the satchel is full: E swaps it with the active slot.
+        internal string SwapPrompt { get; }
 
         internal ModularPickup(EstatePickup kind, int value, Transform parent, Vector3 position, ModularHouseArt art)
         {
@@ -29,6 +31,7 @@ namespace SneakHouse.Pcg
             Value = value;
             ValueText = "+" + value;
             Prompt = value > 0 ? $"[E] Take {Label}  +{value}" : $"[E] Use {Label}";
+            SwapPrompt = value > 0 ? $"[E] Swap active slot for {Label}  +{value}" : Prompt;
             Root = new GameObject(Label);
             Root.transform.SetParent(parent, false);
             Root.transform.position = position;
@@ -42,6 +45,8 @@ namespace SneakHouse.Pcg
         private const float ExitRadius = 1.45f;
         private const float PickupRadius = 1.35f;
         private const float SpawnDistance = 8f;
+        // A spawn on the player's floor band must also be this far in straight line (AI request: no arrival "next door").
+        private const float SameFloorDistance = 12f, FloorBand = 1.6f;
         private static readonly float[] LootWeights = { 1.25f, 1.15f, 1.0f, .85f, .75f };
         private readonly GameSession game;
         private readonly ModularPickup[] slots = new ModularPickup[ExpeditionRules.SlotCount];
@@ -50,19 +55,31 @@ namespace SneakHouse.Pcg
         private readonly int guardLimit;
         private readonly float spawnInterval;
         private readonly NavMeshPath spawnPath = new NavMeshPath();
+        private readonly Vector3[] pathCorners = new Vector3[64];
         private int spawnCursor;
         private int spawned;
         private Transform[] patrolNodes;
+        private string[] threats = Array.Empty<string>();
+        private ModularPickup nearest;
+        private bool quotaAnnounced;
+        private static readonly string[] EmptySlotNotes = { "Slot 1 is empty.", "Slot 2 is empty.", "Slot 3 is empty.", "Slot 4 is empty." };
 
         internal ModularLayout Layout { get; }
         internal int Day { get; }
+        internal int Seed { get; }
         internal int Quota { get; }
+        // Display names of tonight's monsters in arrival order, for the briefing and field notes.
+        internal IReadOnlyList<string> Threats => threats;
         private readonly ArchiveRite rite;
         internal string ObjectiveTitle => rite?.Title;
         internal string ObjectiveHint => rite?.Hint;
         internal string ActionPrompt => rite?.Prompt;
         internal bool ObjectiveComplete => rite == null || rite.Complete;
-        internal bool CanExtract => ObjectiveComplete && CarriedValue >= Quota;
+        internal bool HasRite => rite != null;
+        internal bool RiteDone => rite != null && rite.Complete;
+        // The rite is an optional risk for bonus marks; only the quota gates extraction.
+        internal bool CanExtract => CarriedValue >= Quota;
+        internal bool SatchelFull => Array.IndexOf(slots, null) < 0;
         internal float TargetDifficulty { get; }
         internal string Report { get; }
         private float fallbackCharge = .80f;
@@ -81,14 +98,18 @@ namespace SneakHouse.Pcg
         internal bool ConfirmingExit => game.Elapsed < confirmUntil && AtExit;
         internal string ResultReason { get; private set; }
         internal bool WasCaught { get; private set; }
+        internal RunOutcome Outcome { get; private set; }
         internal bool AtExit => Layout != null && !game.player.IsHidden && IsExitPosition(game.player.transform.position);
+        // Refreshed once per Tick: the HUD reads it on every OnGUI pass without repeating the linecasts.
         internal ModularPickup NearestPickup => game.Phase == GameSession.ScreenState.Playing && !game.player.IsHidden
-            ? FindPickup() : null;
+            ? nearest : null;
+        internal string PromptFor(ModularPickup item) => item.Value > 0 && SatchelFull ? item.SwapPrompt : item.Prompt;
 
         internal ModularExpedition(GameSession game, int day, int seed, string previousTopology)
         {
             this.game = game;
             Day = day;
+            Seed = seed;
             Quota = ExpeditionRules.Quota(day);
             DifficultyProfile profile = AdaptiveDdaController.EffectiveProfile;
             TargetDifficulty = (AdaptiveDdaController.DdaEnabled || AdaptiveDdaController.OverrideMode != DdaOverrideMode.Auto)
@@ -147,7 +168,8 @@ namespace SneakHouse.Pcg
                         Report += "\n" + spawner.FormatReport();
                 }
                 patrolNodes = patrol.ToArray();
-                int desired = Math.Min(game.guards.Length, Math.Max(1, 2 + (day - 1) / 2 + profile.MonsterDelta));
+                // Day 1 introduces one monster; combinations start on Day 2 (ExpeditionRules.MonsterCount).
+                int desired = ExpeditionRules.MonsterCount(day, profile.MonsterDelta, game.guards.Length);
                 guardLimit = PrepareGuards(Math.Min(desired, enemyPoints.Count), profile);
                 if (guardLimit == 0)
                 {
@@ -159,9 +181,8 @@ namespace SneakHouse.Pcg
                 if (guardLimit < desired)
                     Report += $"\nrepaired: reduced monsters {desired}->{guardLimit} due to spawn points/roster.";
                 int pressure = Math.Min(day - 1, 5);
-                float spawnScale = Mathf.Lerp(1.25f, .80f, TargetDifficulty);
-                NextSpawnAt = (16f - pressure * 2f) * spawnScale;
-                spawnInterval = (30f - pressure * 2f) * spawnScale;
+                NextSpawnAt = ExpeditionRules.FirstArrival(day, TargetDifficulty);
+                spawnInterval = ExpeditionRules.ArrivalInterval(day, TargetDifficulty);
                 SpawnStatus = guardLimit < desired ? "Spawn cap reduced: only " + guardLimit + " viable homes and roster entries."
                     : "House quiet. First arrival pending.";
 
@@ -241,14 +262,23 @@ namespace SneakHouse.Pcg
             int count = Math.Min(available, limit);
             var random = new System.Random(Layout.View.GeneratedSeed ^ 0x18CA1);
             spawnCursor = random.Next(enemyPoints.Count);
-            CampaignLevel tuning = CampaignLevels.Get(Math.Min(CampaignLevels.Count, Day + (Day < CampaignLevels.Count ? 1 : 0)));
+            CampaignLevel tuning = CampaignLevels.Get(ExpeditionRules.TuningLevel(Day));
+            threats = new string[count];
             for (int i = 0; i < count; i++)
             {
-                int character = WeightedPicker.Select(weights, random);
+                int character = -1;
+                // Day 1 teaches one readable monster before any combination.
+                if (Day <= 1 && i == 0)
+                    for (int r = 0; r < roster.Length; r++)
+                        if (weights[r] > 0f && roster[r].id == ExpeditionRules.IntroMonsterId) character = r;
+                if (character < 0) character = WeightedPicker.Select(weights, random);
                 weights[character] = 0f;
                 GuardBrain guard = game.guards[i];
                 GameSession.ConfigureGuard(guard, tuning, profile);
+                // Days escalate through count, quota and pacing, not a faster chase.
+                guard.chaseSpeed = ExpeditionRules.ChaseSpeed(guard.chaseSpeed);
                 GuardEncounter.SetCharacter(guard, roster[character]);
+                threats[i] = guard.characterName;
                 guard.patrolZone = "Modular House";
                 guard.peek = null;
                 guard.peekEvery = 0;
@@ -261,11 +291,18 @@ namespace SneakHouse.Pcg
             // The CharacterController is ready after the briefing, not during layout generation.
             game.player.transform.rotation = Layout.View.transform.rotation;
             game.player.Teleport(Layout.Exit + Vector3.up * .03f);
+            game.Tip(LoopTip.Enter, Day <= 1
+                ? "Find relics worth " + Quota + ". E takes them. Come back to this lantern to leave."
+                : "Quota " + Quota + ". The lantern on the porch is your way out.");
+            if (rite != null) game.Tip(LoopTip.Rite, "Optional rite upstairs: +" + ExpeditionLoop.RiteBonus + " marks, but it draws attention.");
         }
 
         internal void Tick(float seconds, bool torchRequested)
         {
             rite?.Tick(seconds, torchRequested && Charge > 0f);
+            nearest = game.player.IsHidden ? null : FindPickup();
+            if (nearest != null && nearest.Value > 0)
+                game.Tip(LoopTip.Loot, "Relic in reach. Its value counts toward the quota. Four slots: choose what you carry.");
             if (!AtExit && game.PerformanceTracker == null)
             {
                 if (torchRequested) fallbackCharge = Mathf.Max(0f, fallbackCharge - seconds * .006f * HouseProgress.DrainMultiplier);
@@ -275,7 +312,7 @@ namespace SneakHouse.Pcg
             }
             if (!AtExit && Sanity <= 0f)
             {
-                game.EndExpedition(false, "You lost your nerve inside the house.");
+                game.EndExpedition(RunOutcome.Died, "You lost your nerve inside the house.");
                 return;
             }
             if (NextSpawnAt.HasValue && game.Elapsed >= NextSpawnAt.Value) AdvanceThreat();
@@ -295,6 +332,13 @@ namespace SneakHouse.Pcg
                 if (!NavMesh.SamplePosition(position, out NavMeshHit hit, .15f, NavMesh.AllAreas)) { rejNav++; continue; }
                 position = hit.position;
                 if ((position - player).sqrMagnitude < SpawnDistance * SpawnDistance) { rejDist++; continue; }
+                Vector3 flat = position - player;
+                if (Mathf.Abs(flat.y) < FloorBand && new Vector2(flat.x, flat.z).sqrMagnitude < SameFloorDistance * SameFloorDistance)
+                { rejDist++; continue; }
+                // Walls can hide a point that is only a few steps away by NavMesh: gate on walking distance too.
+                if (NavMesh.CalculatePath(position, player, NavMesh.AllAreas, spawnPath) &&
+                    spawnPath.status == NavMeshPathStatus.PathComplete && PathLength(spawnPath) < SpawnDistance)
+                { rejDist++; continue; }
                 if (!Physics.Linecast(player + Vector3.up * 1.45f, position + Vector3.up * 1.2f,
                         ArchitectureMask, QueryTriggerInteraction.Ignore)) { rejLos++; continue; }
                 float r = agent.radius;
@@ -330,13 +374,23 @@ namespace SneakHouse.Pcg
                 spawned++;
                 SpawnStatus = guard.characterName + " entered the house.";
                 SpawnLog = $"Accepted pt#{current} @ {game.Elapsed:F1}s (rej nav={rejNav} dist={rejDist} los={rejLos} block={rejCap} path={rejPath})";
-                game.Notify("Footsteps deeper in the house. " + spawned + " inside.");
+                game.Notify("Footsteps deeper in the house. " + spawned + " inside.", NoticeLevel.Warning);
+                game.Caption("Heavy footsteps", position);
+                game.Tip(LoopTip.Threat, "Something is inside. Sneak (C) to stay quiet, break its line of sight, hide with F.");
                 NextSpawnAt = spawned == guardLimit ? (float?)null : game.Elapsed + spawnInterval;
                 return;
             }
             SpawnStatus = "Arrival delayed: all spawn points blocked, near, or in line of sight.";
             SpawnLog = $"Delayed @ {game.Elapsed:F1}s (rej nav={rejNav} dist={rejDist} los={rejLos} block={rejCap} path={rejPath})";
             NextSpawnAt = game.Elapsed + 3f;
+        }
+
+        private float PathLength(NavMeshPath path)
+        {
+            int count = path.GetCornersNonAlloc(pathCorners);
+            float length = 0f;
+            for (int i = 1; i < count; i++) length += Vector3.Distance(pathCorners[i - 1], pathCorners[i]);
+            return length;
         }
 
         private static Transform Node(Transform parent, string label, Vector3 position)
@@ -352,8 +406,13 @@ namespace SneakHouse.Pcg
             if (Input.GetKeyDown(KeyCode.F2)) DebugVisible = !DebugVisible;
             if (game.Phase != GameSession.ScreenState.Playing) return;
             if (!AtExit) confirmUntil = 0;
+            else if (CarriedValue > 0)
+                game.Tip(LoopTip.Exit, "At the porch E leaves. Below quota you go home alive, but repeat this day for no marks.");
             for (int i = 0; i < slots.Length; i++)
-                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) SelectSlot(i);
+                if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) SelectSlot(i);
+            float wheel = Input.mouseScrollDelta.y;
+            if (wheel > .1f) SelectSlot((SelectedSlot + slots.Length - 1) % slots.Length);
+            else if (wheel < -.1f) SelectSlot((SelectedSlot + 1) % slots.Length);
             if (Input.GetKeyDown(KeyCode.G)) DropSelected();
         }
 
@@ -367,9 +426,15 @@ namespace SneakHouse.Pcg
             if (game.Phase != GameSession.ScreenState.Playing || game.player.IsHidden) return false;
             if (AtExit)
             {
+                // Meeting quota extracts on one press; going home short needs a second press within four seconds.
+                if (CanExtract)
+                {
+                    game.EndExpedition(RunOutcome.Extracted, RiteDone ? "Quota met and the rite fulfilled. You made it out."
+                        : "Quota met. You made it out alive.");
+                    return true;
+                }
                 if (!ConfirmingExit) { confirmUntil = game.Elapsed + 4f; return true; }
-                game.EndExpedition(CanExtract, CanExtract ? "Contract fulfilled. You made it out alive."
-                    : CarriedValue < Quota ? "You left without enough relic value." : "You left the archive rite unfinished.");
+                game.EndExpedition(RunOutcome.Retreated, "You went home " + (Quota - CarriedValue) + " short of the quota.");
                 return true;
             }
             confirmUntil = 0;
@@ -397,17 +462,37 @@ namespace SneakHouse.Pcg
                 return true;
             }
             int slot = slots[SelectedSlot] == null ? SelectedSlot : Array.IndexOf(slots, null);
-            if (slot < 0) { game.Notify("Satchel full. Choose a slot (1–4), then press G to drop."); return false; }
+            Vector3 spot = pickup.Root.transform.position;
+            bool didSwap = slot < 0;
+            if (didSwap)
+            {
+                // Full satchel: the active slot's relic takes the new one's place on the floor (always a valid spot).
+                ModularPickup swapped = slots[SelectedSlot];
+                swapped.Root.transform.position = spot;
+                swapped.Root.SetActive(true);
+                CarriedValue -= swapped.Value;
+                slot = SelectedSlot;
+                game.Telemetry?.LogEvent("LootDropped", spot, swapped.Label + ":" + swapped.Value);
+                game.Notify("Swapped " + swapped.Label + " for " + pickup.Label + " (" + pickup.Value + ").");
+            }
             slots[slot] = pickup;
             CarriedValue += pickup.Value;
             pickup.Root.SetActive(false);
-            game.Telemetry?.LogEvent("LootTaken", pickup.Root.transform.position, pickup.Label + ":" + pickup.Value);
-            if (spawned == 0 && NextSpawnAt > game.Elapsed + 6f)
+            nearest = null;
+            game.Telemetry?.LogEvent("LootTaken", spot, pickup.Label + ":" + pickup.Value);
+            float wake = ExpeditionRules.LootArrivalDelay(Day);
+            if (spawned == 0 && NextSpawnAt > game.Elapsed + wake)
             {
-                NextSpawnAt = game.Elapsed + 6f;
-                game.Notify("Packed " + pickup.Label + ". Something stirs inside the house.");
+                NextSpawnAt = game.Elapsed + wake;
+                game.Notify("Packed " + pickup.Label + ". Something stirs inside the house.", NoticeLevel.Warning);
             }
-            else game.Notify("Packed " + pickup.Label + " (" + pickup.Value + ").");
+            else if (!didSwap) game.Notify("Packed " + pickup.Label + " (" + pickup.Value + ").");
+            if (SatchelFull) game.Tip(LoopTip.Satchel, "Satchel full. E on another relic swaps it with the active slot (1-4, wheel). G drops.");
+            if (!quotaAnnounced && CarriedValue >= Quota)
+            {
+                quotaAnnounced = true;
+                game.Notify("Quota met. Follow the lantern back to the porch, or push on for surplus.", NoticeLevel.Warning);
+            }
             return true;
         }
 
@@ -415,7 +500,7 @@ namespace SneakHouse.Pcg
         {
             if (game.Phase != GameSession.ScreenState.Playing || game.player.IsHidden) return false;
             ModularPickup pickup = slots[SelectedSlot];
-            if (pickup == null) return false;
+            if (pickup == null) { game.Notify(EmptySlotNotes[SelectedSlot]); return false; }
             Transform player = game.player.transform;
             Vector3 requested = player.position + player.forward * .93f;
             if (!NavMesh.SamplePosition(requested, out NavMeshHit hit, .25f, NavMesh.AllAreas) ||
@@ -430,6 +515,7 @@ namespace SneakHouse.Pcg
             pickup.Root.SetActive(true);
             slots[SelectedSlot] = null;
             CarriedValue -= pickup.Value;
+            if (CarriedValue < Quota) quotaAnnounced = false;
             game.Telemetry?.LogEvent("LootDropped", hit.position, pickup.Label + ":" + pickup.Value);
             game.Notify("Dropped " + pickup.Label + ".");
             return true;
@@ -471,10 +557,11 @@ namespace SneakHouse.Pcg
 
         private bool IsExitPosition(Vector3 position) => (position - Layout.Exit).sqrMagnitude <= ExitRadius * ExitRadius;
 
-        internal void RecordResult(string reason, bool caught)
+        internal void RecordResult(string reason, RunOutcome outcome)
         {
             ResultReason = reason;
-            WasCaught = caught;
+            Outcome = outcome;
+            WasCaught = outcome == RunOutcome.Died && game.LastAttacker != null;
             confirmUntil = 0;
         }
 

@@ -6,7 +6,8 @@ using System.Text;
 namespace SneakHouse.Pcg
 {
     // Pure geometry audit of an EstatePlan: every room edge is either a legal, matched opening or covered by
-    // a collider-bearing wall; floors, roof, grounds and the annex enclosure are complete; and a raster walk
+    // a collider-bearing wall; floors and roof cover every room exactly (roof seated on the wall tops), grounds,
+    // porch rails and the annex enclosure are complete; and a raster walk
     // with the player and guard radii reaches every room, door, annex landing and study approach.
     // No Unity types, so the Mono rules runner checks hundreds of seeds per change.
     public sealed class CoverageReport
@@ -48,6 +49,7 @@ namespace SneakHouse.Pcg
         public const string FloorGap = "floor-gap";
         public const string RoofGap = "roof-gap";
         public const string RoofOverlap = "roof-overlap";
+        public const string PorchOpenSide = "porch-open-side";
         public const string ExteriorNotch = "exterior-notch";
         public const string GroundMissing = "ground-missing";
         public const string AnnexOverlap = "annex-overlap";
@@ -92,6 +94,7 @@ namespace SneakHouse.Pcg
             CheckRoof(plan, report);
             CheckNotches(plan, solids, report);
             CheckGround(plan, report);
+            CheckPorchRails(plan, report);
             CheckAnnex(plan, report);
             var furniture = new List<WallFootprint>();
             var approaches = new List<(int Room, float X, float Z)>();
@@ -105,7 +108,7 @@ namespace SneakHouse.Pcg
             var blockers = new List<PlanRect>();
             foreach (WallFootprint f in furniture) blockers.Add(plan.FootprintRect(f));
             if (storyCollision)
-                foreach (WallFootprint f in storySolids) blockers.Add(plan.FootprintRect(f));
+                foreach (PlanBox b in plan.StoryBoxes()) blockers.Add(PlanRect.MinMax(b.MinX, b.MinZ, b.MaxX, b.MaxZ));
             if (extraBlockers != null) blockers.AddRange(extraBlockers);
             Traverse(plan, solids, blockers, approaches, PlayerRadius, "player", report);
             Traverse(plan, solids, blockers, null, AgentRadius, "guard", report);
@@ -232,49 +235,70 @@ namespace SneakHouse.Pcg
             var floors = new List<PlanBox>();
             foreach (PlanBox piece in plan.Shell)
                 if (piece.Kind == PlanPieceKind.Floor || piece.Kind == PlanPieceKind.Porch) floors.Add(piece);
+            floors.RemoveAll(b => Math.Abs(b.MaxY) >= Tolerance);
             for (int i = 0; i < plan.Rooms.Length; i++)
-                if (!RectCovered(plan.Rooms[i], floors, 0f, true))
-                    report.Add(FloorGap, "seed " + plan.Seed + " room " + i);
-            if (!RectCovered(plan.PorchRect, floors, 0f, true)) report.Add(FloorGap, "seed " + plan.Seed + " porch");
+            {
+                string gap = Uncovered(plan.Rooms[i], floors);
+                if (gap != null) report.Add(FloorGap, "seed " + plan.Seed + " room " + i + " floor open at " + gap);
+            }
+            string porchGap = Uncovered(plan.PorchRect, floors);
+            if (porchGap != null) report.Add(FloorGap, "seed " + plan.Seed + " porch floor open at " + porchGap);
         }
 
-        // Is the rect covered by the union of boxes? top: required top height (floor) or minimum bottom (roof).
-        private static bool RectCovered(PlanRect rect, List<PlanBox> boxes, float height, bool floor)
+        // Exact cover test: is the rect inside the union of the boxes' x/z footprints? Returns the first uncovered
+        // patch, or null. The rect is cut into x slabs at every box edge; inside one slab each box either spans it
+        // completely or not at all, so the slab is covered exactly when the z intervals of its spanning boxes are.
+        // A slit wider than Tolerance (2 mm) anywhere is found; there is no sampling lattice to slip between.
+        internal static string Uncovered(PlanRect rect, List<PlanBox> boxes)
         {
-            // Sample on a 5 cm lattice (offset from the edges) against only the boxes that touch the rect.
-            const float step = .05f;
-            var near = new List<PlanBox>();
+            var cuts = new List<float> { rect.X, rect.XMax };
             foreach (PlanBox b in boxes)
             {
-                if (b.MaxX < rect.X || b.MinX > rect.XMax || b.MaxZ < rect.Z || b.MinZ > rect.ZMax) continue;
-                if (floor ? Math.Abs(b.MaxY - height) < Tolerance : b.MinY >= height - Tolerance) near.Add(b);
+                if (b.MaxX <= rect.X || b.MinX >= rect.XMax || b.MaxZ <= rect.Z || b.MinZ >= rect.ZMax) continue;
+                if (b.MinX > rect.X) cuts.Add(b.MinX);
+                if (b.MaxX < rect.XMax) cuts.Add(b.MaxX);
             }
-            int last = -1;
-            for (float x = rect.X + step * .5f; x < rect.XMax; x += step)
-            for (float z = rect.Z + step * .5f; z < rect.ZMax; z += step)
+            cuts.Sort();
+            var spans = new List<(float A, float B)>();
+            for (int i = 0; i + 1 < cuts.Count; i++)
             {
-                if (last >= 0 && Inside(near[last], x, z)) continue;
-                last = -1;
-                for (int i = 0; i < near.Count; i++)
-                    if (Inside(near[i], x, z)) { last = i; break; }
-                if (last < 0) return false;
+                float x0 = cuts[i], x1 = cuts[i + 1];
+                if (x1 - x0 <= 0f) continue;
+                spans.Clear();
+                foreach (PlanBox b in boxes)
+                    if (b.MinX <= x0 + Tolerance && b.MaxX >= x1 - Tolerance) spans.Add((b.MinZ, b.MaxZ));
+                List<(float A, float B)> gaps = Uncovered(spans, rect.Z, rect.ZMax);
+                // A slab no wider than the tolerance is a seam between two boxes, not a hole.
+                if (gaps.Count == 0 || x1 - x0 <= Tolerance) continue;
+                return string.Format(CultureInfo.InvariantCulture, "x {0:F3}..{1:F3} z {2:F3}..{3:F3}",
+                    x0, x1, gaps[0].A, gaps[0].B);
             }
-            return true;
+            return null;
         }
-
-        private static bool Inside(PlanBox b, float x, float z) =>
-            x >= b.MinX - Tolerance && x <= b.MaxX + Tolerance && z >= b.MinZ - Tolerance && z <= b.MaxZ + Tolerance;
 
         private static void CheckRoof(EstatePlan plan, CoverageReport report)
         {
             var roofs = new List<PlanBox>();
+            var seated = new List<PlanBox>();
             foreach (PlanBox piece in plan.Envelope)
-                if (piece.Kind == PlanPieceKind.Roof) roofs.Add(piece);
+            {
+                if (piece.Kind != PlanPieceKind.Roof) continue;
+                roofs.Add(piece);
+                // A slab only closes the house where it rests on the wall tops: any lift is an open band under it.
+                if (Math.Abs(piece.MinY - EstatePlan.WallHeight) < Tolerance && piece.SizeY >= EstatePlan.RoofThickness - Tolerance)
+                    seated.Add(piece);
+                else
+                    report.Add(RoofGap, string.Format(CultureInfo.InvariantCulture,
+                        "seed {0} roof slab of room {1} spans y {2:F3}..{3:F3}, not seated on the {4:F2} m wall tops",
+                        plan.Seed, piece.Room, piece.MinY, piece.MaxY, EstatePlan.WallHeight));
+            }
             for (int i = 0; i < plan.Rooms.Length; i++)
-                if (!RectCovered(plan.Rooms[i], roofs, EstatePlan.WallHeight, false))
-                    report.Add(RoofGap, "seed " + plan.Seed + " room " + i + " is open to the sky");
-            if (!RectCovered(plan.PorchRect, roofs, EstatePlan.WallHeight, false))
-                report.Add(RoofGap, "seed " + plan.Seed + " porch is open to the sky");
+            {
+                string gap = Uncovered(plan.Rooms[i], seated);
+                if (gap != null) report.Add(RoofGap, "seed " + plan.Seed + " room " + i + " is open to the sky at " + gap);
+            }
+            string porchGap = Uncovered(plan.PorchRect, seated);
+            if (porchGap != null) report.Add(RoofGap, "seed " + plan.Seed + " porch is open to the sky at " + porchGap);
             for (int a = 0; a < roofs.Count; a++)
             for (int b = a + 1; b < roofs.Count; b++)
             {
@@ -319,6 +343,34 @@ namespace SneakHouse.Pcg
             if (!covers) report.Add(GroundMissing, "seed " + plan.Seed + ": grounds do not reach 20 m past the house");
             if (g.MaxY >= -Tolerance || g.MaxY < -.1f)
                 report.Add(GroundMissing, "seed " + plan.Seed + ": grounds top must sit just under the floor tops");
+        }
+
+        // The porch's three outer edges (west, south, east) must each be closed by rails at least 0.95 m high
+        // standing on the porch within 0.25 m of the edge. A gap of 0.5 m lets the 0.58 m player capsule through.
+        private static void CheckPorchRails(EstatePlan plan, CoverageReport report)
+        {
+            PlanRect porch = plan.PorchRect;
+            const float band = .25f, minTop = .95f, passable = .5f;
+            var covered = new List<(float A, float B)>();
+            for (int edge = 0; edge < 3; edge++)
+            {
+                bool alongX = edge == 1;
+                float line = edge == 0 ? porch.X : edge == 1 ? porch.Z : porch.XMax;
+                float inward = edge == 2 ? -1f : 1f;
+                covered.Clear();
+                foreach (PlanBox rail in plan.PorchRails)
+                {
+                    float nMin = alongX ? rail.MinZ : rail.MinX, nMax = alongX ? rail.MaxZ : rail.MaxX;
+                    float bandMin = inward > 0f ? line - Tolerance : line - band, bandMax = inward > 0f ? line + band : line + Tolerance;
+                    if (nMax < bandMin || nMin > bandMax || rail.MinY > .1f || rail.MaxY < minTop) continue;
+                    covered.Add(alongX ? (rail.MinX, rail.MaxX) : (rail.MinZ, rail.MaxZ));
+                }
+                foreach (var gap in Uncovered(covered, alongX ? porch.X : porch.Z, alongX ? porch.XMax : porch.ZMax))
+                    if (gap.B - gap.A >= passable)
+                        report.Add(PorchOpenSide, string.Format(CultureInfo.InvariantCulture,
+                            "seed {0} porch {1} edge open over {2:F2}..{3:F2}", plan.Seed, edge == 0 ? "west" : edge == 1 ? "south" : "east",
+                            gap.A, gap.B));
+            }
         }
 
         // ----- Annex: placement, deck continuity, enclosure, slope -----
@@ -488,13 +540,11 @@ namespace SneakHouse.Pcg
                 for (int ix = x0; ix <= x1; ix++)
                 for (int iz = z0; iz <= z1; iz++) free[ix * h + iz] = true;
             }
-            // The porch rails and the landing parapets bound the open floor edges; everything outside is void.
+            // The porch rails (from the plan, as built) and the landing parapets bound the open floor edges;
+            // everything outside is void. CheckPorchRails proves the rails close the porch.
             var obstacles = new List<PlanRect>(blockers);
             foreach (PlanBox s in solids) obstacles.Add(PlanRect.MinMax(s.MinX, s.MinZ, s.MaxX, s.MaxZ));
-            PlanRect porch = plan.PorchRect;
-            obstacles.Add(PlanRect.MinMax(porch.X, porch.Z, porch.X + .19f, porch.ZMax));
-            obstacles.Add(PlanRect.MinMax(porch.XMax - .19f, porch.Z, porch.XMax, porch.ZMax));
-            obstacles.Add(PlanRect.MinMax(porch.X, porch.Z, porch.XMax, porch.Z + .19f));
+            foreach (PlanBox rail in plan.PorchRails) obstacles.Add(PlanRect.MinMax(rail.MinX, rail.MinZ, rail.MaxX, rail.MaxZ));
             foreach (PlanRect o in obstacles) Erode(free, w, h, minX, minZ, o, radius);
             // Cells outside the floors were never free, so the void bounds the walk without extra work.
             var reached = new bool[w * h];

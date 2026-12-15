@@ -14,7 +14,8 @@ namespace SneakHouse.Pcg
         CornerPost = 5,
         Roof = 6,
         Ground = 7,
-        StoryProxy = 8
+        StoryProxy = 8,
+        PorchRail = 9
     }
 
     // Axis-aligned box in grid-local metres (x right, y up, z forward). Y is the box centre.
@@ -49,7 +50,7 @@ namespace SneakHouse.Pcg
         private static readonly string[] Labels =
         {
             "Floor", "Wall", "Door side", "Door lintel", "Entrance porch", "Wall corner", "Estate roof",
-            "Estate grounds", "Story collision"
+            "Estate grounds", "Story collision", "Porch rail collision"
         };
     }
 
@@ -132,6 +133,8 @@ namespace SneakHouse.Pcg
         public const float GroundMargin = 30f;
         public const float GroundTop = -.03f;
         public const float CeilingHeight = 2.99f;
+        // Porch guard rails (ModularHouseArt.DressPorch draws them, FittingCollision gives them colliders).
+        public const float PorchRailHeight = 1.06f, PorchRailThickness = .18f, PorchRailInset = .01f;
 
         private static readonly int[] Dx = { 0, 1, 0, -1 };
         private static readonly int[] Dz = { 1, 0, -1, 0 };
@@ -154,6 +157,8 @@ namespace SneakHouse.Pcg
         public List<PlanBox> Shell { get; } = new List<PlanBox>();
         // Pieces created only for the selected house after its NavMesh exists (roof, grounds).
         public List<PlanBox> Envelope { get; } = new List<PlanBox>();
+        // Rails that close the porch's three outer edges. Collision proxies built before the NavMesh bake.
+        public List<PlanBox> PorchRails { get; } = new List<PlanBox>();
         private readonly Dictionary<long, int> lookup = new Dictionary<long, int>();
 
         public PlanDoor Door(int room, int direction) => Doors[room * 4 + direction];
@@ -237,6 +242,8 @@ namespace SneakHouse.Pcg
                 }
             }
             plan.Shell.Add(new PlanBox(PlanPieceKind.Porch, -1, -1, 0f, -.1f, -CellSize, CellSize, .2f, CellSize));
+            // The rails predate the hole fixes, so the before plan keeps them too.
+            plan.AddPorchRails();
             if (fixes)
             {
                 plan.AddCornerPosts();
@@ -330,6 +337,34 @@ namespace SneakHouse.Pcg
             float gx1 = Math.Max(Footprint.XMax, annex.XMax) + GroundMargin, gz1 = Math.Max(Footprint.ZMax, annex.ZMax) + GroundMargin;
             Envelope.Add(new PlanBox(PlanPieceKind.Ground, -1, -1, (gx0 + gx1) * .5f, GroundTop - .05f, (gz0 + gz1) * .5f,
                 gx1 - gx0, .1f, gz1 - gz0));
+        }
+
+        // Front rail along the porch's far edge, then a rail down each side; 1 cm inside the porch rect.
+        private void AddPorchRails()
+        {
+            PlanRect porch = PorchRect;
+            float y = PorchRailHeight * .5f, offset = PorchRailInset + PorchRailThickness * .5f;
+            PorchRails.Add(new PlanBox(PlanPieceKind.PorchRail, -1, 2, porch.CenterX, y, porch.Z + offset,
+                porch.Width, PorchRailHeight, PorchRailThickness));
+            for (int side = -1; side <= 1; side += 2)
+                PorchRails.Add(new PlanBox(PlanPieceKind.PorchRail, -1, side < 0 ? 3 : 1,
+                    side < 0 ? porch.X + offset : porch.XMax - offset, y, porch.CenterZ,
+                    PorchRailThickness, PorchRailHeight, porch.Depth));
+        }
+
+        // Story tableau collision proxies (one axis-aligned box per solid part), as ModularHouseArt builds them.
+        public List<PlanBox> StoryBoxes()
+        {
+            var boxes = new List<PlanBox>();
+            foreach (StoryPlacement story in Stories())
+                for (int part = 0; part < StorySolidCount(story.Story); part++)
+                {
+                    WallFootprint solid = StorySolid(story, part);
+                    PlanRect rect = FootprintRect(solid);
+                    boxes.Add(new PlanBox(PlanPieceKind.StoryProxy, story.Room, story.Wall, rect.CenterX, solid.Height * .5f,
+                        rect.CenterZ, rect.Width, solid.Height, rect.Depth));
+                }
+            return boxes;
         }
 
         // Annex transform: origin on the annex door centre, local +Z pointing out of the house.

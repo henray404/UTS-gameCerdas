@@ -17,8 +17,10 @@ namespace SneakHouse.EditorTools
         private const float SpawnSampleTolerance = .12f;
 
         // Unity -batchmode -executeMethod SneakHouse.EditorTools.ModularGridPreview.CheckCoverage
-        // Runs the pure EstateCoverage sweep, then instantiates a few houses and proves the generated cubes are
-        // exactly EstatePlan's pieces (positions, sizes, collider, layer), so the pure checker describes the game.
+        // Runs the pure EstateCoverage sweep, then instantiates a few houses and proves what Unity builds is exactly
+        // what the pure checker reasons about: shell cubes, roof and ground slabs (EstateEnvelope), annex parts
+        // (AnnexPlan, incl. pitch and the annex frame), porch-rail and story collision proxies (EstatePlan), each
+        // with position, size, rotation, collider and Architecture layer.
         [MenuItem("Sneak House/PCG/Check Estate Coverage")]
         public static void CheckCoverage()
         {
@@ -47,8 +49,10 @@ namespace SneakHouse.EditorTools
                 foreach (int seed in new[] { 0, 7, 42, 117 })
                 {
                     ModularGridView view = CreateGrid(scene, seed, 14);
+                    EstatePlan plan = view.Plan;
+                    int architecture = LayerMask.NameToLayer("Architecture");
                     Transform generated = view.transform.Find("Generated Modular Grid");
-                    List<PlanBox> shell = view.Plan.Shell;
+                    List<PlanBox> shell = plan.Shell;
                     for (int i = 0; i < shell.Count; i++)
                     {
                         Transform piece = generated.GetChild(i);
@@ -56,11 +60,68 @@ namespace SneakHouse.EditorTools
                         bool same = piece.name == box.Label &&
                             (piece.localPosition - new Vector3(box.X, box.Y, box.Z)).sqrMagnitude < 1e-8f &&
                             (piece.localScale - new Vector3(box.SizeX, box.SizeY, box.SizeZ)).sqrMagnitude < 1e-8f &&
-                            piece.TryGetComponent(out BoxCollider _) && piece.gameObject.layer == LayerMask.NameToLayer("Architecture");
+                            Quaternion.Angle(piece.localRotation, Quaternion.identity) < .01f &&
+                            piece.TryGetComponent(out BoxCollider _) && piece.gameObject.layer == architecture;
                         if (!same)
                         {
                             defects++;
                             Debug.LogError($"Seed {seed}: generated piece {i} '{piece.name}' differs from EstatePlan '{box.Label}'.");
+                        }
+                        compared++;
+                    }
+
+                    // Annex: the frame (door centre, quarter turns) and every AnnexPlan part, pitch included.
+                    Transform annex = view.Annex;
+                    PlanDoor annexDoor = plan.Door(plan.AnnexRoom, plan.AnnexWall);
+                    if ((annex.localPosition - new Vector3(annexDoor.X, 0f, annexDoor.Z)).sqrMagnitude > 1e-8f ||
+                        Quaternion.Angle(annex.localRotation, Quaternion.Euler(0f, plan.AnnexWall * 90f, 0f)) > .01f)
+                    {
+                        defects++;
+                        Debug.LogError($"Seed {seed}: annex frame differs from EstatePlan (door {plan.AnnexRoom}/{plan.AnnexWall}).");
+                    }
+                    List<AnnexPlan.Part> parts = AnnexPlan.Parts();
+                    for (int i = 0; i < parts.Count; i++)
+                    {
+                        AnnexPlan.Part part = parts[i];
+                        Transform piece = i < annex.childCount ? annex.GetChild(i) : null;
+                        plan.AnnexToPlan(part.X, part.Z, out float px, out float pz);
+                        bool same = piece != null && piece.name == part.Name &&
+                            (piece.localPosition - new Vector3(part.X, part.Y, part.Z)).sqrMagnitude < 1e-8f &&
+                            (piece.localScale - new Vector3(part.SizeX, part.SizeY, part.SizeZ)).sqrMagnitude < 1e-8f &&
+                            Quaternion.Angle(piece.localRotation, Quaternion.Euler(part.Pitch, 0f, 0f)) < .01f &&
+                            piece.TryGetComponent(out BoxCollider _) && piece.gameObject.layer == architecture &&
+                            piece.TryGetComponent(out MeshRenderer _) == part.Visible;
+                        Vector3 inGrid = view.transform.InverseTransformPoint(piece != null ? piece.position : Vector3.zero);
+                        same &= Mathf.Abs(inGrid.x - px) < 1e-3f && Mathf.Abs(inGrid.z - pz) < 1e-3f;
+                        if (!same)
+                        {
+                            defects++;
+                            Debug.LogError($"Seed {seed}: annex part {i} '{(piece != null ? piece.name : "missing")}' differs from AnnexPlan '{part.Name}'.");
+                        }
+                        compared++;
+                    }
+
+                    // Collision proxies built before the bake, then the envelope built after it.
+                    ModularHouseArt.FittingCollision(view, architecture);
+                    EstateEnvelope.Install(view, null, null);
+                    compared += CompareProxies(seed, view, generated.Find("Story collision"), plan.StoryBoxes(), ref defects);
+                    compared += CompareProxies(seed, view, generated.Find("Porch rail collision"), plan.PorchRails, ref defects);
+                    Transform envelope = view.transform.Find("Estate envelope");
+                    for (int i = 0; i < plan.Envelope.Count; i++)
+                    {
+                        PlanBox box = plan.Envelope[i];
+                        Transform piece = envelope != null && i < envelope.childCount ? envelope.GetChild(i) : null;
+                        bool same = piece != null && piece.name == box.Label &&
+                            (piece.localPosition - new Vector3(box.X, box.Y, box.Z)).sqrMagnitude < 1e-8f &&
+                            (piece.localScale - new Vector3(box.SizeX, box.SizeY, box.SizeZ)).sqrMagnitude < 1e-8f &&
+                            Quaternion.Angle(piece.localRotation, Quaternion.identity) < .01f &&
+                            piece.TryGetComponent(out BoxCollider _) && piece.gameObject.layer == architecture &&
+                            piece.TryGetComponent(out MeshRenderer renderer) &&
+                            (box.Kind != PlanPieceKind.Roof || renderer.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.On);
+                        if (!same)
+                        {
+                            defects++;
+                            Debug.LogError($"Seed {seed}: envelope piece {i} '{(piece != null ? piece.name : "missing")}' differs from EstatePlan '{box.Label}'.");
                         }
                         compared++;
                     }
@@ -75,6 +136,33 @@ namespace SneakHouse.EditorTools
             string summary = $"Estate coverage: {houses} pure houses, {compared} instantiated pieces compared, {defects} defects.";
             if (defects == 0) Debug.Log(summary);
             else throw new InvalidOperationException(summary);
+        }
+
+        // Collider boxes (proxies carry a BoxCollider sized in local space on an unscaled, unrotated transform).
+        private static int CompareProxies(int seed, ModularGridView view, Transform root, List<PlanBox> boxes, ref int defects)
+        {
+            int architecture = LayerMask.NameToLayer("Architecture");
+            for (int i = 0; i < boxes.Count; i++)
+            {
+                PlanBox box = boxes[i];
+                Transform piece = root != null && i < root.childCount ? root.GetChild(i) : null;
+                bool same = piece != null && piece.TryGetComponent(out BoxCollider collider) &&
+                    piece.gameObject.layer == architecture &&
+                    Quaternion.Angle(Quaternion.Inverse(view.transform.rotation) * piece.rotation, Quaternion.identity) < .01f &&
+                    (view.transform.InverseTransformPoint(piece.TransformPoint(collider.center)) - new Vector3(box.X, box.Y, box.Z)).sqrMagnitude < 1e-6f &&
+                    (Vector3.Scale(collider.size, piece.lossyScale) - new Vector3(box.SizeX, box.SizeY, box.SizeZ)).sqrMagnitude < 1e-6f;
+                if (!same)
+                {
+                    defects++;
+                    Debug.LogError($"Seed {seed}: {box.Label} {i} '{(piece != null ? piece.name : "missing")}' differs from EstatePlan.");
+                }
+            }
+            if (root == null || root.childCount != boxes.Count)
+            {
+                defects++;
+                Debug.LogError($"Seed {seed}: {(root != null ? root.name : "proxy root")} has {(root != null ? root.childCount : 0)} boxes, EstatePlan {boxes.Count}.");
+            }
+            return boxes.Count;
         }
 
         [MenuItem("Sneak House/PCG/Open Modular Grid Preview")]

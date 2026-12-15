@@ -28,6 +28,39 @@ namespace SneakHouse
                 : "ADAPTATION (OFF — player choice)";
         }
 
+        // F2 DDA block shared by Campaign (DrawDdaPanel) and the Endless F2 panel (ExpeditionUI):
+        // input -> D before/after -> effective parameters + reason of the last update, and a live preview.
+        public static string DdaStatusText(GameSession game)
+        {
+            var sb = new StringBuilder();
+            sb.AppendFormat(CultureInfo.InvariantCulture, "[DDA] {0} | D {1:0.00} S {2:0.00} | loss streak {3} | runs {4}\n",
+                AdaptiveDdaController.OverrideMode != DdaOverrideMode.Auto ? "F3 " + AdaptiveDdaController.OverrideMode
+                    : AdaptiveDdaController.DdaEnabled ? "Auto" : "Off",
+                game != null ? game.ActiveDifficulty.D : AdaptiveDdaController.CurrentD, AdaptiveDdaController.CurrentSkill,
+                AdaptiveDdaController.LossStreak, AdaptiveDdaController.MissionCount);
+            if (game != null && game.Expedition != null)
+            {
+                int day = game.Expedition.Day;
+                float curve = EndlessDifficulty.DayCurve(day);
+                sb.AppendFormat(CultureInfo.InvariantCulture,
+                    "Day {0}: route target {1:0.00} (day curve {2:0.00} {3:+0.00;-0.00;+0.00} DDA), used {4:0.00}, spawn >= {5:0.0} m\n",
+                    day, AdaptiveDdaController.EndlessLayoutTarget(day), curve,
+                    AdaptiveDdaController.EndlessLayoutTarget(day) - curve, game.Expedition.TargetDifficulty,
+                    AdaptiveDdaController.EndlessSpawnDistance);
+            }
+            DdaExplanation last = AdaptiveDdaController.LastExplanation;
+            sb.Append("Last update: ").Append(last != null ? last.ToDebugText() : "none this session").Append('\n');
+            PlayerPerformanceTracker tr = game != null ? game.PerformanceTracker : null;
+            if (tr != null && game.Phase == GameSession.ScreenState.Playing)
+            {
+                DdaStep preview = AdaptiveDdaController.Preview(tr.BuildSnapshot(true, false));
+                if (preview != null)
+                    sb.AppendFormat(CultureInfo.InvariantCulture, "If you walked out now: score {0:0.00} (weight {1:0.00}) -> D {2:0.00}->{3:0.00}, {4}\n",
+                        preview.Score, preview.Evidence, preview.DBefore, preview.DAfter, DdaExplain.RuleLabel(preview.Rule));
+            }
+            return sb.ToString();
+        }
+
         public static void DrawGuardCards(GameSession game, GUIStyle small)
         {
             if (game == null || small == null) return;
@@ -119,6 +152,8 @@ namespace SneakHouse
                 "Flags: HideChk={0} Hunter(D>=.6)={1} Lamp x{2:0.00} Ambush={3} | ResPatrol>={4:0.0}m\n",
                 prof.ChecksNearbyHiding, prof.InterceptorRole || (tr != null && tr.RubberBand.PressureHunterActive),
                 prof.LampNoticeMul, prof.AmbushUnclaimedLoot, prof.ResourceMinPatrolDistance);
+
+            sb.Append(DdaStatusText(game));
 
             if (tr != null)
             {

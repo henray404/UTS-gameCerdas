@@ -50,11 +50,13 @@ public static class DdaRulesTests
         Check(DifficultyDirector.Next(.5f, .57f).D == .5f, "Dalam zona (+.07) tetap");
         Check(DifficultyDirector.Next(.5f, .43f).D == .5f, "Dalam zona (-.07) tetap");
         Check(Near(DifficultyDirector.Next(.5f, .59f).D, .59f), "Di luar zona naik ke target");
-        Check(Near(DifficultyDirector.Next(.5f, .9f).D, .65f), "Naik dibatasi +.15");
+        // Naik pelan (+.10), turun cepat (-.15): satu run bagus tidak melompatkan D (AUDIT P2-2).
+        Check(Near(DifficultyDirector.Next(.5f, .9f).D, .60f), "Naik dibatasi +.10");
         Check(Near(DifficultyDirector.Next(.5f, .1f).D, .35f), "Turun dibatasi -.15");
-        Check(DifficultyDirector.Next(.5f, .9f).Reason.StartsWith("Naik"), "Alasan naik");
-        Check(DifficultyDirector.Next(.5f, .1f).Reason.StartsWith("Turun"), "Alasan turun");
-        Check(DifficultyDirector.Next(.5f, .55f).Reason.StartsWith("Tetap"), "Alasan tetap");
+        // Alasan ditampilkan di Results/F2 (UI berbahasa Inggris).
+        Check(DifficultyDirector.Next(.5f, .9f).Reason.StartsWith("Harder"), "Alasan naik");
+        Check(DifficultyDirector.Next(.5f, .1f).Reason.StartsWith("Easier"), "Alasan turun");
+        Check(DifficultyDirector.Next(.5f, .55f).Reason.StartsWith("Hold"), "Alasan tetap");
 
         // Batas .1 dan .95 tidak terlewati walau berulang.
         float d = DifficultyDirector.InitialD;

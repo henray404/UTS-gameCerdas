@@ -11,8 +11,9 @@ namespace SneakHouse.Pcg
         internal const int MaxMonsters = 4;
         // Day 1 teaches one readable threat: the Warden (roster id "bogo") when the roster has it.
         internal const string IntroMonsterId = "bogo";
-        // Later days escalate through count, quota, rooms and pacing, never a faster chase.
-        internal const float MaxChaseSpeed = 2.75f;
+        // Later days escalate through count, quota, rooms and pacing, not chase speed. The chase band sits above the
+        // player's walk (2.6 m/s) so a seen player must sprint or break sight, and below the sprint (4.2 m/s).
+        internal const float MinChaseSpeed = 3.2f, MaxChaseSpeed = 3.6f;
 
         internal static int LootValue(int depth) => 24 + 6 * Math.Min(depth, 6);
         internal static int Quota(int day) => 96 + 12 * (Math.Min(day, 5) - 1);
@@ -53,6 +54,6 @@ namespace SneakHouse.Pcg
         // Campaign tuning row used for monster perception on this day (1-based, at most 6).
         internal static int TuningLevel(int day) => Math.Max(1, Math.Min(6, day + (day < 6 ? 1 : 0)));
 
-        internal static float ChaseSpeed(float tunedSpeed) => Math.Min(tunedSpeed, MaxChaseSpeed);
+        internal static float ChaseSpeed(float tunedSpeed) => Math.Max(MinChaseSpeed, Math.Min(tunedSpeed, MaxChaseSpeed));
     }
 }

@@ -56,6 +56,11 @@ namespace SneakHouse
         // its back is never free. Kept below AttackRangeMeters so sneaking past behind a guard still works.
         public const float ContactRangeMeters = .90f;
         public const float AttackTelegraphSec = .45f;
+        // Chase pressure: level speeds (2.35..3.05 m/s) were below the player's walk (2.6 m/s), so a walking
+        // player could never be caught. The bonus puts every chase above walking and below sprinting (4.2 m/s).
+        public const float ChaseBonusMps = .8f, MinChaseMemorySec = 2.0f;
+        public static float ReactiveChaseSpeed(float levelSpeed) => levelSpeed + ChaseBonusMps;
+        public static float ReactiveLoseSight(float levelSeconds) => Math.Max(levelSeconds, MinChaseMemorySec);
         public const float DecoyRadiusMeters = 4.0f;
         public const float DecoyMemoryHorizonSec = 90f;
         // An interceptor waits on the route to the exit, never on top of it, and not twice in a row.

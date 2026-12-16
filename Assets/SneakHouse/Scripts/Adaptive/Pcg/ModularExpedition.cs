@@ -281,8 +281,8 @@ namespace SneakHouse.Pcg
                 weights[character] = 0f;
                 GuardBrain guard = game.guards[i];
                 GameSession.ConfigureGuard(guard, tuning, profile);
-                // Days escalate through count, quota and pacing, not a faster chase.
-                guard.chaseSpeed = ExpeditionRules.ChaseSpeed(guard.chaseSpeed);
+                // Days escalate through count, quota and pacing; the chase stays in one band above walking pace.
+                if (!HunterDecision.Looping) guard.chaseSpeed = ExpeditionRules.ChaseSpeed(guard.chaseSpeed);
                 GuardEncounter.SetCharacter(guard, roster[character]);
                 threats[i] = guard.characterName;
                 guard.patrolZone = "Modular House";

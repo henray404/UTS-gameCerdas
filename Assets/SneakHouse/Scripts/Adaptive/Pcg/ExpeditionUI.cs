@@ -18,7 +18,8 @@ namespace SneakHouse
         private readonly MenuFocus focus = new MenuFocus();
         private Vector2 reportScroll;
         private readonly HudText quotaLine = new HudText(), dayLine = new HudText(), lightLine = new HudText(),
-            sanityLine = new HudText(), cansLine = new HudText(), shortLine = new HudText();
+            sanityLine = new HudText(), cansLine = new HudText(), shortLine = new HudText(),
+            findLine = new HudText(), escapeLine = new HudText(), exitMarkerLine = new HudText();
         private static readonly string[] SlotNumbers = { "1", "2", "3", "4", "5", "6", "7", "8" };
         private GameSession.ScreenState focusScreen = (GameSession.ScreenState)(-1);
         private int activate = -1;
@@ -317,9 +318,15 @@ namespace SneakHouse
             PlayerStamina stamina = game.player.Stamina;
             bool tired = stamina != null && stamina.Normalized < 1f;
 
-            // Optional rite card: measured first so the layout can reserve its height.
-            string riteText = null;
-            float objectiveHeight = 0, objectiveWidth = HudLayout.ObjectiveWidthFor(width);
+            // Goal card, always on: what to do right now. The optional rite rides underneath when the day has one.
+            // Measured first so the layout can reserve its height.
+            float objectiveWidth = HudLayout.ObjectiveWidthFor(width), inner = objectiveWidth - 28;
+            // The head carries the number; the body explains it, unless the rite needs the room.
+            string goalHead = canExtract
+                ? escapeLine.Get(ExitMeters(run), n => "Get out  ·  porch " + n + " m")
+                : findLine.Get(Mathf.Max(0, run.Quota - run.CarriedValue), n => "Find relics  ·  " + n + " to go");
+            string goalBody = canExtract ? GoalEscapeBody : GoalFindBody;
+            string riteHead = null, riteText = null;
             if (run.HasRite)
             {
                 if (riteHeading == null)
@@ -327,10 +334,13 @@ namespace SneakHouse
                     riteHeading = "Optional rite  ·  " + run.ObjectiveTitle;
                     riteDoneLine = run.ObjectiveTitle + " complete  +" + ExpeditionLoop.RiteBonus + " marks";
                 }
+                riteHead = run.RiteDone ? riteDoneLine : riteHeading;
                 riteText = run.RiteDone ? null : run.ObjectiveHint;
-                measure.text = riteText;
-                objectiveHeight = 44 + (riteText == null ? 0 : quiet.CalcHeight(measure, objectiveWidth - 28) + 8);
             }
+            measure.text = riteHead == null ? goalBody : riteText;
+            float goalHeight = riteHead == null ? quiet.CalcHeight(measure, inner) : 0;
+            float riteTextHeight = riteText == null ? 0 : quiet.CalcHeight(measure, inner);
+            float objectiveHeight = 36 + (riteHead == null ? goalHeight + 6 : 30 + riteTextHeight + 2);
 
             // Contextual prompt under the crosshair.
             GUIStyle promptStyle = prompt;
@@ -356,17 +366,61 @@ namespace SneakHouse
                 promptW, promptH, noticeW, noticeH, captionW, captionH);
 
             StatusPanel(run, stamina, tired, canExtract);
-            if (run.HasRite)
             {
                 Rect box = R(hud.Objective);
                 LowPolyUI.Fill(box, Shade);
-                GUI.Label(new Rect(box.x + 14, box.y + 6, box.width - 28, 34), run.RiteDone ? riteDoneLine : riteHeading, header);
-                if (riteText != null) GUI.Label(new Rect(box.x + 14, box.y + 42, box.width - 28, box.height - 46), riteText, LeftStyle(quiet));
+                GUI.Label(new Rect(box.x + 14, box.y + 2, box.width - 28, 34), goalHead, header);
+                if (riteHead == null)
+                    GUI.Label(new Rect(box.x + 14, box.y + 36, box.width - 28, box.yMax - box.y - 38), goalBody, LeftStyle(quiet));
+                else
+                {
+                    GUI.Label(new Rect(box.x + 14, box.y + 36, box.width - 28, 30), riteHead, LeftStyle(quiet));
+                    if (riteText != null)
+                        GUI.Label(new Rect(box.x + 14, box.y + 66, box.width - 28, box.yMax - box.y - 66), riteText, LeftStyle(quiet));
+                }
             }
+            if (canExtract) ExitMarker(run, width, height);
             if (hint != null) Banner(hud.Prompt, hint, promptStyle);
             if (notice != null) Banner(hud.Notice, notice, noticeStyle);
             if (caption != null) Banner(hud.Caption, caption, captionStyle);
             Slots(run);
+        }
+
+        private const string GoalFindBody = "[E] takes a relic. With the quota, walk back to the porch lantern.";
+        private const string GoalEscapeBody = "Quota met. Press E at the porch lantern to extract, or take more for bonus marks.";
+
+        private int ExitMeters(ModularExpedition run) => run.Layout == null ? 0
+            : Mathf.RoundToInt(Vector3.Distance(game.player.transform.position, run.Layout.Exit));
+
+        // Once the quota is met, a badge points at the porch lantern: on screen when visible, at the edge otherwise.
+        private void ExitMarker(ModularExpedition run, float width, float height)
+        {
+            Camera view = Camera.main;
+            if (view == null || run.Layout == null || run.AtExit) return;
+            float scale = Screen.width / Mathf.Max(1f, width);
+            Vector3 point = view.WorldToScreenPoint(run.Layout.Exit + Vector3.up * 1.6f);
+            bool behind = point.z <= 0;
+            float x = point.x / scale, y = (Screen.height - point.y) / scale;
+            if (behind) { x = width - x; y = height - y; }
+            const float halfW = 120, halfH = 22;
+            Vector2 centre = new Vector2(width * .5f, height * .5f);
+            Vector2 at = new Vector2(x, y);
+            bool visible = !behind && x >= halfW && x <= width - halfW && y >= halfH && y <= height - halfH;
+            if (!visible)
+            {
+                Vector2 direction = at - centre;
+                if (direction.sqrMagnitude < .001f) direction = Vector2.up;
+                float reach = Mathf.Min((width * .5f - halfW - 16) / Mathf.Max(.001f, Mathf.Abs(direction.x)),
+                    (height * .5f - halfH - 16) / Mathf.Max(.001f, Mathf.Abs(direction.y)));
+                at = centre + direction * reach;
+            }
+            Rect badge = new Rect(at.x - halfW, at.y - halfH, halfW * 2, halfH * 2);
+            // Stay clear of the status panel and goal card in the top corners.
+            Rect status = R(hud.Status), goal = R(hud.Objective);
+            if (badge.Overlaps(status) || badge.Overlaps(goal)) badge.y = Mathf.Max(status.yMax, goal.yMax) + 8;
+            LowPolyUI.Fill(badge, Shade);
+            Frame(badge, LowPolyUI.Green, 2);
+            GUI.Label(badge, exitMarkerLine.Get(ExitMeters(run), n => "Porch lantern  " + n + " m"), slot);
         }
 
         private string ContextPrompt(ModularExpedition run, bool atExit, bool canExtract, ref GUIStyle style)

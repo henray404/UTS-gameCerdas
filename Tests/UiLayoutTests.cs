@@ -45,7 +45,8 @@ public static class UiLayoutTests
                 for (int selected = 0; selected < 4; selected++)
                 {
                     // busy = longest real strings: two-line exit warning, two-line notice, a caption.
-                    hud.Compute(vw, vh, stamina, objective ? 112 : 0, items, selected,
+                    // objective = the tallest goal card (goal plus optional rite), clamped by the layout.
+                    hud.Compute(vw, vh, stamina, objective ? HudLayout.MaxObjectiveHeight : 0, items, selected,
                         busy ? 2400 : 300, busy ? 92 : 46, busy ? 2000 : 420, busy ? 84 : 46, busy ? 900 : 0, busy ? 76 : 0);
                     string where = $" at {sw}x{sh} state {state} slot {selected}";
                     UiBox[] boxes = { hud.Status, hud.Objective, hud.Prompt, hud.Notice, hud.Caption, hud.Cans,

@@ -172,6 +172,17 @@ public static class MonsterTacticsRulesTests
         Check(!SenseRules.SightPitchOk(3f, 1f), "a player one floor up and 1 m across is not seen through the floor");
         Check(!SenseRules.SightPitchOk(-3f, 2f), "a player one floor down and 2 m across is not seen through the floor");
         Check(SenseRules.SightPitchOk(.2f, 0f), "same-height targets are unaffected");
+        Check(SenseRules.PointBlank(2f, 10f, false), "a walking player 2 m in front is noticed at once");
+        Check(!SenseRules.PointBlank(2f, 10f, true) && SenseRules.PointBlank(1.2f, 10f, true), "a sneaking player must be closer");
+        Check(!SenseRules.PointBlank(1f, 90f, false), "point blank needs the front cone; a touch from the side only startles");
+        Check(SenseRules.ReactionMul(SenseRules.PointBlankMeters) == SenseRules.QuickNoticeMul &&
+            SenseRules.ReactionMul(SenseRules.QuickNoticeMeters) == 1f && SenseRules.ReactionMul(20f) == 1f,
+            "close sightings build suspicion faster; far ones keep the level's pace");
+        Check(SenseRules.ReactionMul(3f) > SenseRules.ReactionMul(5f), "the closer the player, the faster the reaction");
+        Check(MonsterTactics.ReactiveChaseSpeed(2.35f) > 2.6f && MonsterTactics.ReactiveChaseSpeed(3.05f) < 4.2f,
+            "every level's chase outpaces a walk but not a sprint");
+        Check(MonsterTactics.ReactiveLoseSight(.6f) == MonsterTactics.MinChaseMemorySec && MonsterTactics.ReactiveLoseSight(3f) == 3f,
+            "a chase survives a brief loss of sight");
         float open = SenseRules.HearingReach(6f, 1f, 1f, false, false, false);
         float wall = SenseRules.HearingReach(6f, 1f, 1f, false, true, false);
         float floor = SenseRules.HearingReach(6f, 1f, 1f, false, true, true);

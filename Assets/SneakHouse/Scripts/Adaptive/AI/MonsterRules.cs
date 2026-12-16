@@ -150,6 +150,18 @@ namespace SneakHouse
 
         // A player carrying a lit lamp is easier to make out once inside the monster's normal cone.
         public static float SightGainMul(bool lampOn) => lampOn ? LitSightMul : 1f;
+
+        // Reaction: a player right in front of a monster is noticed at once; a sneaking one only closer.
+        // Inside QuickNoticeMeters suspicion builds up to QuickNoticeMul faster; far away keeps the level's slow build.
+        public const float PointBlankMeters = 2.5f, SneakPointBlankMeters = 1.5f, QuickNoticeMeters = 6f, QuickNoticeMul = 2.5f;
+        public static bool PointBlank(float flatDistance, float bearingDeg, bool sneaking) =>
+            flatDistance <= (sneaking ? SneakPointBlankMeters : PointBlankMeters) && bearingDeg <= AttackRules.FrontHalfAngleDeg;
+        public static float ReactionMul(float flatDistance)
+        {
+            if (flatDistance >= QuickNoticeMeters) return 1f;
+            float t = Math.Max(0f, flatDistance - PointBlankMeters) / (QuickNoticeMeters - PointBlankMeters);
+            return QuickNoticeMul + (1f - QuickNoticeMul) * t;
+        }
     }
 
     public struct BeamGlance

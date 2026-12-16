@@ -209,9 +209,12 @@ namespace SneakHouse
             guard.fieldOfView = Mathf.Clamp(level.FieldOfView * fovMul, 30f, 180f);
             guard.searchDuration = level.SearchSeconds * searchMul;
             guard.suspicionRate = level.SuspicionRate * suspMul;
-            guard.chaseSpeed = level.ChaseSpeed;
+            // Outside RL lab loops a chasing monster outpaces a walking player and keeps chasing for a while after
+            // losing sight; only a sprint (stamina) or a broken line of sight shakes it.
+            bool reactive = !HunterDecision.Looping;
+            guard.chaseSpeed = reactive ? MonsterTactics.ReactiveChaseSpeed(level.ChaseSpeed) : level.ChaseSpeed;
             guard.hearingSuspicion = level.HearingSuspicion;
-            guard.loseSightSeconds = level.LoseSightSeconds;
+            guard.loseSightSeconds = reactive ? MonsterTactics.ReactiveLoseSight(level.LoseSightSeconds) : level.LoseSightSeconds;
             guard.idleMin = level.IdleMin;
             guard.idleMax = level.IdleMax;
             guard.idleChance = level.IdleChance;

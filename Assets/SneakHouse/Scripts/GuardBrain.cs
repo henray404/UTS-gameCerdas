@@ -27,6 +27,9 @@ namespace SneakHouse
         [Range(0, 1)] public float hearingSuspicion = .35f;
         [Min(.05f)] public float suspicionRate = .9f;
         [Min(0)] public float suspicionDecay = .65f;
+        // Shared by all monsters so a pack that spots the player at once raises one warning, not four.
+        private const float SpottedNoticeGapSec = 8f;
+        private static float lastSpottedNotice = -100f;
         [Min(1)] public float chaseSpeed = 3.05f;
         [Min(.1f)] public float loseSightSeconds = .75f;
         public float searchDuration = 7;
@@ -188,8 +191,12 @@ namespace SneakHouse
                 if (sees)
                 {
                     float flatDistance = toPlayer.magnitude;
-                    Suspicion = Mathf.Min(1, Suspicion + delta * rubberSuspicion * SenseRules.SightGainMul(lampOn) * CampaignLevel.SuspicionGain(
+                    // RL lab loops keep the original build-up so results stay comparable with earlier runs.
+                    bool reactive = !HunterDecision.Looping;
+                    float reaction = reactive ? SenseRules.ReactionMul(flatDistance) : 1f;
+                    Suspicion = Mathf.Min(1, Suspicion + delta * rubberSuspicion * reaction * SenseRules.SightGainMul(lampOn) * CampaignLevel.SuspicionGain(
                         suspicionRate * (Idling ? .6f : 1f), player.Sneaking, flatDistance, visionDistance));
+                    if (reactive && SenseRules.PointBlank(flatDistance, bearing, player.Sneaking)) Suspicion = 1f;
                 }
                 else if (Suspicion < AttackRules.AlarmedSuspicion - .05f)
                 {
@@ -201,6 +208,11 @@ namespace SneakHouse
                 {
                     SetMode(Mode.Chase, now, sees ? "Saw intruder: suspicion full" : "Grabbed at by intruder");
                     game.Broadcast(this, LastKnownPosition, now);
+                    if (!HunterDecision.Looping && now - lastSpottedNotice > SpottedNoticeGapSec)
+                    {
+                        lastSpottedNotice = now;
+                        game.Notify(characterName + " sees you! Run, or break its line of sight.", NoticeLevel.Danger);
+                    }
                 }
             }
             else Suspicion = Mathf.Max(0, Suspicion - delta * suspicionDecay);

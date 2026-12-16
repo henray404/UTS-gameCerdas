@@ -211,7 +211,9 @@ public static class ExpeditionLoopTests
         Check(ExpeditionRules.LootArrivalDelay(1) >= 12f && ExpeditionRules.LootArrivalDelay(5) >= 6f,
             "First relic leaves time to reach cover");
         Check(ExpeditionRules.FirstArrival(1, .5f) > ExpeditionRules.FirstArrival(2, .5f), "Day 1 is the calmest");
-        Check(ExpeditionRules.ChaseSpeed(2.45f) == 2.45f, "Slow tunings are untouched");
+        Check(ExpeditionRules.ChaseSpeed(2.45f) == ExpeditionRules.MinChaseSpeed, "Slow tunings are raised to the chase floor");
+        Check(ExpeditionRules.MinChaseSpeed > 2.6f && ExpeditionRules.MaxChaseSpeed < 4.2f,
+            "A chase outpaces a walking player (2.6 m/s) but not a sprint (4.2 m/s)");
         Console.WriteLine("DAY CURVE: monsters d1..d7 = " + ExpeditionRules.MonsterCount(1, 0, 4) + "," +
             ExpeditionRules.MonsterCount(2, 0, 4) + "," + ExpeditionRules.MonsterCount(3, 0, 4) + "," +
             ExpeditionRules.MonsterCount(4, 0, 4) + "," + ExpeditionRules.MonsterCount(5, 0, 4) + "," +

@@ -48,6 +48,9 @@ namespace SneakHouse
         internal const float Margin = 22, Gap = 10, CanGap = 18;
         internal const float StatusWidth = 372, StatusHeight = 100, StaminaRow = 34;
         internal const float ObjectiveMaxWidth = 400;
+        // Goal card (always on): head + two-line body, or head + rite + two-line rite hint. Kept small so the
+        // persistent HUD stays within its screen-coverage budget (UiLayoutTests).
+        internal const float MaxObjectiveHeight = 128;
         internal const float SlotSize = 84, SlotGrow = 14, SlotLift = 6, CompactSlot = 54, CompactGrow = 10;
         internal const float CrosshairHalf = 48;
         internal const float PromptMaxWidth = 960, NoticeMaxWidth = 900;
@@ -65,7 +68,7 @@ namespace SneakHouse
             Status = new UiBox(Margin, Margin, StatusWidth, StatusHeight + (stamina ? StaminaRow : 0));
             float objectiveWidth = ObjectiveWidthFor(width);
             Objective = objectiveHeight > 0
-                ? new UiBox(width - Margin - objectiveWidth, Margin, objectiveWidth, Math.Min(160, objectiveHeight))
+                ? new UiBox(width - Margin - objectiveWidth, Margin, objectiveWidth, Math.Min(MaxObjectiveHeight, objectiveHeight))
                 : default;
             Crosshair = new UiBox(width / 2 - CrosshairHalf, height / 2 - CrosshairHalf, 2 * CrosshairHalf, 2 * CrosshairHalf);
 

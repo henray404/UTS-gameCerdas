@@ -205,33 +205,7 @@ Evaluasi tidak menulis tabel, jadi beberapa run boleh paralel (maksimal 6 proses
 | Arah game berubah ke kumpul-loot dengan kuota | Kontrak bersifat append-only; training ulang setelah loop kuota final |
 | Perubahan file bersama (`GuardBrain`, `PlayerMotor`, `GameSession`) | Kabari Anggota A dan B sebelum push |
 
-## 12. Prompt untuk agent di lab
-
-Salin blok berikut ke Claude Code di `dnp-lab-planck` setelah Fase 0 dan 1 selesai dan build sudah ada di `~/hollowhouse-rl/hollowhouse-rl-build.tgz`.
-
-```text
-Kamu bekerja di PC lab dnp-lab-planck (Manjaro x86_64, 12 core, 62 GB RAM, 2x RTX 2080 SUPER 8 GB). Akun ini dipakai bersama orang lain: kerjakan semuanya di ~/hollowhouse-rl, jangan ubah file di luar folder itu, pakai paling banyak 1 GPU (pilih yang paling kosong di nvidia-smi), sisakan minimal 2 core, dan jalankan proses panjang di tmux dengan nama sesi berawalan hh-. Jangan pernah meminta, mengetik, atau menyimpan password, token, atau kredensial.
-
-KONTEKS
-Proyek: Hollow House, game horor stealth first-person di Unity 6000.6, final project mata kuliah Game Cerdas. Repo: https://github.com/henray404/UTS-gameCerdas.git, branch fp_eas. Aku Anggota C (Enemy AI, ML, RL). Monster "The Hunter" (guards[0]) memakai RL untuk memilih 1 dari 6 aksi saat kehilangan jejak pemain: GoLastKnown, SweepSector, InterceptExit, AmbushTarget, CheckHidingSpot, GiveUp. FSM tetap mengatur Patrol/Chase; NavMesh menjalankan aksi. Lawan training adalah ThiefBot (bot pemain berbasis aturan). Reward: +1 tangkap, -1 pemain lolos, +0.2 melihat lagi, +0.3/-0.02 cek tempat sembunyi, -0.001 per keputusan. Tahap A = Q-learning tabular 48 state x 6 aksi (sudah jalan: level 1, Hunter 46% vs FSM 36%, p=0.15). Tahap B = PPO lewat Unity ML-Agents 4.2.0 dengan 28 observasi + ray sensor, behavior name HunterGuard. Di mesin ini tidak ada Unity; kamu hanya menjalankan player build Linux yang sudah jadi.
-Baca dulu: repo/plans/rl-training-lab.md (rencana ini, bagian 6-9), repo/plans/rl-enemy-design.md, repo/ml/README.md.
-
-TUGAS
-1. Setup (bagian 6): clone repo ke ~/hollowhouse-rl/repo, buat venv Python 3.10.12 dengan uv, pasang trainer dari repo/ml/requirements.txt dengan repo/ml/build-constraints.txt, ekstrak build ke ~/hollowhouse-rl/HollowHouseRL, lalu smoke test 3 misi baseline. Berhenti dan laporkan kalau build gagal jalan; jangan coba memperbaiki kode C#.
-2. Q-learning (bagian 7): training -hunter-level random sampai 1500 episode, lalu ringkas dengan repo/ml/hunter_log_summary.py.
-3. PPO (bagian 8): pakai repo/ml/hunter_ppo.yaml, --num-envs 10 (turunkan kalau mesin sedang dipakai orang lain), pantau reward, distribusi aksi, dan durasi episode. Kalau reward tidak naik setelah 30k step, berhenti dan laporkan dengan grafik/angkanya; jangan mengubah reward atau kontrak.
-4. Evaluasi (bagian 9): level 1, 3, 6 x {baseline, eval, ppo-eval} x 350 misi, lalu bandingkan dengan --against.
-5. Tulis ml/results/summary.md: tabel catch rate per level x metode dengan 95% CI dan p-value, distribusi aksi, waktu training, state Q yang terkunjungi, catatan masalah. Klaim harus sesuai angka; selisih dengan p >= 0.05 ditulis "belum signifikan".
-6. Salin hunter_qtable.json dan HunterGuard.onnx terbaik ke repo/Assets/SneakHouse/Resources/Adaptive/, tambahkan CSV ke ml/results/, lalu commit dan push ke fp_eas. Jangan commit build, venv, log mentah, atau folder results ML-Agents.
-
-ATURAN
-- Yang boleh kamu ubah di repo: ml/, plans/rl-training-lab.md (bagian status), dan file hasil di Resources/Adaptive/. Jangan ubah kode C#, scene, atau prefab; kalau butuh perubahan kode, tulis usulannya di laporan.
-- Pesan commit satu baris, maksimal 72 karakter, imperatif (contoh: "add multi-level q-learning results"), tanpa body, tanpa baris Co-Authored-By.
-- Sebelum push, jalankan git pull --rebase; kalau ada konflik, berhenti dan laporkan.
-- Setiap selesai satu tugas, laporkan singkat: apa yang jalan, angka utama, file yang dihasilkan, dan perkiraan sisa waktu.
-```
-
-## 13. Status
+## 12. Status
 
 - [x] Fase 0: prasyarat (laptop)
 - [x] Fase 1: kode + build (`85992cf`, build v1 sha256 `b6afbd3a…`)

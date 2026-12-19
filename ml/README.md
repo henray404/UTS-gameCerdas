@@ -90,7 +90,7 @@ Pengaturan runner lewat env (semua opsional): `HH_GAME_ARGS` (default `-job-work
 
 ## Tahap B: training PPO
 
-Rencana lengkap training di PC lab, termasuk prompt untuk agent di sana: [`../plans/rl-training-lab.md`](../plans/rl-training-lab.md).
+Rencana lengkap training di PC lab: [`../plans/rl-training-lab.md`](../plans/rl-training-lab.md).
 
 Training panjang dijalankan di lab `dnp` lewat `gpurun` dengan build Linux headless, bukan di laptop. Untuk percobaan singkat dari editor, jalankan `mlagents-learn <config>.yaml --run-id <nama>` lalu tekan Play di Unity.
 

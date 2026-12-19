@@ -22,7 +22,7 @@ namespace SneakHouse
         {
             GameSession game = GameSession.Instance;
             if (voice == null && guard != null) voice = guard.GetComponent<MonsterVoice>();
-            bool active = voice == null && game != null && game.Phase == GameSession.ScreenState.Playing &&
+            bool active = !HunterDecision.Looping && voice == null && game != null && game.Phase == GameSession.ScreenState.Playing &&
                 atmosphere != null && atmosphere.isActiveAndEnabled && atmosphere.horrorEnabled &&
                 guard != null && guard.isActiveAndEnabled && guard.IsThreat;   // Chase, Attack and the Bull's Charge
             if (!active) { distance = 0; if (steps != null) steps.Stop(); return; }

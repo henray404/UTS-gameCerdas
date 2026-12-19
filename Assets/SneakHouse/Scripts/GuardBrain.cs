@@ -73,6 +73,14 @@ namespace SneakHouse
         // Signature details for audio captions (MonsterVoice): frozen at a noise to listen, or inspecting a hiding spot.
         internal bool Listening => listening;
         internal bool Inspecting => checkingSpot != null;
+        internal HidingSpot InspectionTarget => checkingSpot;
+        internal float InspectionProgress => Mathf.Clamp01((Time.time - checkSince) / Traits.InspectSec);
+        internal float ListenAge => Traits.ListenSec - (dwellUntil - Time.time);
+        internal bool HeadingLocked => State == Mode.Charge && headingLocked;
+        internal Vector3 LockedDirection => chargeDir;
+        internal float GhostPhase => SignatureRules.Ghost(glared, Time.time, glare);
+        internal bool Focused => CanSeePlayer && Suspicion > .08f &&
+            (!Touching || Sees(GameSession.Instance.player.transform.position));
         internal float StrikeProgress => WindingUp
             ? Mathf.Clamp01(1f - (attackWindupUntil - Time.time) / Windup) : 0f;
         // A resting guard sees a shorter, narrower cone and builds suspicion slowly.

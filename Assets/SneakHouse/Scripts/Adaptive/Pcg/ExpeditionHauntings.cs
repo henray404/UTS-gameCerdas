@@ -97,6 +97,69 @@ namespace SneakHouse.Pcg
             return hinge;
         }
 
+        private ParticleSystem haze;
+        private ParticleSystem.Particle[] wisps;
+        private Material mist;
+        private Texture2D falloff;
+
+        internal void GalleryFog(Camera camera, float strength)
+        {
+            if (strength <= 0 || camera == null || doors.Count == 0)
+            {
+                if (haze != null) haze.Clear();
+                return;
+            }
+            if (haze == null)
+            {
+                haze = new GameObject("Gallery mist").AddComponent<ParticleSystem>();
+                haze.transform.SetParent(transform, false);
+                haze.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                var main = haze.main;
+                main.playOnAwake = false;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                var emission = haze.emission;
+                emission.enabled = false;
+                falloff = new Texture2D(32, 32, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < 32; y++)
+                for (int x = 0; x < 32; x++)
+                {
+                    float a = Mathf.Clamp01(1 - new Vector2(x - 15.5f, y - 15.5f).sqrMagnitude / 225f);
+                    falloff.SetPixel(x, y, new Color(1, 1, 1, a * a));
+                }
+                falloff.Apply(false, true);
+                mist = new Material(Shader.Find("Sprites/Default")) { mainTexture = falloff };
+                haze.GetComponent<ParticleSystemRenderer>().sharedMaterial = mist;
+                wisps = new ParticleSystem.Particle[8];
+                haze.Play();
+            }
+            int count = 0;
+            foreach (Transform door in doors)
+            {
+                Vector3 offset = door.position - camera.transform.position;
+                float distance = offset.magnitude;
+                float alpha = strength * Mathf.InverseLerp(4, 7, distance) * Mathf.InverseLerp(15, 10, distance);
+                if (alpha <= 0 || Vector3.Dot(offset, camera.transform.forward) <= 0) continue;
+                for (int i = 0; i < 4; i++)
+                {
+                    float phase = i * 1.7f + Time.time * .24f;
+                    wisps[count++] = new ParticleSystem.Particle
+                    {
+                        position = door.position + new Vector3(.52f * Mathf.Sin(phase), .5f + .36f * i, .55f * Mathf.Cos(phase)),
+                        startSize = 2.1f, startColor = new Color(.25f, .31f, .4f, .046f * alpha),
+                        startLifetime = 1, remainingLifetime = 1
+                    };
+                }
+                if (count == wisps.Length) break;
+            }
+            haze.SetParticles(wisps, count);
+        }
+
+        private void OnDestroy()
+        {
+            if (mist != null) Destroy(mist);
+            if (falloff != null) Destroy(falloff);
+        }
+
         private void AddProp(Transform prop, float travel)
         {
             Vector3 offset = Vector3.forward * travel;
@@ -150,6 +213,8 @@ namespace SneakHouse.Pcg
             movingDoor = null;
         }
 
+        internal Vector3 ShiftPosition { get; private set; }
+
         internal bool TryShiftProp(Camera camera, int seed)
         {
             if (props.Count == 0) return false;
@@ -166,6 +231,7 @@ namespace SneakHouse.Pcg
                 prop.Prop.localPosition += prop.Shifted ? -prop.Offset : prop.Offset;
                 prop.Shifted = !prop.Shifted;
                 props[index] = prop;
+                ShiftPosition = prop.Prop.position;
                 return true;
             }
             return false;

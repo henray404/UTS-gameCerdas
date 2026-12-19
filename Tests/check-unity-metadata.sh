@@ -8,24 +8,24 @@ if [[ ! -d "$assets_dir" ]]; then
     exit 1
 fi
 
-declare -A seen=()
+# Use validated hex keys for indirect lookup on macOS Bash 3.2.
 checked=0
 errors=0
 while IFS= read -r -d '' metadata; do
     checked=$((checked + 1))
-    guid="$(awk '/^guid:[[:space:]]/ {print $2}' "$metadata")"
+    guid="$(awk '/^guid:[[:space:]]/ {print tolower($2)}' "$metadata")"
     if [[ ! "$guid" =~ ^[0-9a-fA-F]{32}$ ]]; then
         printf 'FAIL: %s has an invalid GUID (%s characters; expected 32 hexadecimal characters)\n' \
             "$metadata" "${#guid}" >&2
         errors=$((errors + 1))
         continue
     fi
-    guid="${guid,,}"
-    if [[ -n "${seen[$guid]+present}" ]]; then
-        printf 'FAIL: duplicate GUID in %s and %s\n' "${seen[$guid]}" "$metadata" >&2
+    key="seen_$guid"
+    if [[ -n "${!key-}" ]]; then
+        printf 'FAIL: duplicate GUID in %s and %s\n' "${!key}" "$metadata" >&2
         errors=$((errors + 1))
     else
-        seen[$guid]="$metadata"
+        printf -v "$key" '%s' "$metadata"
     fi
 done < <(rg --files --hidden --no-ignore -0 -g '*.meta' "$assets_dir")
 

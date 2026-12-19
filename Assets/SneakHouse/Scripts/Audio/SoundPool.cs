@@ -15,6 +15,7 @@ namespace SneakHouse
             internal AudioSource Source;
             internal AudioLowPassFilter Filter;
             internal CueDef Cue;
+            internal MonsterVoice Owner;
             internal float BaseGain;
             internal bool Blocked;
         }
@@ -102,7 +103,8 @@ namespace SneakHouse
         }
 
         // Plays a cue. Returns false when it is gated, inaudible at this distance (occlusion included) or out-ranked.
-        public bool Play(CueDef cue, Vector3 position, float extraDb = 0f, float pitch = 1f, bool caption = true)
+        public bool Play(CueDef cue, Vector3 position, float extraDb = 0f, float pitch = 1f, bool caption = true,
+            MonsterVoice owner = null, AudioClip recording = null)
         {
             if (cue == null || cue.Clips == null || cue.Clips.Length == 0 || paused) return false;
             bool blocked = false;
@@ -119,7 +121,7 @@ namespace SneakHouse
             if (cue.Cooldown > 0f && !Gate.TryPass(cue.Id, Time.time, cue.Cooldown)) return false;
             int previous = lastClip.TryGetValue(cue.Id, out int last) ? last : -1;
             int pick = AudioRules.NextClip(cue.Clips.Length, previous, random.NextDouble());
-            AudioClip clip = Clip(cue.Clips[pick]);
+            AudioClip clip = recording != null ? recording : Clip(cue.Clips[pick]);
             if (clip == null) return false;
             lastClip[cue.Id] = pick;
 
@@ -129,6 +131,7 @@ namespace SneakHouse
             Voice voice = voices[slot];
             voice.Source.Stop();
             voice.Cue = cue;
+            voice.Owner = owner;
             voice.BaseGain = AudioRules.DbToGain(cue.LevelDb + extraDb);
             voice.Blocked = blocked;
             AudioSource source = voice.Source;
@@ -143,6 +146,7 @@ namespace SneakHouse
             voice.Filter.enabled = blocked;
             voice.Filter.cutoffFrequency = AudioRules.OcclusionCutoff(blocked);
             source.volume = Volume(voice);
+            if (pitch < 0) source.timeSamples = clip.samples - 1;
             source.Play();
             busy[slot] = true;
             priority[slot] = cue.Priority;
@@ -152,6 +156,21 @@ namespace SneakHouse
                 foregroundUntil = Mathf.Max(foregroundUntil, Time.time + clip.length / Mathf.Max(.1f, Mathf.Abs(source.pitch)));
             if (caption) AudioCaptions.Raise(cue, position, Listener);
             return true;
+        }
+
+        // A pooled slot may have been stolen since the tell started.
+        internal void UpdateTell(MonsterVoice owner, CueDef cue = null, float pitch = 0)
+        {
+            foreach (Voice voice in voices)
+            {
+                if (voice.Owner != owner || (cue != null && voice.Cue != cue)) continue;
+                if (pitch != 0) voice.Source.pitch = pitch;
+                else
+                {
+                    voice.Source.Stop();
+                    voice.Owner = null;
+                }
+            }
         }
 
         private float Volume(Voice voice) =>

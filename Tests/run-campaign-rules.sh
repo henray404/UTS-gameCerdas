@@ -109,6 +109,7 @@ trap 'rm -rf -- "$test_dir"' EXIT
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/RL/HunterContract.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/MonsterTactics.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/MonsterRules.cs" \
+    "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/SignatureRules.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/SoundPropagation.cs" \
     "$project_dir/Assets/SneakHouse/Scripts/Adaptive/AI/MonsterFieldNotes.cs" \
     "$project_dir/Tests/MonsterTacticsRulesTests.cs"

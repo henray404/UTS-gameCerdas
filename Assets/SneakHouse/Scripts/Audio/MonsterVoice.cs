@@ -14,6 +14,27 @@ namespace SneakHouse
         private float nextRepeat, stride;
         private string lastSignature;
         private CueDef stepCue;
+        private bool locked, focused, glaring;
+        private int beat;
+        private float lastStrike;
+        private static CueDef Tell(string id, string path, string caption, float db = -8f) =>
+            new CueDef(id, new[] { path }, CueRole.Info, AudioBus.Sfx, db, 1.5f, 12f, 0, caption);
+
+        private static readonly CueDef Keys = Tell("keys", "estate-latch", "Warden locks on");
+        internal static bool AudibleClick(Vector3 position)
+        {
+            var pool = SoundPool.Active;
+            if (pool == null || pool.Listener == null) return false;
+            Vector3 mouth = position + Vector3.up * 1.4f;
+            return Vector3.Distance(pool.Listener.position, mouth) < AudioRules.AudibleRange(Click.MaxDistance, pool.Blocked(mouth));
+        }
+
+        private static readonly CueDef Click = Tell("click", "Steps/monster-skitter-0", "Hare listening");
+        private static readonly CueDef Sniff = Tell("sniff", "Monsters/bull-idle-0", "Crawler inspecting");
+        private static readonly CueDef Scratch = Tell("scratch", "Scares/scrape", "Claws scrape");
+        private static readonly CueDef Snap = Tell("snap", "Steps/wood-0", "Glutton snaps its jaws");
+        private static readonly CueDef Hammer = Tell("hammer", "Steps/monster-heavy-1", "Bull heading locked", -2);
+        private static readonly CueDef Breath = Tell("reverse", "Monsters/hollow-windup-0", "Hollow Man recoils");
         private readonly System.Random random = new System.Random();
         private readonly CueGate softCues = new CueGate();
         private static int voices;
@@ -94,7 +115,11 @@ namespace SneakHouse
 
         private void LateUpdate()
         {
-            if (HunterDecision.Looping) return;
+            if (HunterDecision.Looping || !guard.isActiveAndEnabled)
+            {
+                ResetTells();
+                return;
+            }
             GameSession game = GameSession.Instance;
             SoundPool pool = SoundPool.Active;
             if (game == null || pool == null || game.Phase != GameSession.ScreenState.Playing) return;
@@ -110,6 +135,13 @@ namespace SneakHouse
 
             MonsterSoundState next = Observe();
             float now = Time.time;
+            if (Signature(pool))
+            {
+                state = next;
+                nextRepeat = now + 3;
+                stride = 0;
+                return;
+            }
             // Hare listening / a monster inspecting a hiding spot: one labelled cue when the signature starts.
             string signature = guard.Cue == MonsterCue.Signature
                 ? AudioRules.SignatureCaption(kind, guard.Listening, guard.Inspecting) : null;
@@ -148,7 +180,84 @@ namespace SneakHouse
             if (stride < StrideFor(kind)) return;
             stride = 0f;
             float pitch = AudioRules.MonsterStepPitch(kind) * (.96f + .08f * (float)random.NextDouble());
-            if (pool.Play(stepCue, transform.position + Vector3.up * .1f, stateDb, pitch)) Steps++;
+            if (pool.Play(stepCue, transform.position + Vector3.up * .1f, stateDb, pitch))
+            {
+                Steps++;
+                if (kind == MonsterVoiceKind.Warden && Steps % 3 == 0) Say(pool, Keys, 1.65f, false, -10);
+            }
+        }
+
+        private void ResetTells()
+        {
+            SoundPool.Active?.UpdateTell(this);
+            locked = focused = glaring = false;
+            beat = 0;
+            lastStrike = 0;
+            lastSignature = null;
+        }
+
+        private void OnDisable() => ResetTells();
+
+        private bool Signature(SoundPool pool)
+        {
+            switch (kind)
+            {
+                case MonsterVoiceKind.Warden:
+                    if (guard.Focused && !focused) Say(pool, Keys, 2.1f);
+                    focused = guard.Focused;
+                    break;
+                case MonsterVoiceKind.Hare:
+                    if (!guard.Listening) { beat = 0; break; }
+                    if (beat < 3 && guard.ListenAge >= beat * .09f)
+                    {
+                        Say(pool, Click, 1.9f + beat * .15f, beat == 0);
+                        beat++;
+                    }
+                    return true;
+                case MonsterVoiceKind.Crawler:
+                    if (!guard.Inspecting)
+                    {
+                        if (beat > 0) pool.UpdateTell(this);
+                        beat = 0;
+                        break;
+                    }
+                    if (beat < 3 && guard.InspectionProgress >= beat * .35f)
+                    {
+                        pool.UpdateTell(this, Sniff);
+                        Say(pool, beat == 2 ? Scratch : Sniff, beat == 2 ? 2f : .94f, beat == 0);
+                        beat++;
+                    }
+                    return true;
+                case MonsterVoiceKind.Glutton:
+                    if (!guard.WindingUp && lastStrike > .8f) Say(pool, Snap, 1.65f);
+                    lastStrike = guard.StrikeProgress;
+                    break;
+                case MonsterVoiceKind.Bull:
+                    if (guard.HeadingLocked && !locked) Say(pool, Hammer, .79f);
+                    locked = guard.HeadingLocked;
+                    break;
+                case MonsterVoiceKind.Hollow:
+                    float phase = guard.GhostPhase;
+                    if (phase > 0 && !glaring)
+                    {
+                        var camera = Camera.main;
+                        var atmosphere = camera != null ? camera.GetComponent<ChaseAtmosphere>() : null;
+                        var recording = atmosphere != null && atmosphere.breathing != null ? atmosphere.breathing.clip : null;
+                        Say(pool, Breath, -.8f, true, 0, recording);
+                    }
+                    if (phase > 0 || glaring) pool.UpdateTell(this, Breath, phase > 0 ? -.3f - phase : 0);
+                    glaring = phase > 0;
+                    break;
+            }
+            return false;
+        }
+
+        private void Say(SoundPool pool, CueDef cue, float pitch, bool caption = true, float db = 0, AudioClip recording = null)
+        {
+            float height = kind == MonsterVoiceKind.Crawler || cue == Hammer ? .35f : 1.4f;
+            if (!pool.Play(cue, transform.position + Vector3.up * height, db, pitch, caption, this, recording)) return;
+            Cues++;
+            pool.Gate.Quiet(Time.time, 8f);
         }
 
         // captionOverride replaces the state's caption (signature labels); idle tells stay uncaptioned.
@@ -158,7 +267,7 @@ namespace SneakHouse
             if (cue == null) return;
             Vector3 mouth = transform.position + Vector3.up * (kind == MonsterVoiceKind.Crawler ? .5f : 1.5f);
             bool caption = cueState != MonsterSoundState.Idle;
-            if (!pool.Play(cue, mouth, 0f, .97f + .06f * (float)random.NextDouble(), caption && captionOverride == null)) return;
+            if (!pool.Play(cue, mouth, 0f, .97f + .06f * (float)random.NextDouble(), caption && captionOverride == null, this)) return;
             if (captionOverride != null) AudioCaptions.Raise(cue, mouth, pool.Listener, captionOverride);
             Cues++;
             // Any monster voice keeps ambient scares away for a while so the two are never confused.

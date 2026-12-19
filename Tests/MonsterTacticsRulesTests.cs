@@ -12,6 +12,26 @@ public static class MonsterTacticsRulesTests
 
     public static int Main()
     {
+        int rank = 0;
+        float nearest = float.PositiveInfinity;
+        Check(SignatureRules.Prefer(false, false, 3, ref rank, ref nearest) &&
+              SignatureRules.Prefer(false, false, 2, ref rank, ref nearest) &&
+              SignatureRules.Prefer(false, true, 4, ref rank, ref nearest) &&
+              SignatureRules.Prefer(true, false, 6, ref rank, ref nearest) &&
+              !SignatureRules.Prefer(false, true, 1, ref rank, ref nearest) &&
+              !SignatureRules.Prefer(true, false, 6, ref rank, ref nearest), "Stable signature priority");
+        SignatureRules.Grade(.7f, out float vignette, out float fade);
+        Check(vignette == 0 && fade == 0, "Healthy grade");
+        SignatureRules.Grade(.4f, out vignette, out fade);
+        Check(vignette == .08f && fade == .05f, "Mid grade");
+        SignatureRules.Grade(-1, out vignette, out fade);
+        Check(Math.Abs(vignette - .15f) < .00001f && fade == .1f, "Grade cap");
+        Check(SignatureRules.Stomp(false, .675f) == 0 && SignatureRules.Stomp(true, .59f) == 0 &&
+              SignatureRules.Stomp(true, .675f) > .999f && SignatureRules.Stomp(true, .76f) == 0, "Lock impulse");
+        GlareState ghostState = new GlareState { AdaptedUntil = 5, LitSec = .75f };
+        Check(SignatureRules.Ghost(false, 6, ghostState) == 0 && SignatureRules.Ghost(true, 4, ghostState) == 0 &&
+              SignatureRules.Ghost(true, 5, ghostState) == .75f, "Ghost respects adaptation");
+
         // HFSM layers.
         Check(MonsterTactics.LayerOf("Patrol") == HfsmLayer.Calm && MonsterTactics.LayerOf("Peek") == HfsmLayer.Calm, "Calm layer");
         Check(MonsterTactics.LayerOf("Investigate") == HfsmLayer.Alert && MonsterTactics.LayerOf("Search") == HfsmLayer.Alert, "Alert layer");

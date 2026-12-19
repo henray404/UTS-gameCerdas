@@ -28,6 +28,10 @@ namespace SneakHouse
         private Camera view;
         private Material screenInstance;
         private Vector3 lastShift;
+        private GuardBrain signature;
+        private float splitSince = -100;
+        private float ScreenGain => IsPlaying && horrorEnabled && !HunterDecision.Looping && chaseView != null &&
+            chaseView.isActiveAndEnabled && chaseView.IsFirstPerson ? screenEffects * effectIntensity * chaseView.ViewBlend : 0;
         private Vector3 appliedPosition;
         private Quaternion lastTwist = Quaternion.identity;
         private bool shifted, lensChanged, audioPaused, previousChase;
@@ -54,7 +58,7 @@ namespace SneakHouse
         public void Tick(float delta)
         {
             GameSession game = GameSession.Instance;
-            if (!horrorEnabled || effectIntensity <= 0 || game == null)
+            if (HunterDecision.Looping || !horrorEnabled || effectIntensity <= 0 || game == null)
             { ResetEffects(); return; }
             if (game.Phase == GameSession.ScreenState.Paused)
             { PauseAudio(true); return; }
@@ -64,10 +68,27 @@ namespace SneakHouse
             delta = Mathf.Max(0, delta); clock += delta;
             BeingChased = false; NearestChaserDistance = float.PositiveInfinity;
             GuardBrain nearest = null;
+            signature = null;
+            int rank = 0;
+            float closest = float.PositiveInfinity;
             foreach (GuardBrain guard in game.guards)
             {
-                if (guard == null || !guard.isActiveAndEnabled || !guard.IsThreat) continue;
+                if (guard == null || !guard.isActiveAndEnabled) continue;
                 float distance = Vector3.Distance(game.player.transform.position, guard.transform.position);
+                bool inspection = guard.Inspecting && game.player.IsHidden && guard.InspectionTarget == game.player.Hiding.CurrentSpot;
+                bool active = guard.Kind switch
+                {
+                    MonsterKind.Warden => guard.Focused,
+                    MonsterKind.Hare => guard.Listening && guard.ListenAge < .85f && MonsterVoice.AudibleClick(guard.transform.position),
+                    MonsterKind.Glutton => guard.WindingUp,
+                    MonsterKind.Crawler => inspection,
+                    MonsterKind.Sentry => SignatureRules.Stomp(guard.HeadingLocked, guard.StrikeProgress) > 0,
+                    MonsterKind.Hollow => guard.GhostPhase > 0,
+                    _ => false
+                };
+                if (active && ScreenGain > 0 && SignatureRules.Prefer(guard.WindingUp, inspection, distance, ref rank, ref closest))
+                    signature = guard;
+                if (!guard.IsThreat) continue;
                 BeingChased = true;
                 if (distance < NearestChaserDistance) { NearestChaserDistance = distance; nearest = guard; }
             }
@@ -85,6 +106,7 @@ namespace SneakHouse
             TargetIntensity = danger * effectIntensity;
             Intensity = Mathf.MoveTowards(Intensity, TargetIntensity, delta * (TargetIntensity > Intensity ? 1.8f : .32f));
 
+            if (BeingChased && !previousChase) splitSince = clock;
             if (BeingChased && !previousChase && clock >= nextAccent)
             {
                 // Monster voices telegraph their own arrival. Retain only the camera accent.
@@ -136,16 +158,18 @@ namespace SneakHouse
 
         private void ApplyCameraMotion()
         {
-            if (!IsPlaying || !horrorEnabled || chaseView == null || !chaseView.isActiveAndEnabled) return;
+            if (HunterDecision.Looping || !IsPlaying || !horrorEnabled || chaseView == null || !chaseView.isActiveAndEnabled) return;
+            float stomp = signature != null && signature.Kind == MonsterKind.Sentry
+                ? SignatureRules.Stomp(signature.HeadingLocked, signature.StrikeProgress) * ScreenGain * cameraShake : 0;
             float amount = Intensity * chaseView.ViewBlend * cameraShake;
-            if (amount > .001f)
+            if (amount + stomp > .001f)
             {
                 float x = (Mathf.PerlinNoise(clock * 11, 1.3f) - .5f) * 2;
                 float y = (Mathf.PerlinNoise(5.7f, clock * 9) - .5f) * 2;
                 float roll = (Mathf.PerlinNoise(clock * 5, 12.4f) - .5f) * 2;
                 float accent = Mathf.Exp(-Mathf.Max(0, clock - accentSince) * 8) * Mathf.Sin((clock - accentSince) * 34);
-                lastShift = (transform.right * x + transform.up * y) * (.007f * amount);
-                lastTwist = Quaternion.Euler((x * .85f + accent * .8f) * amount,
+                lastShift = (transform.right * x + transform.up * y) * (.007f * amount) - transform.up * (.14f * stomp);
+                lastTwist = Quaternion.Euler((x * .85f + accent * .8f) * amount + stomp * 3.6f,
                     y * .6f * amount, roll * .16f * amount);
                 transform.position += lastShift; transform.rotation *= lastTwist;
                 appliedPosition = transform.position; shifted = true;
@@ -154,6 +178,8 @@ namespace SneakHouse
             {
                 baseFov = view.fieldOfView;
                 view.fieldOfView = baseFov - Intensity * cameraShake * 2.6f + HeartPulse * .22f * Intensity * cameraShake;
+                if (signature != null && signature.Kind == MonsterKind.Glutton)
+                    view.fieldOfView -= 14f * Mathf.SmoothStep(0, 1, signature.StrikeProgress / .78f) * ScreenGain * cameraShake;
                 appliedFov = view.fieldOfView;
                 lensChanged = true;
             }
@@ -176,16 +202,52 @@ namespace SneakHouse
 
         private void OnRenderImage(RenderTexture source, RenderTexture destination)
         {
-            if (screenInstance == null || !screenInstance.shader.isSupported || VisualStrength < .001f)
+            if (screenInstance == null || !screenInstance.shader.isSupported || ScreenGain < .001f)
             { Graphics.Blit(source, destination); return; }
+            var tracker = GameSession.Instance.PerformanceTracker;
+            float sanity = tracker != null ? tracker.Sanity : 1;
+            SignatureRules.Grade(sanity, out float vignette, out float fade);
+            Vector4 tell = Vector4.zero;
+            if (signature != null && signature.isActiveAndEnabled)
+            {
+                Vector3 point = view.WorldToViewportPoint(signature.transform.position + Vector3.up * 1.35f);
+                switch (signature.Kind)
+                {
+                    case MonsterKind.Warden: tell = new Vector4(1, signature.Suspicion, 0, 0); break;
+                    case MonsterKind.Hare:
+                        float side = Vector3.Dot(transform.right, (signature.transform.position - transform.position).normalized);
+                        tell = new Vector4(2, signature.ListenAge / .85f, .5f + side * .55f, .5f);
+                        break;
+                    case MonsterKind.Crawler: tell = new Vector4(3, signature.InspectionProgress, 0, 0); break;
+                    case MonsterKind.Sentry:
+                        tell = new Vector4(5, SignatureRules.Stomp(signature.HeadingLocked, signature.StrikeProgress), 0, 0);
+                        break;
+                    case MonsterKind.Hollow:
+                        if (point.z > 0) tell = new Vector4(4, signature.GhostPhase, point.x, point.y);
+                        break;
+                }
+            }
+            screenInstance.SetVector("_Tell", tell);
+            screenInstance.SetVector("_Grade", new Vector4(vignette, fade, 1 - sanity, ScreenGain));
+            screenInstance.SetFloat("_Surge", Mathf.Clamp01(1 - (clock - splitSince) / .35f) * ScreenGain);
             screenInstance.SetFloat("_Intensity", VisualStrength);
             screenInstance.SetFloat("_Pulse", HeartPulse);
             screenInstance.SetFloat("_Clock", clock);
-            Graphics.Blit(source, destination, screenInstance);
+            RenderTexture glow = RenderTexture.GetTemporary(Mathf.Max(1, source.width / 4),
+                Mathf.Max(1, source.height / 4), 0, source.format);
+            try
+            {
+                glow.filterMode = FilterMode.Bilinear;
+                Graphics.Blit(source, glow, screenInstance, 1);
+                screenInstance.SetTexture("_Glow", glow);
+                Graphics.Blit(source, destination, screenInstance, 0);
+            }
+            finally { RenderTexture.ReleaseTemporary(glow); }
         }
 
         private void ResetEffects()
         {
+            signature = null; splitSince = -100;
             RemoveCameraMotion(); Intensity = TargetIntensity = HeartPulse = pulseMix = 0;
             BeingChased = previousChase = audioPaused = false;
             NearestChaserDistance = float.PositiveInfinity;

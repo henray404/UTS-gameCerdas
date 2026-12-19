@@ -5,7 +5,6 @@
 /Builds/
 /Logs/
 /UserSettings/
-/Tools/MCPServer/.venv/
 __pycache__/
 *.egg-info/
 *.csproj
@@ -26,17 +25,8 @@ sysinfo.txt
 /DESIGN.md
 /STATUS.json
 /KONTEKS-PROJECT.md
-/AGENTS.md
-/CLAUDE.md
-/.codex/
-/.claude/
-/.agents/
-/.mcp.json
-/mcp.json
-/Start-MCP.cmd
 
 # Integrasi editor lokal dan lock yang dibuat ulang Unity
-/Packages/com.coplaydev.unity-mcp/
 /Packages/packages-lock.json
 /Assets/SneakHouse/Editor/PrototypeEditorBootstrap.cs
 /Assets/SneakHouse/Editor/PrototypeEditorBootstrap.cs.meta

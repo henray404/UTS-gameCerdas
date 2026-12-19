@@ -110,8 +110,7 @@ namespace SneakHouse.Pcg
             if (storyCollision)
                 foreach (PlanBox b in plan.StoryBoxes()) blockers.Add(PlanRect.MinMax(b.MinX, b.MinZ, b.MaxX, b.MaxZ));
             if (extraBlockers != null) blockers.AddRange(extraBlockers);
-            Traverse(plan, solids, blockers, approaches, PlayerRadius, "player", report);
-            Traverse(plan, solids, blockers, null, AgentRadius, "guard", report);
+            CheckTraversal(plan, solids, blockers, approaches, report);
             return report;
         }
 
@@ -512,8 +511,10 @@ namespace SneakHouse.Pcg
 
         // ----- Raster traversal -----
 
-        private static void Traverse(EstatePlan plan, List<PlanBox> solids, List<PlanRect> blockers,
-            List<(int Room, float X, float Z)> approaches, float radius, string who, CoverageReport report)
+        private const byte Open = 1, Reached = 2;
+
+        private static void CheckTraversal(EstatePlan plan, List<PlanBox> solids, List<PlanRect> blockers,
+            List<(int Room, float X, float Z)> approaches, CoverageReport report)
         {
             // Walkable floor: rooms, porch and the annex landing outside the annex door.
             var floors = new List<PlanRect>(plan.Rooms);
@@ -529,7 +530,7 @@ namespace SneakHouse.Pcg
                 maxX = Math.Max(maxX, f.XMax); maxZ = Math.Max(maxZ, f.ZMax);
             }
             int w = (int)Math.Ceiling((maxX - minX) / RasterCell) + 1, h = (int)Math.Ceiling((maxZ - minZ) / RasterCell) + 1;
-            var free = new bool[w * h];
+            var floor = new byte[w * h];
             foreach (PlanRect f in floors)
             {
                 // Cell centres inside the half-open rect [X, XMax) x [Z, ZMax).
@@ -538,60 +539,72 @@ namespace SneakHouse.Pcg
                 int z0 = Math.Max(0, (int)Math.Ceiling((f.Z - minZ) / RasterCell - .5f));
                 int z1 = Math.Min(h - 1, (int)Math.Ceiling((f.ZMax - minZ) / RasterCell - .5f) - 1);
                 for (int ix = x0; ix <= x1; ix++)
-                for (int iz = z0; iz <= z1; iz++) free[ix * h + iz] = true;
+                for (int iz = z0; iz <= z1; iz++) floor[ix * h + iz] = Open;
             }
             // The porch rails (from the plan, as built) and the landing parapets bound the open floor edges;
             // everything outside is void. CheckPorchRails proves the rails close the porch.
-            var obstacles = new List<PlanRect>(blockers);
-            foreach (PlanBox s in solids) obstacles.Add(PlanRect.MinMax(s.MinX, s.MinZ, s.MaxX, s.MaxZ));
-            foreach (PlanBox rail in plan.PorchRails) obstacles.Add(PlanRect.MinMax(rail.MinX, rail.MinZ, rail.MaxX, rail.MaxZ));
-            foreach (PlanRect o in obstacles) Erode(free, w, h, minX, minZ, o, radius);
-            // Cells outside the floors were never free, so the void bounds the walk without extra work.
-            var reached = new bool[w * h];
-            int start = Nearest(free, w, h, minX, minZ, 0f, -EstatePlan.CellSize);
+            foreach (PlanBox s in solids) blockers.Add(PlanRect.MinMax(s.MinX, s.MinZ, s.MaxX, s.MaxZ));
+            foreach (PlanBox rail in plan.PorchRails) blockers.Add(PlanRect.MinMax(rail.MinX, rail.MinZ, rail.MaxX, rail.MaxZ));
+
+            var raster = new byte[floor.Length];
+            var queue = new int[floor.Length];
+            Array.Copy(floor, raster, floor.Length);
+            Traverse(plan, blockers, approaches, PlayerRadius, "player", report, raster, queue, w, h, minX, minZ);
+            Array.Copy(floor, raster, floor.Length);
+            Traverse(plan, blockers, null, AgentRadius, "guard", report, raster, queue, w, h, minX, minZ);
+        }
+
+        private static void Traverse(EstatePlan plan, List<PlanRect> blockers,
+            List<(int Room, float X, float Z)> approaches, float radius, string who, CoverageReport report,
+            byte[] raster, int[] queue, int w, int h, float minX, float minZ)
+        {
+            foreach (PlanRect o in blockers) Erode(raster, w, h, minX, minZ, o, radius);
+            // Cells outside the floors were never open, so the void bounds the walk without extra work.
+            int start = Nearest(raster, w, h, minX, minZ, 0f, -EstatePlan.CellSize);
             if (start < 0) { report.Add(RoomUnreachable, "seed " + plan.Seed + " " + who + ": no free floor at the exit"); return; }
-            var queue = new int[w * h];
             int head = 0, tail = 0;
-            queue[tail++] = start;
-            reached[start] = true;
+            Enqueue(raster, queue, start, ref tail);
+            int lastColumn = (w - 1) * h;
             while (head < tail)
             {
                 int c = queue[head++];
-                int cx = c / h, cz = c % h;
-                for (int d = 0; d < 4; d++)
-                {
-                    int nx = cx + Dx[d], nz = cz + Dz[d];
-                    if (nx < 0 || nz < 0 || nx >= w || nz >= h) continue;
-                    int n = nx * h + nz;
-                    if (!free[n] || reached[n]) continue;
-                    reached[n] = true;
-                    queue[tail++] = n;
-                }
+                int z = c % h;
+                if (z < h - 1) Enqueue(raster, queue, c + 1, ref tail);
+                if (c < lastColumn) Enqueue(raster, queue, c + h, ref tail);
+                if (z > 0) Enqueue(raster, queue, c - 1, ref tail);
+                if (c >= h) Enqueue(raster, queue, c - h, ref tail);
             }
 
             for (int i = 0; i < plan.Rooms.Length; i++)
-                if (!AnyReached(reached, w, h, minX, minZ, plan.Rooms[i]))
+                if (!AnyReached(raster, w, h, minX, minZ, plan.Rooms[i]))
                     report.Add(RoomUnreachable, "seed " + plan.Seed + " " + who + " cannot reach room " + i);
             for (int i = 0; i < plan.Cells.Length; i++)
             for (int dir = 0; dir < 2; dir++)
             {
                 PlanDoor door = plan.Door(i, dir);
                 if (!door.Exists || plan.IsAnnexEntrance(i, dir)) continue;
-                if (!PointReached(reached, w, h, minX, minZ, door.X, door.Z, .25f))
+                if (!PointReached(raster, w, h, minX, minZ, door.X, door.Z, .25f))
                     report.Add(DoorUnreachable, "seed " + plan.Seed + " " + who + " cannot pass door " + i + "/" + dir);
             }
             PlanDoor annexDoor = plan.Door(plan.AnnexRoom, plan.AnnexWall);
             plan.AnnexToPlan(0f, AnnexPlan.StairStart * .5f, out float ax, out float az);
-            if (!PointReached(reached, w, h, minX, minZ, annexDoor.X, annexDoor.Z, .25f) ||
-                !PointReached(reached, w, h, minX, minZ, ax, az, .3f))
+            if (!PointReached(raster, w, h, minX, minZ, annexDoor.X, annexDoor.Z, .25f) ||
+                !PointReached(raster, w, h, minX, minZ, ax, az, .3f))
                 report.Add(AnnexUnreachable, "seed " + plan.Seed + " " + who + " cannot reach the annex landing");
             if (approaches != null)
                 foreach (var approach in approaches)
-                    if (!PointReached(reached, w, h, minX, minZ, approach.X, approach.Z, .2f))
+                    if (!PointReached(raster, w, h, minX, minZ, approach.X, approach.Z, .2f))
                         report.Add(ApproachBlocked, "seed " + plan.Seed + " " + who + " cannot reach the study approach in room " + approach.Room);
         }
 
-        private static void Erode(bool[] free, int w, int h, float minX, float minZ, PlanRect o, float radius)
+        private static void Enqueue(byte[] raster, int[] queue, int cell, ref int tail)
+        {
+            if (raster[cell] != Open) return;
+            raster[cell] = Reached;
+            queue[tail++] = cell;
+        }
+
+        private static void Erode(byte[] raster, int w, int h, float minX, float minZ, PlanRect o, float radius)
         {
             int x0 = Math.Max(0, (int)Math.Floor((o.X - radius - minX) / RasterCell));
             int x1 = Math.Min(w - 1, (int)Math.Ceiling((o.XMax + radius - minX) / RasterCell));
@@ -599,16 +612,20 @@ namespace SneakHouse.Pcg
             int z1 = Math.Min(h - 1, (int)Math.Ceiling((o.ZMax + radius - minZ) / RasterCell));
             float r2 = radius * radius;
             for (int ix = x0; ix <= x1; ix++)
-            for (int iz = z0; iz <= z1; iz++)
             {
-                float x = minX + (ix + .5f) * RasterCell, z = minZ + (iz + .5f) * RasterCell;
+                float x = minX + (ix + .5f) * RasterCell;
                 float dx = Math.Max(0f, Math.Max(o.X - x, x - o.XMax));
-                float dz = Math.Max(0f, Math.Max(o.Z - z, z - o.ZMax));
-                if (dx * dx + dz * dz < r2) free[ix * h + iz] = false;
+                int row = ix * h;
+                for (int iz = z0; iz <= z1; iz++)
+                {
+                    float z = minZ + (iz + .5f) * RasterCell;
+                    float dz = Math.Max(0f, Math.Max(o.Z - z, z - o.ZMax));
+                    if (dx * dx + dz * dz < r2) raster[row + iz] = 0;
+                }
             }
         }
 
-        private static int Nearest(bool[] free, int w, int h, float minX, float minZ, float x, float z)
+        private static int Nearest(byte[] raster, int w, int h, float minX, float minZ, float x, float z)
         {
             int cx = (int)((x - minX) / RasterCell), cz = (int)((z - minZ) / RasterCell);
             int best = -1;
@@ -616,7 +633,7 @@ namespace SneakHouse.Pcg
             for (int ix = Math.Max(0, cx - 10); ix <= Math.Min(w - 1, cx + 10); ix++)
             for (int iz = Math.Max(0, cz - 10); iz <= Math.Min(h - 1, cz + 10); iz++)
             {
-                if (!free[ix * h + iz]) continue;
+                if (raster[ix * h + iz] != Open) continue;
                 float dx = minX + (ix + .5f) * RasterCell - x, dz = minZ + (iz + .5f) * RasterCell - z;
                 float d = dx * dx + dz * dz;
                 if (d < bestDistance) { bestDistance = d; best = ix * h + iz; }
@@ -624,18 +641,18 @@ namespace SneakHouse.Pcg
             return best;
         }
 
-        private static bool AnyReached(bool[] reached, int w, int h, float minX, float minZ, PlanRect r)
+        private static bool AnyReached(byte[] raster, int w, int h, float minX, float minZ, PlanRect r)
         {
             int x0 = Math.Max(0, (int)((r.X - minX) / RasterCell)), x1 = Math.Min(w - 1, (int)((r.XMax - minX) / RasterCell));
             int z0 = Math.Max(0, (int)((r.Z - minZ) / RasterCell)), z1 = Math.Min(h - 1, (int)((r.ZMax - minZ) / RasterCell));
             for (int ix = x0; ix <= x1; ix++)
             for (int iz = z0; iz <= z1; iz++)
-                if (reached[ix * h + iz]) return true;
+                if (raster[ix * h + iz] == Reached) return true;
             return false;
         }
 
-        private static bool PointReached(bool[] reached, int w, int h, float minX, float minZ, float x, float z, float within) =>
-            AnyReached(reached, w, h, minX, minZ, PlanRect.MinMax(x - within, z - within, x + within, z + within));
+        private static bool PointReached(byte[] raster, int w, int h, float minX, float minZ, float x, float z, float within) =>
+            AnyReached(raster, w, h, minX, minZ, PlanRect.MinMax(x - within, z - within, x + within, z + within));
 
         // ----- Layout survey (topology and quality) -----
 

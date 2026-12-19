@@ -114,17 +114,29 @@ namespace SneakHouse
         public void MeasureNavigation()
         {
             NavMeshTriangulation mesh = NavMesh.CalculateTriangulation(); float area = 0;
+            Rect[] ground = Footprint;
+            bool hasUpper = HasUpperFloor;
+            // A triangle gains at most one vertex per clipping edge.
+            var polygon = new List<Vector2>(7);
+            var scratch = new List<Vector2>(7);
             for (int i = 0; i < mesh.indices.Length; i += 3)
             {
                 Vector3 a = mesh.vertices[mesh.indices[i]], b = mesh.vertices[mesh.indices[i+1]], c = mesh.vertices[mesh.indices[i+2]];
                 float low = Mathf.Min(a.y,Mathf.Min(b.y,c.y)), high = Mathf.Max(a.y,Mathf.Max(b.y,c.y));
-                Rect[] regions = low >= -.2f && high <= .3f ? Footprint :
-                    HasUpperFloor && low >= Current.upperHeight-.2f && high <= Current.upperHeight+.3f ? Current.upperFootprint : new Rect[0];
+                Rect[] regions;
+                if (low >= -.2f && high <= .3f) regions = ground;
+                else if (hasUpper && low >= Current.upperHeight-.2f && high <= Current.upperHeight+.3f) regions = Current.upperFootprint;
+                else continue;
                 foreach (Rect rect in regions)
                 {
-                    var polygon = new List<Vector2> { new Vector2(a.x,a.z),new Vector2(b.x,b.z),new Vector2(c.x,c.z) };
-                    polygon = Clip(polygon,0,rect.xMin,true); polygon = Clip(polygon,0,rect.xMax,false);
-                    polygon = Clip(polygon,1,rect.yMin,true); polygon = Clip(polygon,1,rect.yMax,false);
+                    polygon.Clear();
+                    polygon.Add(new Vector2(a.x, a.z));
+                    polygon.Add(new Vector2(b.x, b.z));
+                    polygon.Add(new Vector2(c.x, c.z));
+                    Clip(polygon, scratch, 0, rect.xMin, true);
+                    Clip(scratch, polygon, 0, rect.xMax, false);
+                    Clip(polygon, scratch, 1, rect.yMin, true);
+                    Clip(scratch, polygon, 1, rect.yMax, false);
                     float signed = 0;
                     for (int j = 0; j < polygon.Count; j++) { Vector2 p = polygon[j], q = polygon[(j+1)%polygon.Count]; signed += p.x*q.y-q.x*p.y; }
                     area += Mathf.Abs(signed)*.5f;
@@ -135,9 +147,10 @@ namespace SneakHouse
             game.targetTime = game.Level.ReferenceSeconds;
             for (int i = 0; i < game.guards.Length; i++) game.guards[i].gameObject.SetActive(i < game.activeGuardCount);
         }
-        private static List<Vector2> Clip(List<Vector2> input, int axis, float edge, bool above)
+        private static void Clip(List<Vector2> input, List<Vector2> output, int axis, float edge, bool above)
         {
-            var output = new List<Vector2>(); if (input.Count == 0) return output;
+            output.Clear();
+            if (input.Count == 0) return;
             Vector2 previous = input[input.Count-1]; bool previousInside = above ? previous[axis] >= edge : previous[axis] <= edge;
             foreach (Vector2 point in input)
             {
@@ -145,7 +158,6 @@ namespace SneakHouse
                 if (inside != previousInside) output.Add(Vector2.Lerp(previous,point,(edge-previous[axis])/(point[axis]-previous[axis])));
                 if (inside) output.Add(point); previous = point; previousInside = inside;
             }
-            return output;
         }
     }
 }

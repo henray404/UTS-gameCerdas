@@ -37,7 +37,7 @@ public static class AudioRulesTests
 
     private static IEnumerable<CueDef> AllCues() =>
         MonsterCues().Concat(AudioRules.Scares).Concat(AudioRules.Events)
-            .Concat(new[] { AudioRules.GhostSteps, AudioRules.InteriorBed, AudioRules.ExteriorBed });
+            .Concat(new[] { AudioRules.GhostSteps, AudioRules.ExteriorBed });
 
     public static int Main(string[] args)
     {
@@ -226,7 +226,6 @@ public static class AudioRulesTests
         Check(landed <= AudioRules.ChaseBedLufs + AudioRules.JumpscareHeadroomDb + .01f, "jumpscare <= chase bed + 6 dB (" + landed + ")");
         Check(jump < 1f && jump > .3f, "jumpscare still clearly audible (" + jump + ")");
         Check(Near(AudioRules.CappedGain(-30f, .5f, -25f, 6f), .5f), "a quiet clip keeps its wanted gain");
-        Check(landed - AudioRules.ExplorationBedLufs < 13f, "jumpscare no longer +19 dB over exploration");
 
         // ---- captions direction (Unity: +x right, +z forward)
         Check(AudioRules.Direction(0, 1, 0, 5) == "ahead", "ahead");
@@ -246,9 +245,13 @@ public static class AudioRulesTests
         gate.Clear();
         Check(!gate.IsQuiet(0f) && gate.Ready("a", 0f), "clear resets");
 
-        // ---- beds
-        Check(AudioRules.BedGain(true, 0f) == 0f && AudioRules.BedGain(true, 1f) == 1f, "room tone only indoors");
-        Check(AudioRules.BedGain(false, 0f) == 1f && Near(AudioRules.BedGain(false, 1f), .2f), "wind ducks ~14 dB indoors");
+        // ---- ambience and mix priority
+        Check(AudioRules.ExteriorExposure(0f) == 1f && AudioRules.ExteriorExposure(1f) == 0f, "wind goes silent indoors");
+        Check(AudioRules.ExteriorExposure(.5f) > 0f && AudioRules.ExteriorExposure(.5f) < .5f, "wind recedes before entering");
+        Check(AudioRules.DucksBackground(AudioRules.EventCue("extract-ready")) &&
+              AudioRules.DucksBackground(AudioRules.MonsterCue(MonsterVoiceKind.Bull, MonsterSoundState.WindUp)) &&
+              !AudioRules.DucksBackground(AudioRules.MonsterCue(MonsterVoiceKind.Bull, MonsterSoundState.Idle)) &&
+              !AudioRules.DucksBackground(AudioRules.GhostSteps), "exit and warning cues have space without ducking for idle or haunts");
 
         // ---- assets exist with exact case + meta (Linux build hosts are case-sensitive)
         int files = 0;
@@ -263,7 +266,7 @@ public static class AudioRulesTests
                     .Where(f => Path.GetFileNameWithoutExtension(f) == name && (f.EndsWith(".ogg") || f.EndsWith(".wav"))).ToArray() : new string[0];
                 Check(matches.Length == 1, "exactly one clip file for " + clip);
                 string meta = File.ReadAllText(matches[0] + ".meta");
-                Check(Regex.IsMatch(meta, @"^fileFormatVersion: 2\nguid: [0-9a-f]{32}"), "valid meta for " + clip);
+                Check(Regex.IsMatch(meta, @"^fileFormatVersion: 2\r?\nguid: [0-9a-f]{32}(?:\r?\n|$)"), "valid meta for " + clip);
                 files++;
             }
             Check(files >= 80, "checked every referenced clip (" + files + ")");

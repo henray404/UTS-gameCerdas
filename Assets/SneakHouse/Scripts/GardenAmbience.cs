@@ -20,7 +20,8 @@ namespace SneakHouse
         public LineRenderer[] ripples = new LineRenderer[0];
         public AudioSource wind, birds, water;
         private Vector3[] leafOrigins;
-        private float clock, nextBird = 6, windExposure = 1, mixDuck = 1;
+        private const float WaterRange = 8f;
+        private float clock, nextBird, outdoorMix, mixDuck = 1;
         private bool audioPlaying, waterLoaded;
         private HouseShell shell;
         private ChaseAtmosphere chaseAtmosphere;
@@ -39,9 +40,20 @@ namespace SneakHouse
             }
             leafOrigins = new Vector3[leaves.Length];
             for (int i = 0; i < leaves.Length; i++) if (leaves[i] != null) leafOrigins[i] = leaves[i].localPosition;
-            if (wind != null) wind.playOnAwake = false;
-            if (water != null) water.playOnAwake = false;
-            if (birds != null) birds.playOnAwake = false;
+            // EstateAmbience owns wind in both modes.
+            if (wind != null) { wind.playOnAwake = false; wind.Stop(); }
+            if (water != null)
+            {
+                water.playOnAwake = false;
+                water.loop = true;
+                water.spatialBlend = 1;
+                water.dopplerLevel = 0;
+                water.rolloffMode = AudioRolloffMode.Linear;
+                water.minDistance = 1.6f;
+                water.maxDistance = WaterRange;
+                water.priority = 210;
+            }
+            if (birds != null) { birds.playOnAwake = false; birds.priority = 205; }
         }
         private void Update()
         {
@@ -83,48 +95,42 @@ namespace SneakHouse
                 return;
             }
 
+            if (!audioPlaying) nextBird = clock + 12f;
             float targetDuck = HorrorScares.AmbienceDuck(game, chaseAtmosphere);
             mixDuck = Mathf.MoveTowards(mixDuck, targetDuck, Time.deltaTime * (targetDuck < mixDuck ? 9 : 1.4f));
             bool indoors = shell != null && shell.Current != null && shell.Contains(game.player.transform.position);
-            windExposure = Mathf.MoveTowards(windExposure, indoors ? .22f : 1f, Time.deltaTime * 2);
-            float gain = ambienceVolume * mixDuck * AudioSettingsStore.Gain(AudioBus.Ambience);
-            if (wind != null) wind.volume = .13f * gain * windExposure;
-            if (water != null) water.volume = .34f * gain * windExposure;
-            if (birds != null)
+            outdoorMix = Mathf.MoveTowards(outdoorMix, indoors ? 0f : 1f, Time.deltaTime * 2);
+            float foreground = SoundPool.BackgroundGain;
+            float gain = ambienceVolume * mixDuck * outdoorMix * AudioSettingsStore.Gain(AudioBus.Ambience) * foreground;
+            if (water != null)
             {
-                birds.volume = .15f * gain * windExposure;
-                if (!indoors && targetDuck > HorrorScares.ChaseDuck && clock >= nextBird)
-                {
-                    birds.Play();
-                    nextBird = clock + 14 + Mathf.Sin(clock) * 3;
-                }
-            }
-
-            if (!audioPlaying)
-            {
-                if (wind != null) wind.Play();
-                if (water != null)
+                water.volume = .22f * gain;
+                bool nearby = (water.transform.position - game.player.transform.position).sqrMagnitude < WaterRange * WaterRange;
+                if (nearby && water.volume >= .001f)
                 {
                     if (!waterLoaded)
                     {
-                        water.clip = Resources.Load<AudioClip>("Horror/Audio/estate-birdbath");
-                        water.loop = true;
-                        water.spatialBlend = 1;
-                        water.dopplerLevel = 0;
-                        water.rolloffMode = AudioRolloffMode.Linear;
-                        water.minDistance = 1.6f;
-                        water.maxDistance = 10;
+                        water.clip = SoundPool.Clip("estate-birdbath");
                         waterLoaded = true;
                     }
-                    water.Play();
+                    if (!water.isPlaying && water.clip != null) water.Play();
                 }
-                audioPlaying = true;
+                else if (water.isPlaying) water.Stop();
             }
+            if (birds != null)
+            {
+                birds.volume = .10f * gain;
+                if (!indoors && targetDuck > HorrorScares.ChaseDuck && foreground > .9f && birds.volume >= .001f && clock >= nextBird)
+                {
+                    birds.Play();
+                    nextBird = clock + 25 + Mathf.Sin(clock) * 5;
+                }
+            }
+            audioPlaying = true;
         }
 
         private void StopAudio()
         {
-            if (wind != null) wind.Stop();
             if (water != null) water.Stop();
             if (birds != null) birds.Stop();
             audioPlaying = false;

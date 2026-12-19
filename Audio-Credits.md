@@ -20,7 +20,6 @@ creator is implied.
 |---|---|---|---|
 | `Steps/wood-0..2`, `Steps/grass-0..2` | Kenney "Impact Sounds" (`Audio/Footsteps/*.wav`) | CC0 (Kenney; see `Assets/SneakHouse/Licenses/Kenney/kenney-impact-sounds-CC0.txt`). kenney.nl refuses automated fetches, so the page was not re-fetched. | Trimmed, 22.05 kHz mono, -1 dBTP, OGG |
 | `Steps/monster-heavy-0..2` | "Mech stomp step" by hc (collab. qubodup), https://opengameart.org/content/mech-stomp-step-sound (`Audio/chase-footstep.wav`) | CC0, page re-checked 2026-12-15 | Pitch 0.80x / 0.90x / 0.72x, low-passed at 2.6 kHz, -1 dBTP, OGG |
-| `Ambience/exterior-wind` | "wind1" by Luke.RUSTLTD, https://opengameart.org/content/wind1 (`Audio/garden-wind.wav`) | CC0, page re-checked 2026-12-15 | 16 s excerpt, high-passed at 70 Hz, 1.5 s crossfade loop, -3 dBFS peak, OGG |
 | `Audio/chase-drone.wav` (replaced in place) | "Dark Cavern Ambient" by Paul Wortmann, https://opengameart.org/content/dark-cavern-ambient | CC0 (as already listed) | 120 s cut down to a 24 s seamless loop (2 s crossfade), 22.05 kHz mono, -1.5 dBFS peak |
 
 ## Original sounds (made for Hollow House; no recordings or samples)
@@ -34,6 +33,19 @@ The script is kept in the repository at that path, so every clip can be rebuilt 
 - `Ambience/interior-tone` (room tone), `Cues/ritual-done`, `Cues/memorial-bell`, `Cues/extract-ready` and `Cues/low-battery`.
 
 These are released with the game under the project's own terms. No third-party licence applies.
+
+## Park recordings
+
+[Park ambiences](https://opengameart.org/content/park-ambiences) by Thimras, recorded in a public park
+in Adelaide, South Australia. The uploader lists [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Both edits start six seconds into the named source, downmix to mono, high-pass at 110 Hz and low-pass at 5.2 kHz.
+
+| Game asset (under `Resources/Horror/Audio/`) | Source | Edit and measured output |
+|---|---|---|
+| `Ambience/exterior-wind.ogg` | `park_ambience_wind.wav` | +17 dB, 1.5 s overlap; 22.5 s, 22.05 kHz mono Vorbis, −32.0 LUFS-I, −14.9 dBTP |
+| `estate-birdbath.wav` | `park_ambience_river.wav` | +11 dB, 1 s overlap; 10 s, 16 kHz mono PCM, −29.5 LUFS-I, −15.0 dBTP |
+
+The rebuild script below does not touch these recordings.
 
 ## Rebuild
 

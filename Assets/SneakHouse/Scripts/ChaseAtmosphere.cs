@@ -31,12 +31,17 @@ namespace SneakHouse
         private Vector3 appliedPosition;
         private Quaternion lastTwist = Quaternion.identity;
         private bool shifted, lensChanged, audioPaused, previousChase;
-        private float baseFov, appliedFov, clock, accentSince = -100, nextSting;
+        private float baseFov, appliedFov, clock, accentSince = -100, nextAccent, pulseMix;
 
         private void Awake()
         {
             view = GetComponent<Camera>(); chaseView = GetComponent<ChaseCamera>();
             if (screenMaterial != null) screenInstance = new Material(screenMaterial);
+            // Keep serialized scene links; retire the overlapping noise beds.
+            if (breathing != null) { breathing.playOnAwake = false; breathing.Stop(); }
+            if (drone != null) { drone.playOnAwake = false; drone.Stop(); }
+            if (sting != null) { sting.playOnAwake = false; sting.Stop(); }
+            if (heartbeat != null) { heartbeat.playOnAwake = false; heartbeat.priority = 185; }
         }
 
         private void Update() { RemoveCameraMotion(); }
@@ -80,15 +85,17 @@ namespace SneakHouse
             TargetIntensity = danger * effectIntensity;
             Intensity = Mathf.MoveTowards(Intensity, TargetIntensity, delta * (TargetIntensity > Intensity ? 1.8f : .32f));
 
-            if (BeingChased && !previousChase && clock >= nextSting)
+            if (BeingChased && !previousChase && clock >= nextAccent)
             {
-                if (sting != null && sting.clip != null) { sting.volume = soundVolume * .38f * AudioSettingsStore.Gain(AudioBus.Sfx); sting.Play(); }
-                accentSince = clock; nextSting = clock + 10;
+                // Monster voices telegraph their own arrival. Retain only the camera accent.
+                accentSince = clock; nextAccent = clock + 10;
             }
             previousChase = BeingChased;
-            UpdateAudio();
-            float phase = heartbeat != null && heartbeat.clip != null ? heartbeat.time / heartbeat.clip.length : 0;
-            HeartPulse = Mathf.Exp(-Mathf.Pow((phase - .04f) * 22, 2)) + .65f * Mathf.Exp(-Mathf.Pow((phase - .28f) * 24, 2));
+            UpdateAudio(delta, game.player.IsHidden);
+            float phase = heartbeat != null && heartbeat.isPlaying && heartbeat.clip != null
+                ? heartbeat.time / heartbeat.clip.length : -1f;
+            HeartPulse = phase < 0f ? 0f
+                : Mathf.Exp(-Mathf.Pow((phase - .04f) * 22, 2)) + .65f * Mathf.Exp(-Mathf.Pow((phase - .28f) * 24, 2));
         }
 
         private static float MaxSuspicion(GameSession game)
@@ -106,26 +113,24 @@ namespace SneakHouse
                     nearest = Mathf.Min(nearest, Vector3.Distance(guard.transform.position, game.player.transform.position));
             return nearest;
         }
-        private void Loop(AudioSource source, float volume, float pitch)
+        private void UpdateAudio(float delta, bool hidden)
         {
-            if (source == null || source.clip == null) return;
-            source.volume = volume * soundVolume * AudioSettingsStore.Gain(AudioBus.Sfx); source.pitch = pitch;
-            if (Intensity > .008f) { if (!source.isPlaying && !audioPaused) source.Play(); }
-            else if (source.isPlaying) source.Stop();
+            if (heartbeat == null || heartbeat.clip == null) return;
+            float pressure = BeingChased || hidden
+                ? Mathf.InverseLerp(.32f, .82f, TargetIntensity) : 0f;
+            pulseMix = Mathf.MoveTowards(pulseMix, pressure, delta * 2.4f);
+            heartbeat.volume = pulseMix * .16f * soundVolume * AudioSettingsStore.Gain(AudioBus.Sfx) * SoundPool.BackgroundGain;
+            heartbeat.pitch = Mathf.Lerp(.94f, 1.18f, pulseMix);
+            if (heartbeat.volume >= .001f)
+            {
+                if (!heartbeat.isPlaying) heartbeat.Play();
+            }
+            else if (heartbeat.isPlaying) heartbeat.Stop();
         }
-        private void UpdateAudio()
-        {
-            Loop(heartbeat, Intensity * .42f, Mathf.Lerp(.9f, 1.3f, Intensity));
-            Loop(breathing, Intensity * .3f, Mathf.Lerp(.97f, 1.1f, Intensity));
-            Loop(drone, Intensity * .14f, 1);
-        }
-        private AudioSource[] sources;
-        private AudioSource[] Sources => sources ??= new[] { heartbeat, breathing, drone, sting };
         private void PauseAudio(bool paused)
         {
             if (audioPaused == paused) return;
-            foreach (AudioSource source in Sources)
-                if (source != null) { if (paused) source.Pause(); else source.UnPause(); }
+            if (heartbeat != null) { if (paused) heartbeat.Pause(); else heartbeat.UnPause(); }
             audioPaused = paused;
         }
 
@@ -181,10 +186,10 @@ namespace SneakHouse
 
         private void ResetEffects()
         {
-            RemoveCameraMotion(); Intensity = TargetIntensity = HeartPulse = 0;
+            RemoveCameraMotion(); Intensity = TargetIntensity = HeartPulse = pulseMix = 0;
             BeingChased = previousChase = audioPaused = false;
             NearestChaserDistance = float.PositiveInfinity;
-            foreach (AudioSource source in Sources) if (source != null) source.Stop();
+            if (heartbeat != null) heartbeat.Stop();
         }
         private void OnDisable() { ResetEffects(); }
         private void OnDestroy() { if (screenInstance != null) Destroy(screenInstance); }

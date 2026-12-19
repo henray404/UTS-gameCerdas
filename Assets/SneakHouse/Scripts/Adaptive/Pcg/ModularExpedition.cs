@@ -43,7 +43,8 @@ namespace SneakHouse.Pcg
     {
         private const int ArchitectureMask = 1 << 8;
         private const float ExitRadius = 1.45f;
-        private const float PickupRadius = 1.35f;
+        private const float PickupRadiusSquared = 1.35f * 1.35f;
+        private const float FullResource = .995f;
         private float spawnDistance = 8f;   // per run, from DDA (EndlessDifficulty.SpawnDistance)
         // Arrival gate: SpawnRules.Allows (floor-aware, scales with spawnDistance). The player's position is snapped
         // to the NavMesh within this radius so a hidden or mid-air player still gets a walking route.
@@ -205,23 +206,6 @@ namespace SneakHouse.Pcg
             }
         }
 
-        internal static GameObject CreateMenuShowcase(GameSession game, int seed)
-        {
-            HideAuthoredScene(game);
-            if (game.player != null) game.player.gameObject.SetActive(false);
-            var root = new GameObject("Menu PCG Showcase");
-            root.transform.SetParent(game.transform, false);
-            ModularGridView view = root.AddComponent<ModularGridView>();
-            view.Generate(seed, ExpeditionRules.RoomCount(1));
-            ModularHouseArt art = ModularHouseArt.Load();
-            if (art != null)
-            {
-                art.DressSelected(view);
-            }
-            FrameHouse(view);
-            return root;
-        }
-
         internal static void HideAuthoredScene(GameSession game)
         {
             RuntimeNavigation nav = game.GetComponent<RuntimeNavigation>();
@@ -298,9 +282,10 @@ namespace SneakHouse.Pcg
             game.player.transform.rotation = Layout.View.transform.rotation;
             game.player.Teleport(Layout.Exit + Vector3.up * .03f);
             game.Tip(LoopTip.Enter, Day <= 1
-                ? "Find relics worth " + Quota + ". E takes them. Come back to this lantern to leave."
+                ? "Take relics with [E]. Return here with " + Quota + " in loot."
                 : "Quota " + Quota + ". The lantern on the porch is your way out.");
-            if (rite != null) game.Tip(LoopTip.Rite, "Optional rite upstairs: +" + ExpeditionLoop.RiteBonus + " marks, but it draws attention.");
+            if (rite != null) game.Tip(LoopTip.Rite, game.PracticeRun ? "Try the optional rite upstairs."
+                : "Optional rite upstairs: +" + ExpeditionLoop.RiteBonus + " marks, but it draws attention.");
         }
 
         internal void Tick(float seconds, bool torchRequested)
@@ -308,7 +293,7 @@ namespace SneakHouse.Pcg
             rite?.Tick(seconds, torchRequested && Charge > 0f);
             nearest = game.player.IsHidden ? null : FindPickup();
             if (nearest != null && nearest.Value > 0)
-                game.Tip(LoopTip.Loot, "Relic in reach. Its value counts toward the quota. Four slots: choose what you carry.");
+                game.Tip(LoopTip.Loot, "Four slots. Keep the most valuable relics.");
             if (!AtExit && game.PerformanceTracker == null)
             {
                 if (torchRequested) fallbackCharge = Mathf.Max(0f, fallbackCharge - seconds * .006f * HouseProgress.DrainMultiplier);
@@ -462,8 +447,7 @@ namespace SneakHouse.Pcg
             if (pickup.Kind == EstatePickup.Battery || pickup.Kind == EstatePickup.Pills)
             {
                 bool battery = pickup.Kind == EstatePickup.Battery;
-                float level = battery ? Charge : Sanity;
-                if (level >= .995f) { game.Notify(battery ? "Battery already full." : "Sanity already full."); return false; }
+                if (!CanUse(pickup)) { game.Notify(battery ? "Battery already full." : "Sanity already full."); return false; }
                 if (game.PerformanceTracker != null)
                 {
                     if (battery) game.PerformanceTracker.RestoreBattery(.60f);
@@ -475,6 +459,7 @@ namespace SneakHouse.Pcg
                     else fallbackSanity = Mathf.Min(1f, fallbackSanity + .45f);
                 }
                 pickup.Root.SetActive(false);
+                nearest = null;
                 game.Telemetry?.LogEvent(battery ? "BatteryUsed" : "PillsUsed", pickup.Root.transform.position, pickup.Label);
                 game.Notify(battery ? "Flashlight recharged." : "Sanity restored.");
                 return true;
@@ -557,20 +542,33 @@ namespace SneakHouse.Pcg
             return best < float.PositiveInfinity;
         }
 
+        private bool CanUse(ModularPickup item) => item.Kind switch
+        {
+            EstatePickup.Battery => Charge < FullResource,
+            EstatePickup.Pills => Sanity < FullResource,
+            _ => true
+        };
+
         private ModularPickup FindPickup()
         {
             Vector3 player = game.player.transform.position;
-            float best = PickupRadius * PickupRadius;
+            float best = PickupRadiusSquared;
             ModularPickup nearest = null;
+            bool usableFound = false;
             foreach (ModularPickup item in pickups)
             {
                 if (!item.Root.activeSelf) continue;
                 Vector3 position = item.Root.transform.position;
                 float distance = (position - player).sqrMagnitude;
-                if (distance >= best || Physics.Linecast(player + Vector3.up * .9f, position + Vector3.up * .28f,
-                    ArchitectureMask, QueryTriggerInteraction.Ignore)) continue;
+                if (distance >= PickupRadiusSquared) continue;
+                // A full battery/sanity still gets feedback when alone, but cannot block a usable pickup.
+                bool usable = CanUse(item);
+                if ((usableFound && !usable) || (usable == usableFound && distance >= best) ||
+                    Physics.Linecast(player + Vector3.up * .9f, position + Vector3.up * .28f,
+                        ArchitectureMask, QueryTriggerInteraction.Ignore)) continue;
                 nearest = item;
                 best = distance;
+                usableFound = usable;
             }
             return nearest;
         }

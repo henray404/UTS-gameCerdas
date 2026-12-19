@@ -9,6 +9,7 @@ namespace SneakHouse
         // Flee is no longer entered (light does not scare monsters); it stays so later values keep their numbers.
         public enum Mode { Patrol, Investigate, Chase, Search, Return, Attack, Flee, Retreat, Intercept, Ambush, CheckHidingSpot, Charge }
         private static readonly string[] ModeNames = System.Enum.GetNames(typeof(Mode));
+        private static readonly Vector3[] SearchOffsets = { Vector3.right, Vector3.forward, Vector3.left, Vector3.back };
         // Audio/presentation hook: fires when a monster's cue changes (idle, suspicious, alerted, aggro, wind-up, strike...).
         public static event System.Action<GuardBrain, MonsterCue> CueChanged;
         // After any monster lands a hit, no monster may begin a strike before this time (AttackRules.SharedHitGraceSec).
@@ -149,15 +150,17 @@ namespace SneakHouse
             GameSession game = GameSession.Instance;
             if (game == null || game.Finished || game.Paused || !Agent.isOnNavMesh) return;
             Step(Time.deltaTime, Time.time);
-            DrawPath(game.DebugMode);
+            if (game.DebugMode || pathLine.enabled) DrawPath(game.DebugMode);
         }
         public bool Sees(Vector3 position)
         {
-            Vector3 direction = position + Vector3.up * 1.05f - (transform.position + Vector3.up * eyeHeight);
+            Vector3 eye = transform.position + Vector3.up * eyeHeight;
+            Vector3 direction = position + Vector3.up * 1.05f - eye;
             Vector3 flat = new Vector3(direction.x, 0, direction.z);
-            if (flat.magnitude > EffectiveVision || Vector3.Angle(transform.forward, flat) > EffectiveFieldOfView * .5f) return false;
-            if (!SenseRules.SightPitchOk(direction.y, flat.magnitude)) return false;
-            return !Physics.Raycast(transform.position + Vector3.up * eyeHeight, direction.normalized, direction.magnitude, 1 << 8, QueryTriggerInteraction.Ignore);
+            float distance = flat.magnitude;
+            if (distance > EffectiveVision || !SenseRules.SightPitchOk(direction.y, distance) ||
+                Vector3.Angle(transform.forward, flat) > EffectiveFieldOfView * .5f) return false;
+            return !Physics.Raycast(eye, direction.normalized, direction.magnitude, 1 << 8, QueryTriggerInteraction.Ignore);
         }
         public void Step(float delta, float now)
         {
@@ -173,15 +176,18 @@ namespace SneakHouse
             float gap = target.y - self.y;
             float playerDist = Vector3.Distance(self, target);
             Vector3 toPlayer = target - self; toPlayer.y = 0;
-            float bearing = toPlayer.sqrMagnitude > .0001f ? Vector3.Angle(transform.forward, toPlayer) : 0f;
+            bool training = HunterDecision.Looping;
 
             // Senses: sight (cone + wall raycast), touch (0.9 m, wall linecast, same floor), lamp, hearing (event).
-            bool wallClose = playerDist <= MonsterTactics.ContactRangeMeters &&
-                Physics.Linecast(self + Vector3.up, target + Vector3.up, 1 << 8, QueryTriggerInteraction.Ignore);
-            Touching = SenseRules.SameFloorBand(gap) && MonsterTactics.SensesContact(playerDist, player.IsHidden, wallClose);
+            Touching = SenseRules.SameFloorBand(gap) && MonsterTactics.SensesContact(playerDist, player.IsHidden, false) &&
+                !Physics.Linecast(self + Vector3.up, target + Vector3.up, 1 << 8, QueryTriggerInteraction.Ignore);
             bool sees = !player.IsHidden && Sees(target);
-            bool lampOn = LampGlance(player, out BeamGlance glance, out Vector3 lampPos);
+            // Capture the bearing before a state transition, only when a strike could read it.
+            float bearing = !training && !Committed && !(playerDist > traits.ReachMeters) &&
+                (sees || Touching) && toPlayer.sqrMagnitude > .0001f ? Vector3.Angle(transform.forward, toPlayer) : 0f;
             CanSeePlayer = sees || Touching;
+            bool lampOn = LampGlance(player, traits.GlareSlows || (!CanSeePlayer && !training),
+                out BeamGlance glance, out Vector3 lampPos);
             if (CanSeePlayer)
             {
                 // Touch keeps the "Vision" memory label: HunterContract.KindFromSource maps it to its observation.
@@ -219,13 +225,13 @@ namespace SneakHouse
 
             // Lamp: a monster that can see the lamp gets an approximate lead and comes to look. It never flees.
             float lampRate = 0f;
-            if (lampOn && !CanSeePlayer && !HunterDecision.Looping)
+            if (lampOn && !CanSeePlayer && !training)
             {
                 lampRate = LightRules.NoticeRate(glance, traits, lampMul);
                 if (lampRate > 0f)
                 {
                     glance.Occluded = Physics.Linecast(self + Vector3.up * eyeHeight, lampPos, 1 << 8, QueryTriggerInteraction.Ignore);
-                    lampRate = LightRules.NoticeRate(glance, traits, lampMul);
+                    if (glance.Occluded) lampRate = 0f;
                 }
             }
             LampExposure = LightRules.UpdateExposure(LampExposure, lampRate, delta);
@@ -241,11 +247,13 @@ namespace SneakHouse
             }
 
             // Hollow Man: a held beam staggers it for at most 1.5 s, then it adapts for 5 s.
-            bool beamOnBody = lampOn && glance.BeamOffAxisDeg <= LightRules.BeamHalfAngleDeg && glance.Distance <= EffectiveVision * traits.LampSightMul &&
-                SenseRules.SightPitchOk(glance.VerticalGap, glance.FlatDistance) && (CanSeePlayer || !glance.Occluded);
-            glared = traits.GlareSlows && GlareRules.Step(ref glare, beamOnBody && State == Mode.Chase, now, delta);
+            glared = traits.GlareSlows && GlareRules.Step(ref glare,
+                State == Mode.Chase && lampOn && glance.BeamOffAxisDeg <= LightRules.BeamHalfAngleDeg &&
+                glance.Distance <= EffectiveVision * traits.LampSightMul &&
+                SenseRules.SightPitchOk(glance.VerticalGap, glance.FlatDistance) && (CanSeePlayer || !glance.Occluded),
+                now, delta);
 
-            if (HunterDecision.Looping)
+            if (training)
             {
                 if (!player.IsHidden && playerDist < .72f && SenseRules.SameFloorBand(gap) &&
                     !Physics.Linecast(self + Vector3.up, target + Vector3.up, 1 << 8, QueryTriggerInteraction.Ignore))
@@ -328,8 +336,8 @@ namespace SneakHouse
                         ChargeRules.Ready(now, arrivalGraceUntil, attackCooldownUntil, SharedHitGraceUntil, chargeReadyAt))
                     {
                         float straight = toPlayer.sqrMagnitude > .0001f ? Vector3.Dot(transform.forward, toPlayer.normalized) : 0f;
-                        bool lane = !NavMesh.Raycast(self, target, out _, Agent.areaMask);
-                        if (ChargeRules.ShouldWind(sees, toPlayer.magnitude, straight, gap, lane)) { BeginCharge(now); break; }
+                        if (ChargeRules.ShouldWind(sees, toPlayer.magnitude, straight, gap, laneClear: true) &&
+                            !NavMesh.Raycast(self, target, out _, Agent.areaMask)) { BeginCharge(now); break; }
                     }
                     if (sees)
                     {
@@ -497,8 +505,8 @@ namespace SneakHouse
                 Vector3 rel = target - transform.position; rel.y = 0;
                 float along = Vector3.Dot(rel, chargeDir);
                 float lateral = Vector3.Dot(rel, Vector3.Cross(Vector3.up, chargeDir));
-                if (!player.IsHidden && now >= SharedHitGraceUntil && ChargeRules.Connects(along, lateral, gap,
-                        Physics.Linecast(transform.position + Vector3.up * 1.1f, target + Vector3.up * 1.1f, 1 << 8, QueryTriggerInteraction.Ignore)))
+                if (!player.IsHidden && now >= SharedHitGraceUntil && ChargeRules.Connects(along, lateral, gap, wallBetween: false) &&
+                    !Physics.Linecast(transform.position + Vector3.up * 1.1f, target + Vector3.up * 1.1f, 1 << 8, QueryTriggerInteraction.Ignore))
                 {
                     EndCharge();
                     if (Land(game, tracker, SanityDamage * Traits.DamageMul, now)) return;
@@ -530,21 +538,27 @@ namespace SneakHouse
             MonsterTraits t = Traits;
             bool decoy = source == "Dropped can";
             Vector3 self = transform.position;
+            Vector3 across = point - self;
+            float distance = across.magnitude;
+            float clearReach = SenseRules.HearingReach(radius, hearingScale, t.HearingMul, decoy, false, false);
+            // Walls and floors can only reduce hearing reach.
+            if (!SenseRules.Hears(distance, clearReach)) return;
             bool wall = Physics.Linecast(self + Vector3.up, point + Vector3.up, out RaycastHit block, 1 << 8, QueryTriggerInteraction.Ignore);
             // Only a floor/ceiling actually between them muffles as "another floor" (the annex stair is open air).
-            Vector3 across = point - self;
+            bool sameFloor = SenseRules.SameFloorBand(across.y);
             float floorNormal = wall ? block.normal.y : 0f;
-            if (wall && !SenseRules.SameFloorBand(across.y) && Mathf.Abs(floorNormal) < SenseRules.FloorNormalMinY)
+            if (wall && !sameFloor && Mathf.Abs(floorNormal) < SenseRules.FloorNormalMinY)
             {
                 // The first hit was a wall: look along the whole line for a floor or ceiling behind it.
-                int n = Physics.RaycastNonAlloc(self + Vector3.up, across.normalized, hearingHits, across.magnitude, 1 << 8,
+                int n = Physics.RaycastNonAlloc(self + Vector3.up, across.normalized, hearingHits, distance, 1 << 8,
                     QueryTriggerInteraction.Ignore);
                 for (int i = 0; i < n; i++)
                     if (Mathf.Abs(hearingHits[i].normal.y) >= SenseRules.FloorNormalMinY) { floorNormal = hearingHits[i].normal.y; break; }
             }
-            bool otherFloor = SenseRules.FloorBetween(across.y, new Vector2(across.x, across.z).magnitude, wall, floorNormal);
-            float reach = SenseRules.HearingReach(radius, hearingScale, t.HearingMul, decoy, wall, otherFloor);
-            if (!SenseRules.Hears(Vector3.Distance(self, point), reach)) return;
+            bool otherFloor = !sameFloor &&
+                SenseRules.FloorBetween(across.y, new Vector2(across.x, across.z).magnitude, wall, floorNormal);
+            if ((wall || otherFloor) &&
+                !SenseRules.Hears(distance, SenseRules.HearingReach(radius, hearingScale, t.HearingMul, decoy, wall, otherFloor))) return;
             float now = Time.time;
             LastHeard = source + (wall || otherFloor ? " (muffled)" : ""); LastHeardTime = now;
             if (decoy && !t.AlwaysTakesBait && game.IgnoreCan(point, out int repeatCount))
@@ -830,13 +844,14 @@ namespace SneakHouse
             Go(patrol[waypoint].position);
         }
 
-        // Geometry of the player's lamp relative to this monster. Occlusion is filled in by the caller only when needed.
-        private bool LampGlance(PlayerMotor player, out BeamGlance glance, out Vector3 lampPos)
+        // Lamp state affects suspicion even when this guard does not need beam geometry.
+        private bool LampGlance(PlayerMotor player, bool measureGeometry, out BeamGlance glance, out Vector3 lampPos)
         {
             glance = default; lampPos = default;
             if (director == null && GameSession.Instance != null) director = GameSession.Instance.GetComponent<HorrorDirector>();
             Light torch = director != null ? director.Flashlight : null;
             if (torch == null || !torch.enabled || !torch.gameObject.activeInHierarchy || player == null || player.IsHidden) return false;
+            if (!measureGeometry) return true;
             lampPos = torch.transform.position;
             Vector3 eye = transform.position + Vector3.up * eyeHeight;
             Vector3 toLamp = lampPos - eye;
@@ -900,10 +915,6 @@ namespace SneakHouse
                 { bestSpotDist = d; nearSpot = s; }
             }
 
-            Vector3 exitPoint = game.Expedition != null && game.Expedition.Layout != null
-                ? game.Expedition.Layout.Exit
-                : (FindFirstObjectByType<ExtractionZone>() != null ? FindFirstObjectByType<ExtractionZone>().transform.position : LastKnownPosition);
-
             bool canAmbush = !teammateAmbushing && ((profile != null && profile.AmbushUnclaimedLoot) ||
                 (policy.Active && policy.BoostAmbushChase));
             Vector3 ambushPoint = default;
@@ -938,6 +949,13 @@ namespace SneakHouse
                     GoCheck(nearSpot, now, why + " -> check the " + nearSpot.displayName);
                     break;
                 case UtilityAction.Intercept:
+                    Vector3 exitPoint;
+                    if (game.Expedition != null && game.Expedition.Layout != null) exitPoint = game.Expedition.Layout.Exit;
+                    else
+                    {
+                        ExtractionZone exit = FindFirstObjectByType<ExtractionZone>();
+                        exitPoint = exit != null ? exit.transform.position : LastKnownPosition;
+                    }
                     State = Mode.Intercept;
                     stateSince = now;
                     Agent.isStopped = false;
@@ -966,11 +984,7 @@ namespace SneakHouse
                     break;
             }
         }
-        private static Vector3 SearchOffset(int index)
-        {
-            Vector3[] offsets = { Vector3.right, Vector3.forward, Vector3.left, Vector3.back };
-            return offsets[index % 4] * 1.7f;
-        }
+        private static Vector3 SearchOffset(int index) => SearchOffsets[index % SearchOffsets.Length] * 1.7f;
         private bool Go(Vector3 point)
         {
             if (!Agent.isOnNavMesh) return false;

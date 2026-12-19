@@ -29,16 +29,17 @@ namespace SneakHouse
             if (steps == null || steps.clip == null || !guard.Agent.isOnNavMesh) return;
             float speed = guard.Agent.velocity.magnitude;
             if (speed < .15f) { distance = 0; return; }
+            distance += speed * Time.deltaTime;
+            if (distance < strideDistance) return;
+            distance %= strideDistance; StepCount++;
             Camera view = Camera.main;
             bool blocked = view != null && Physics.Linecast(view.transform.position, guard.transform.position + Vector3.up,
                 architecture, QueryTriggerInteraction.Ignore);
             // Muffle through walls (the case the player must notice), not by facing.
             if (muffling != null) muffling.cutoffFrequency = AudioRules.OcclusionCutoff(blocked);
-            distance += speed * Time.deltaTime;
-            if (distance < strideDistance) return;
-            distance %= strideDistance; StepCount++;
             steps.maxDistance = AudioRules.AudibleRange(14f, blocked);
-            steps.volume = .45f * atmosphere.soundVolume * atmosphere.effectIntensity * AudioSettingsStore.Gain(AudioBus.Sfx);
+            steps.priority = 120;
+            steps.volume = .32f * atmosphere.soundVolume * atmosphere.effectIntensity * AudioSettingsStore.Gain(AudioBus.Sfx);
             steps.pitch = .92f + Mathf.Sin(StepCount * 1.7f) * .07f;
             steps.PlayOneShot(FootstepSurface.ClipAt(guard.transform.position, StepCount, steps.clip));
         }

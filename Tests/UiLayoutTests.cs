@@ -10,10 +10,11 @@ public static class UiLayoutTests
         if (!condition) throw new Exception(message);
     }
 
-    // itch embed, 720p, 1080p, 4:3, 16:10, 21:9, 5:4 and a tiny window.
+    // itch embed, laptop screens, 1080p, 4:3, 16:10, 21:9, 5:4 and a tiny window.
     private static readonly int[,] Screens =
     {
-        { 960, 540 }, { 1280, 720 }, { 1920, 1080 }, { 1024, 768 }, { 1280, 800 }, { 2560, 1080 }, { 1280, 1024 }, { 800, 600 }
+        { 960, 540 }, { 1280, 720 }, { 1366, 768 }, { 1920, 1080 }, { 1024, 768 },
+        { 1280, 800 }, { 2560, 1080 }, { 1280, 1024 }, { 800, 600 }
     };
 
     public static int Main()
@@ -41,17 +42,26 @@ public static class UiLayoutTests
             Check(sw < 960 || minPx >= 15f, $"Smallest HUD text {minPx:0.0}px at {sw}x{sh}");
             for (int state = 0; state < 16; state++)
             {
-                bool stamina = (state & 1) != 0, objective = (state & 2) != 0, items = (state & 4) != 0, busy = (state & 8) != 0;
-                for (int selected = 0; selected < 4; selected++)
+                bool stamina = (state & 1) != 0, items = (state & 2) != 0, busy = (state & 4) != 0, caption = (state & 8) != 0;
+                for (int selected = 0; selected < hud.Slots.Length; selected++)
                 {
-                    // busy = longest real strings: two-line exit warning, two-line notice, a caption.
-                    // objective = the tallest goal card (goal plus optional rite), clamped by the layout.
-                    hud.Compute(vw, vh, stamina, objective ? HudLayout.MaxObjectiveHeight : 0, items, selected,
-                        busy ? 2400 : 300, busy ? 92 : 46, busy ? 2000 : 420, busy ? 84 : 46, busy ? 900 : 0, busy ? 76 : 0);
+                    // Normal two-line measured copy must fit; oversize messages stay in their own lanes.
+                    float promptH = busy ? 90 : 46, noticeH = busy ? 84 : 46, captionH = caption ? 80 : 0;
+                    hud.Compute(vw, vh, stamina, items, selected, busy ? 640 : 300, promptH, busy ? 700 : 420, noticeH,
+                        HudLayout.CaptionWidthFor(vw, items), captionH);
                     string where = $" at {sw}x{sh} state {state} slot {selected}";
-                    UiBox[] boxes = { hud.Status, hud.Objective, hud.Prompt, hud.Notice, hud.Caption, hud.Cans,
+                    Check(hud.Prompt.H == promptH && hud.Notice.H == noticeH && hud.Caption.H == captionH, "Wrapped copy fits" + where);
+                    Check(hud.Prompt.Y >= vh * .63f, "A pickup prompt leaves the approach visible below the reticle" + where);
+                    UiBox notice = hud.Notice;
+                    if (caption)
+                    {
+                        hud.Compute(vw, vh, stamina, items, selected, busy ? 640 : 300, promptH, busy ? 700 : 420, noticeH, 0, 0);
+                        Check(hud.Notice.Y == notice.Y, "Caption does not move the notice lane" + where);
+                    }
+                    hud.Compute(vw, vh, stamina, items, selected, 2400, 240, 2000, 240, caption ? 900 : 0, caption ? 240 : 0);
+                    UiBox[] boxes = { hud.Status, hud.Prompt, hud.Notice, hud.Caption, hud.Cans,
                         hud.Slots[0], hud.Slots[1], hud.Slots[2], hud.Slots[3], hud.Crosshair };
-                    string[] names = { "status", "objective", "prompt", "notice", "caption", "cans", "slot1", "slot2", "slot3", "slot4", "crosshair" };
+                    string[] names = { "status", "prompt", "notice", "caption", "cans", "slot1", "slot2", "slot3", "slot4", "crosshair" };
                     for (int i = 0; i < boxes.Length; i++)
                     {
                         if (boxes[i].IsEmpty) continue;
@@ -59,22 +69,24 @@ public static class UiLayoutTests
                         for (int j = i + 1; j < boxes.Length; j++)
                             Check(!boxes[i].Overlaps(boxes[j]), names[i] + " overlaps " + names[j] + " " + boxes[i] + " " + boxes[j] + where);
                     }
-                    for (int i = 0; i < 4; i++)
+                    for (int i = 0; i < hud.Slots.Length; i++)
                         if (i != selected)
                             Check(hud.Slots[selected].W > hud.Slots[i].W && hud.Slots[selected].Y < hud.Slots[i].Y,
                                 "Active slot is larger and raised, not just coloured" + where);
                     Check(hud.Compact == !items, "Empty satchel draws the compact strip");
-                    Check(!items || hud.Slots[selected].W - 2 * 8 >= 72, "Full slot leaves room for an icon and a value" + where);
-                    if (objective && !stamina && !busy) worstFull = Math.Max(worstFull, items ? hud.Coverage : 0);
-                    if (!objective && !stamina && !items && !busy) worstEmpty = Math.Max(worstEmpty, hud.Coverage);
+                    if (caption)
+                        Check(hud.Caption.W >= 280 && hud.Caption.XMax <= hud.Strip.X - HudLayout.Margin,
+                            "Readable caption width leaves a gutter beside the satchel" + where);
+                    if (items) worstFull = Math.Max(worstFull, hud.Coverage);
+                    if (!items && !stamina) worstEmpty = Math.Max(worstEmpty, hud.Coverage);
                 }
             }
-            hud.Compute(vw, vh, false, 112, true, 0, 0, 0, 0, 0, 0, 0);
+            hud.Compute(vw, vh, true, true, 0, 0, 0, 0, 0, 0, 0);
             report += $" {sw}x{sh}:{hud.Coverage:P1}";
         }
-        Check(worstFull <= .12f, $"Persistent HUD covers at most 12% with four full slots and a rite ({worstFull:P1})");
+        Check(worstFull <= .085f, $"Persistent HUD covers at most 8.5% with a full satchel and stamina ({worstFull:P1})");
         Check(worstEmpty <= .055f, $"Idle HUD covers at most 5.5% when the satchel is empty ({worstEmpty:P1})");
-        Console.WriteLine($"HUD COVERAGE (4 full slots + rite):{report}; worst full {worstFull:P1}, worst empty {worstEmpty:P1}");
+        Console.WriteLine($"HUD COVERAGE (full satchel + stamina):{report}; worst full {worstFull:P1}, worst empty {worstEmpty:P1}");
 
         // A label wider than the screen is clamped, and centring never pushes it past a margin.
         UiBox wide = UiLayout.Centered(800, 10, 5000, 40, 1600, 22);

@@ -15,7 +15,9 @@ namespace SneakHouse.Pcg
         private float vigil;
         internal bool Complete { get; private set; }
         internal string Title => rite == Rite.Toll ? "Death knell" : rite == Rite.Vigil ? "Dark vigil" : "Broken seal";
-        internal string Hint => Complete ? "Rite fulfilled. The bonus is paid when you extract." : rite switch
+        internal string Hint => Complete
+            ? (game.PracticeRun ? "Rite fulfilled." : "Rite fulfilled. The bonus is paid when you extract.")
+            : rite switch
         {
             Rite.Toll => "Ring the upstairs memorial bell. The sound carries.",
             Rite.Vigil when Near => "[T] Light off. Stay in the circle for 3 seconds.",
@@ -90,7 +92,8 @@ namespace SneakHouse.Pcg
             Complete = true;
             mark.enabled = false;
             Chime();
-            game.Notify(Title + " complete. +" + ExpeditionLoop.RiteBonus + " marks if you extract.", NoticeLevel.Warning);
+            game.Notify(game.PracticeRun ? Title + " complete."
+                : Title + " complete. +" + ExpeditionLoop.RiteBonus + " marks if you extract.", NoticeLevel.Warning);
             game.Telemetry?.LogEvent("ArchiveRite", mark.transform.position, Title);
         }
     }

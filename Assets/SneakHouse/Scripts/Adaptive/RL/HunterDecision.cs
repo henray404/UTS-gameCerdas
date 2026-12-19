@@ -98,7 +98,7 @@ namespace SneakHouse
         {
             GameSession game = FindFirstObjectByType<GameSession>();
             if (game == null || game.guards == null || game.guards.Length == 0 || game.guards[0] == null) return;
-            // The menu showcase disables every guard; a guard's Update cannot start a training session there.
+            // The title disables every guard; a guard's Update cannot start a training session there.
             if (Looping && game.Phase == GameSession.ScreenState.MainMenu)
             {
                 if (!LoopComplete) game.StartLevel(NextLevel());
@@ -148,17 +148,15 @@ namespace SneakHouse
         {
             HunterSituation s = Situation(now);
             int state = HunterContract.StateIndex(s);
-            bool[] allowed = QLearningHunter.Allowed(s);
+            bool[] allowed = LastAllowed;
+            for (int a = 0; a < allowed.Length; a++) allowed[a] = HunterContract.IsAllowed(s, (HunterAction)a);
             if (now - lastGiveUp < GiveUpCooldown) allowed[(int)HunterAction.GiveUp] = false;
             if (pending && Training) Table.Update(pendingState, pendingAction, pendingReward, state, allowed, false);
 
             LastStateIndex = state;
             StylePolicy policy = TelemetryLog.CurrentPolicy;
             for (int a = 0; a < HunterContract.ActionCount; a++)
-            {
-                LastAllowed[a] = allowed[a];
                 LastQValues[a] = Table != null ? Table.Get(state, (HunterAction)a) + (!Training ? MonsterTactics.StyleHunterBias((HunterAction)a, policy) : 0f) : 0f;
-            }
 
             HunterAction action;
             if (agent != null)
